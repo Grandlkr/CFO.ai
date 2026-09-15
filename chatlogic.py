@@ -23,6 +23,7 @@ Design (agreed before writing this):
   accepted as a model-suppliable argument -- the model must not be able to
   pick which business it reads or writes.
 """
+import asyncio
 import json
 import os
 import random
@@ -48,28 +49,87 @@ url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
 supabase: Client = create_client(url, key)
 
-# GEMINI_API_KEY in .env can hold multiple keys, comma-separated -- picking
-# one at random per request spreads traffic across each key's own free-tier
-# daily quota instead of one key alone getting exhausted (as happened
-# repeatedly while this was being built). A single key with no comma still
-# works fine (a one-element list, always "picked").
+# GEMINI_API_KEY in .env can hold multiple keys, comma-separated -- spreading
+# traffic across each key's own free-tier daily quota instead of one key
+# alone getting exhausted (as happened repeatedly while this was being
+# built). A single key with no comma still works fine (a one-element list).
 GEMINI_API_KEYS = [k.strip() for k in os.getenv("GEMINI_API_KEY", "").split(",") if k.strip()]
 
 GEMINI_MODEL_NAME = "gemini-2.5-flash-lite"
 
+# ---------------------------------------------------------------------------
+# Key exhaustion tracking -- in Redis (the same Upstash instance cache.py
+# already uses), not a local dict. This backend runs on Render: the
+# free/starter tier spins the service down after ~15 min idle and cold-
+# starts on the next request, wiping any in-process state -- but Gemini's
+# daily quota obviously doesn't reset just because the dyno restarted. A
+# local dict would forget a key was exhausted almost as often as it learned
+# it, especially given a chat app's naturally bursty traffic (gaps well over
+# 15 min are normal). Redis survives that restart, and would also share
+# state correctly across multiple instances if this ever scales beyond one.
+# Keyed by index into GEMINI_API_KEYS, not the key itself -- no reason to
+# ever write a live secret into Redis (monitoring/slow-query logs, etc.)
+# when a stable position in the same env-configured list works just as well.
+# Uses cache.client directly (a plain flag key with Redis's own EXPIRE)
+# rather than cache.get_json/set_json, which assume a JSON payload -- this
+# only ever needs "does this key exist", not a value.
+# ---------------------------------------------------------------------------
+_KEY_EXHAUSTION_TTL_SECONDS = 24 * 60 * 60
 
-def _pick_gemini_key() -> str:
+
+def _exhaustion_redis_key(key: str) -> str:
+    index = GEMINI_API_KEYS.index(key)
+    return f"gemini:exhausted:{index}"
+
+
+async def mark_key_exhausted(key: str) -> None:
+    try:
+        await cache.client.set(_exhaustion_redis_key(key), "1", ex=_KEY_EXHAUSTION_TTL_SECONDS)
+    except cache.redis.RedisError:
+        pass  # Redis being unreachable shouldn't break the chat request that's already in flight
+
+
+async def _is_marked_exhausted(key: str) -> bool:
+    try:
+        return bool(await cache.client.exists(_exhaustion_redis_key(key)))
+    except cache.redis.RedisError:
+        return False  # fail open -- same posture as every other cache.py read
+
+
+async def _pick_gemini_key(exclude: set[str] | None = None) -> str:
+    """Picks a key at random from whichever aren't currently known-exhausted
+    or explicitly excluded (mid-request retries pass their own already-tried
+    keys here). Falls back to the full pool, ignoring both filters, if that
+    leaves nothing -- something has to be attempted even when every key
+    looks bad, since "exhausted" is only ever a guess based on past
+    failures, not a live truth."""
     if not GEMINI_API_KEYS:
         raise RuntimeError("GEMINI_API_KEY is not set")
-    return random.choice(GEMINI_API_KEYS)
+    exclude = exclude or set()
+    not_excluded = [k for k in GEMINI_API_KEYS if k not in exclude]
+    exhausted = await asyncio.gather(*(_is_marked_exhausted(k) for k in not_excluded))
+    candidates = [k for k, is_exhausted in zip(not_excluded, exhausted) if not is_exhausted]
+    if not candidates:
+        candidates = not_excluded or GEMINI_API_KEYS
+    return random.choice(candidates)
 
 
-def build_model() -> BaseChatModel:
-    return ChatGoogleGenerativeAI(model=GEMINI_MODEL_NAME, google_api_key=_pick_gemini_key(), temperature=0.4)
+async def build_model(exclude: set[str] | None = None) -> tuple[BaseChatModel, str]:
+    """Returns (model, key) -- the caller needs the key back so it can call
+    mark_key_exhausted() if this specific model instance turns out to be
+    rate-limited."""
+    key = await _pick_gemini_key(exclude)
+    return ChatGoogleGenerativeAI(model=GEMINI_MODEL_NAME, google_api_key=key, temperature=0.4), key
 
 
-def active_model_info() -> dict:
-    return {"provider": "gemini", "model": GEMINI_MODEL_NAME, "key_pool_size": len(GEMINI_API_KEYS)}
+async def active_model_info() -> dict:
+    exhausted = await asyncio.gather(*(_is_marked_exhausted(k) for k in GEMINI_API_KEYS))
+    return {
+        "provider": "gemini",
+        "model": GEMINI_MODEL_NAME,
+        "key_pool_size": len(GEMINI_API_KEYS),
+        "keys_currently_exhausted": sum(exhausted),
+    }
 
 # ---------------------------------------------------------------------------
 # Type mapping -- the `transactions.type` DB check constraint only allows
@@ -950,12 +1010,16 @@ Reports tab. Tell the user it's ready there; don't describe navigation \
 steps, the app shows a link."""
 
 
-def build_agent(business_id: str):
-    """Returns (agent, pending_actions) -- pending_actions is the SAME list
-    object the write tools append to, so the caller can inspect it once
+async def build_agent(business_id: str, exclude_keys: set[str] | None = None):
+    """Returns (agent, pending_actions, key) -- pending_actions is the SAME
+    list object the write tools append to, so the caller can inspect it once
     the agent's astream() for this turn finishes and turn everything queued
-    into one proposal (see ai.py's chat_stream)."""
+    into one proposal (see ai.py's chat_stream). `key` is which Gemini API
+    key this agent's model is using -- the caller needs it to call
+    mark_key_exhausted() if the call fails with a rate-limit error, and
+    `exclude_keys` lets a same-turn retry avoid whichever key(s) already
+    just failed (see ai.py's retry loop)."""
     tools, pending_actions = build_tools(business_id)
-    model = build_model()
+    model, key = await build_model(exclude_keys)
     agent = create_react_agent(model, tools, prompt=_PERSONA_PROMPT + _TOOL_PROTOCOL_PROMPT)
-    return agent, pending_actions
+    return agent, pending_actions, key

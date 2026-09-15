@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from google import genai
 from google.genai import types
+from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.messages import AIMessageChunk, ToolMessage
 from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel
@@ -35,7 +36,7 @@ async def ai_response(user_input: UserInput):
     # from chatlogic's pool each time (GEMINI_API_KEY can hold several,
     # comma-separated) -- same rotation as the main agent, rather than one
     # key baked in at import time that a single quota-out would take down.
-    client = genai.Client(api_key=chatlogic._pick_gemini_key())
+    client = genai.Client(api_key=await chatlogic._pick_gemini_key())
     gemini_result = client.models.generate_content(
        model="gemini-3.5-flash",
        config=types.GenerateContentConfig(system_instruction=system_instruction),
@@ -71,49 +72,83 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
 
             history_rows = chatlogic.fetch_chat_history(body.business_id)
             history_messages = chatlogic.history_to_messages(history_rows)
-            agent, pending_actions = chatlogic.build_agent(body.business_id)
 
             reply_text = ""
+            pending_actions: list[dict] = []
+            # If Gemini rate-limits the key this turn's agent happens to be
+            # using, retry with a different key from the pool rather than
+            # failing the whole message outright -- but only up to once per
+            # key, and only while nothing has reached the user yet (see the
+            # any_output_emitted check below). tried_keys accumulates across
+            # attempts so a retry never picks the same already-failed key.
+            tried_keys: set[str] = set()
+            max_attempts = max(len(chatlogic.GEMINI_API_KEYS), 1)
 
-            async for chunk, meta in agent.astream(
-                {"messages": history_messages},
-                stream_mode="messages",
-                # Explicit rather than relying on whatever LangGraph's own
-                # default happens to be (it's varied across versions -- some
-                # default as low as 25, which is only ~12 LLM<->tool rounds).
-                # One user message can legitimately need many tool calls --
-                # several separate changes, a question spanning transactions
-                # + inventory + a report, or a read followed by a write --
-                # and the prompt (_TOOL_PROTOCOL_PROMPT) now explicitly tells
-                # the model to keep calling tools until the whole intent is
-                # covered. 60 steps is ~30 LLM<->tool rounds, comfortably
-                # above anything a real chat message would need, while still
-                # bounding a genuine runaway-loop bug rather than leaving it
-                # unbounded.
-                config={"recursion_limit": 60},
-            ):
-                # isinstance, not a type(chunk).__name__ string compare --
-                # narrows chunk's type for the .content access below too,
-                # rather than just checking it at runtime.
-                if isinstance(chunk, AIMessageChunk) and chunk.content:
-                    text = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
-                    reply_text += text
-                    yield _sse("token", {"text": text})
-                elif isinstance(chunk, ToolMessage):
-                    # Write-tool calls just append to pending_actions now (see
-                    # chatlogic.build_tools) rather than emitting their own
-                    # "proposal" here -- the whole point is collapsing every
-                    # write requested in this one message into a single
-                    # confirmation below, not one per tool call. report_ready
-                    # is the one write-adjacent tool result that still fires
-                    # immediately: generate_report saves on its own, no
-                    # confirmation needed.
-                    try:
-                        parsed = json.loads(chunk.content) if isinstance(chunk.content, str) else None
-                    except (TypeError, ValueError):
-                        parsed = None
-                    if isinstance(parsed, dict) and parsed.get("type") == "report_ready":
-                        yield _sse("report", parsed)
+            for attempt in range(1, max_attempts + 1):
+                agent, pending_actions, key = await chatlogic.build_agent(body.business_id, exclude_keys=tried_keys)
+                tried_keys.add(key)
+                reply_text = ""
+                any_output_emitted = False
+                try:
+                    async for chunk, meta in agent.astream(
+                        {"messages": history_messages},
+                        stream_mode="messages",
+                        # Explicit rather than relying on whatever LangGraph's
+                        # own default happens to be (it's varied across
+                        # versions -- some default as low as 25, which is
+                        # only ~12 LLM<->tool rounds). One user message can
+                        # legitimately need many tool calls -- several
+                        # separate changes, a question spanning transactions
+                        # + inventory + a report, or a read followed by a
+                        # write -- and the prompt (_TOOL_PROTOCOL_PROMPT) now
+                        # explicitly tells the model to keep calling tools
+                        # until the whole intent is covered. 60 steps is ~30
+                        # LLM<->tool rounds, comfortably above anything a
+                        # real chat message would need, while still bounding
+                        # a genuine runaway-loop bug rather than leaving it
+                        # unbounded.
+                        config={"recursion_limit": 60},
+                    ):
+                        # isinstance, not a type(chunk).__name__ string
+                        # compare -- narrows chunk's type for the .content
+                        # access below too, rather than just checking it at
+                        # runtime.
+                        if isinstance(chunk, AIMessageChunk) and chunk.content:
+                            text = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
+                            reply_text += text
+                            any_output_emitted = True
+                            yield _sse("token", {"text": text})
+                        elif isinstance(chunk, ToolMessage):
+                            # Write-tool calls just append to pending_actions
+                            # now (see chatlogic.build_tools) rather than
+                            # emitting their own "proposal" here -- the whole
+                            # point is collapsing every write requested in
+                            # this one message into a single confirmation
+                            # below, not one per tool call. report_ready is
+                            # the one write-adjacent tool result that still
+                            # fires immediately: generate_report saves on its
+                            # own, no confirmation needed.
+                            try:
+                                parsed = json.loads(chunk.content) if isinstance(chunk.content, str) else None
+                            except (TypeError, ValueError):
+                                parsed = None
+                            if isinstance(parsed, dict) and parsed.get("type") == "report_ready":
+                                any_output_emitted = True
+                                yield _sse("report", parsed)
+                    break  # this attempt's astream ran to completion -- done, don't try another key
+                except ModelRateLimitError:
+                    await chatlogic.mark_key_exhausted(key)
+                    if any_output_emitted or attempt == max_attempts:
+                        # Either the user already saw a token/report from
+                        # this attempt (retrying now would risk a duplicate
+                        # or incoherent reply on top of it), or there's no
+                        # other key left to try -- let this propagate to the
+                        # generic handler below, which surfaces the same
+                        # "can't reach Òwò's brain" fallback the frontend
+                        # already shows for any chat failure.
+                        raise
+                    print(f"Gemini key exhausted for business {body.business_id} (attempt {attempt}/{max_attempts}) -- retrying with a different key.")
+                    continue
 
             if reply_text:
                 await chatlogic.append_chat_message(body.business_id, "assistant", reply_text)
@@ -143,6 +178,14 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
             # troubleshooting-doc pointer, not something to show a chat user.
             print(f"Chat agent hit recursion_limit for business {body.business_id} -- message may have needed an unusually large number of tool calls.")
             yield _sse("error", {"message": "That request needed more steps than I could take in one go -- try breaking it into smaller messages."})
+        except ModelRateLimitError:
+            # Every key in the pool is exhausted (or the one attempt made it
+            # ineligible for a retry -- see any_output_emitted above). This
+            # is routine/expected under real load, not a bug -- a full
+            # traceback would just be noise next to the genuine failures
+            # the except Exception branch below logs.
+            print(f"All Gemini keys rate-limited for business {body.business_id} -- {len(chatlogic.GEMINI_API_KEYS)} key(s) in pool.")
+            yield _sse("error", {"message": "Òwò's brain is at capacity right now -- please try again in a bit."})
         except Exception as exc:
             # Unlike main.py's global handler, an exception raised inside a
             # StreamingResponse generator never reaches it -- the HTTP status
@@ -160,7 +203,7 @@ async def chat_model_info():
     # No auth needed -- not sensitive, just which provider/model the agent
     # is currently running on. Handy to confirm a CHAT_MODEL_PROVIDER switch
     # in .env actually took effect after a restart.
-    return chatlogic.active_model_info()
+    return await chatlogic.active_model_info()
 
 
 @router.get("/chat/history/{business_id}")
