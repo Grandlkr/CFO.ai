@@ -20,51 +20,36 @@
         .active-tab-shadow { box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         input:focus { outline: none; border-color: #091426 !important; box-shadow: 0 0 0 2px rgba(9, 20, 38, 0.1); }
     </style>
+<link href="/static/manifest.json" rel="manifest"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
   </head>
 <body class="bg-background text-on-background min-h-screen pb-24 md:pb-0 md:pl-56">
 {% set owo_loading_initially_hidden = true %}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top AppBar (mobile/tablet only -- desktop uses the sidebar above) -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-40 md:hidden">
+<header class="w-full top-0 sticky bg-wp-background border-b border-wp-outline-variant z-40 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-w-container-max-width mx-auto">
 <button class="flex items-center gap-3 open-biz-drawer" type="button">
-<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
+<div class="w-10 h-10 rounded-full bg-wp-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-wp-on-primary">storefront</span>
 </div>
 <span class="text-left">
-<span class="font-headline-md text-headline-md text-primary block leading-none">Stock</span>
-<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+<span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none">Stock</span>
+<span class="font-label-md text-wp-label text-wp-on-surface-variant biz-name-label block mt-1">Select Business</span>
 </span>
 </button>
-<button class="bg-primary text-on-primary flex items-center gap-2 px-4 py-2 rounded-xl transition-colors hover:bg-primary-container" onclick="toggleForm()">
+<button class="bg-wp-primary text-wp-on-primary flex items-center gap-2 px-4 py-2 rounded-wp-md transition-colors hover:bg-wp-primary-container" onclick="toggleForm()">
 <span class="material-symbols-outlined text-[20px]">add</span>
-<span class="font-label-md text-label-md">Add Item</span>
+<span class="font-label-md text-wp-label">Add Item</span>
 </button>
 </div>
 </header>
-<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
-<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
-<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
-<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
-<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
-<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
-</div>
-<div>
-<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
-<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
-</div>
-</div>
-<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
-<div class="p-margin-mobile border-t border-outline-variant space-y-3">
-<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
-<span class="material-symbols-outlined">add</span>
-                    Add Business
-                </button>
-</div>
-</div>
-</div>
+{% include "_biz_drawer.html" %}
+{% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=10"></script>
 <script src="/static/owo-business-switcher.js?v=11"></script>
 <!-- Main Content Canvas -->
@@ -87,15 +72,15 @@
 </div>
 <!-- Inventory Summary Stats -->
 <div class="grid grid-cols-2 md:grid-cols-3 gap-stack-md mb-stack-md">
-<div class="bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl">
-<p class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Total Value</p>
-<p class="font-headline-md text-headline-md text-primary mt-1" id="invTotalValue">₦0.00</p>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-forest p-stack-md rounded-xl max-md:rounded-wp-lg">
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase tracking-wider">Total Value</p>
+<p class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mt-1" id="invTotalValue">₦0.00</p>
 </div>
-<div class="bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl">
-<p class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Low Stock</p>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-terracotta p-stack-md rounded-xl max-md:rounded-wp-lg">
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase tracking-wider">Low Stock</p>
 <div class="flex items-center gap-2 mt-1">
-<p class="font-headline-md text-headline-md text-error" id="invLowStockCount">0 Items</p>
-<span class="material-symbols-outlined text-error" id="invLowStockIcon" style="font-variation-settings: 'FILL' 1; display:none;">warning</span>
+<p class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-error max-md:text-wp-error" id="invLowStockCount">0 Items</p>
+<span class="material-symbols-outlined text-error max-md:text-wp-error" id="invLowStockIcon" style="font-variation-settings: 'FILL' 1; display:none;">warning</span>
 </div>
 </div>
 <div class="hidden md:block bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl">
@@ -108,66 +93,66 @@
 <!-- Empty State -->
 <div class="hidden flex flex-col items-center text-center py-20 px-margin-mobile" id="invEmptyState">
 <span class="material-symbols-outlined text-on-surface-variant text-4xl mb-4">inventory_2</span>
-<h2 class="font-headline-md text-headline-md text-primary mb-2">No inventory yet</h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant max-w-xs">Add the items you sell or stock so Òwò can track quantities and value automatically.</p>
-<button class="mt-8 px-8 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="toggleForm()">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mb-2">No inventory yet</h2>
+<p class="font-body-lg text-body-lg max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Add the items you sell or stock so Òwò can track quantities and value automatically.</p>
+<button class="mt-8 px-8 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="toggleForm()">
                 Add First Item
             </button>
 </div>
 </div>
 </main>
 <!-- Slide-up Add Item Form Overlay -->
-<div class="fixed inset-0 bg-primary/20 backdrop-blur-sm z-50 transition-opacity duration-300 opacity-0 pointer-events-none" id="form-overlay">
-<div class="absolute bottom-0 left-0 w-full bg-background rounded-t-[2rem] p-margin-mobile transform translate-y-full transition-transform duration-300 ease-out shadow-lg" id="form-container">
-<div class="w-12 h-1.5 bg-outline-variant rounded-full mx-auto mb-6"></div>
+<div class="fixed inset-0 bg-primary/20 max-md:bg-wp-primary/20 backdrop-blur-sm z-50 transition-opacity duration-300 opacity-0 pointer-events-none" id="form-overlay">
+<div class="absolute bottom-0 left-0 w-full bg-background max-md:bg-wp-background rounded-t-[2rem] p-margin-mobile transform translate-y-full transition-transform duration-300 ease-out shadow-lg" id="form-container">
+<div class="w-12 h-1.5 bg-outline-variant max-md:bg-wp-outline-variant rounded-full mx-auto mb-6"></div>
 <div class="flex justify-between items-center mb-6">
-<h2 class="font-headline-md text-headline-md text-primary" id="invFormTitle">Add New Item</h2>
-<button class="w-10 h-10 flex items-center justify-center rounded-full bg-surface-container hover:bg-surface-container-high transition-colors" onclick="toggleForm()">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="invFormTitle">Add New Item</h2>
+<button class="w-10 h-10 flex items-center justify-center rounded-full bg-surface-container max-md:bg-wp-surface-container hover:bg-surface-container-high transition-colors" onclick="toggleForm()">
 <span class="material-symbols-outlined">close</span>
 </button>
 </div>
 <div class="space-y-stack-md">
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">PHOTO</label>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">PHOTO</label>
 <input class="hidden" id="invItemImageInput" type="file" accept="image/png,image/jpeg,image/webp"/>
-<button type="button" class="w-full flex items-center gap-4 bg-surface-container-lowest border border-dashed border-outline-variant rounded-xl p-4 hover:bg-surface-container-low transition-colors" id="invItemImagePicker">
-<div class="w-16 h-16 rounded-lg bg-surface-container overflow-hidden flex items-center justify-center shrink-0" id="invItemImagePreviewWrap">
-<span class="material-symbols-outlined text-on-surface-variant text-[28px]" id="invItemImagePlaceholder">add_a_photo</span>
+<button type="button" class="w-full flex items-center gap-4 bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-dashed border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 hover:bg-surface-container-low transition-colors" id="invItemImagePicker">
+<div class="w-16 h-16 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container overflow-hidden flex items-center justify-center shrink-0" id="invItemImagePreviewWrap">
+<span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[28px]" id="invItemImagePlaceholder">add_a_photo</span>
 <img class="hidden w-full h-full object-cover" id="invItemImagePreview"/>
 </div>
-<span class="font-body-md text-body-md text-on-surface-variant" id="invItemImageLabel">Add a photo (optional)</span>
+<span class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant" id="invItemImageLabel">Add a photo (optional)</span>
 </button>
 </div>
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">ITEM NAME</label>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-body-lg text-body-lg focus:ring-0" id="invItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">ITEM NAME</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 font-body-lg text-body-lg focus:ring-0" id="invItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
 </div>
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">QUANTITY</label>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-mono-data text-mono-data focus:ring-0" id="invItemQty" type="number" value="0"/>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">QUANTITY</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 font-mono-data text-mono-data focus:ring-0" id="invItemQty" type="number" value="0"/>
 </div>
 <div class="grid grid-cols-2 gap-gutter">
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">COST PRICE (PER UNIT)</label>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">COST PRICE (PER UNIT)</label>
 <div class="relative">
-<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" id="invItemCostPrefix">₦</span>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 pl-8 font-mono-data text-mono-data focus:ring-0" id="invItemCost" placeholder="0.00" type="number"/>
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant max-md:text-wp-on-surface-variant" id="invItemCostPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 pl-8 font-mono-data text-mono-data focus:ring-0" id="invItemCost" placeholder="0.00" type="number"/>
 </div>
 </div>
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">SELL PRICE (PER UNIT)</label>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">SELL PRICE (PER UNIT)</label>
 <div class="relative">
-<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" id="invItemSellPrefix">₦</span>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 pl-8 font-mono-data text-mono-data focus:ring-0" id="invItemSell" placeholder="0.00" type="number"/>
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant max-md:text-wp-on-surface-variant" id="invItemSellPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 pl-8 font-mono-data text-mono-data focus:ring-0" id="invItemSell" placeholder="0.00" type="number"/>
 </div>
 </div>
 </div>
-<p class="hidden font-label-md text-label-md text-error" id="invItemError"></p>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="invItemError"></p>
 <div class="pt-4 flex gap-stack-md">
-<button class="flex-1 py-4 rounded-xl font-title-lg text-title-lg bg-surface-container-low text-primary hover:bg-surface-container-high transition-colors" onclick="toggleForm()" type="button">
+<button class="flex-1 py-4 rounded-xl max-md:rounded-wp-md font-title-lg text-title-lg max-md:text-wp-title bg-surface-container-low max-md:bg-wp-surface-container-low text-primary max-md:text-wp-primary hover:bg-surface-container-high transition-colors" onclick="toggleForm()" type="button">
                         Cancel
                     </button>
-<button class="flex-[2] py-4 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary hover:bg-primary-container transition-all active:scale-95 shadow-md" id="invItemSubmit" type="button">
+<button class="flex-[2] py-4 rounded-xl max-md:rounded-wp-md font-title-lg text-title-lg max-md:text-wp-title bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary hover:bg-primary-container transition-all active:scale-95 shadow-md" id="invItemSubmit" type="button">
                         <span id="invItemSubmitLabel">Save Item</span>
                     </button>
 </div>
@@ -177,26 +162,26 @@
 </div>
 </div>
 <!-- Bottom Navigation Bar (JSON Driven) -->
-<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 py-2 bg-surface-container-lowest border-t border-outline-variant shadow-sm z-40 md:hidden">
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/dashboard">
+<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 py-2 bg-wp-primary border-t border-wp-primary shadow-sm z-40 md:hidden">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform active:scale-95 duration-150" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
-<span class="font-label-md text-label-md mt-1">Dashboard</span>
+<span class="font-label-md text-wp-label mt-1">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/transactions">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform active:scale-95 duration-150" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
-<span class="font-label-md text-label-md mt-1">Activity</span>
+<span class="font-label-md text-wp-label mt-1">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/chat">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform active:scale-95 duration-150" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
-<span class="font-label-md text-label-md mt-1">Òwò</span>
+<span class="font-label-md text-wp-label mt-1">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 active-tab-shadow transition-transform active:scale-95 duration-150" href="/inventory">
+<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform active:scale-95 duration-150" href="/inventory">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">inventory_2</span>
-<span class="font-label-md text-label-md">Stock</span>
+<span class="font-label-md text-wp-label">Stock</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/reports">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform active:scale-95 duration-150" href="/reports">
 <span class="material-symbols-outlined">assessment</span>
-<span class="font-label-md text-label-md mt-1">Reports</span>
+<span class="font-label-md text-wp-label mt-1">Reports</span>
 </a>
 </nav>
 <script>
@@ -313,21 +298,23 @@
             items.forEach(function (item) {
                 const low = Owo.isLowStock(item);
                 const card = document.createElement('div');
-                card.className = 'bg-surface-container-lowest border ' + (low ? 'border-error-container' : 'border-outline-variant') + ' p-stack-md rounded-xl transition-all hover:shadow-sm cursor-pointer';
+                card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border ' +
+                    (low ? 'border-error-container max-md:border-wp-error-container' : 'border-outline-variant max-md:border-wp-outline-variant') +
+                    ' p-stack-md rounded-xl max-md:rounded-wp-lg transition-all hover:shadow-sm cursor-pointer';
                 card.title = 'Tap to edit';
                 const thumb = item.image_url
-                    ? '<img class="w-12 h-12 rounded-lg object-cover shrink-0" src="' + Owo.escapeHtml(item.image_url) + '"/>'
-                    : '<div class="w-12 h-12 rounded-lg bg-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant text-[22px]">inventory_2</span></div>';
+                    ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" src="' + Owo.escapeHtml(item.image_url) + '"/>'
+                    : '<div class="w-12 h-12 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[22px]">inventory_2</span></div>';
                 card.innerHTML =
                     '<div class="flex justify-between items-start gap-3">' +
                     thumb +
-                    '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg text-primary truncate">' + Owo.escapeHtml(item.name) + '</h3>' +
-                    (low ? '<span class="inline-flex items-center rounded-full bg-error-container px-2 py-0.5 text-error font-label-md text-label-md">Low Stock</span>' : '') +
-                    '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data text-primary">QTY: ' + String(item.quantity).padStart(2, '0') + '</p></div>' +
+                    '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(item.name) + '</h3>' +
+                    (low ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Low Stock</span>' : '') +
+                    '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">QTY: ' + String(item.quantity).padStart(2, '0') + '</p></div>' +
                     '</div>' +
-                    '<div class="mt-4 pt-4 border-t border-outline-variant grid grid-cols-2">' +
-                    '<div><p class="font-label-md text-label-md text-on-surface-variant">Cost Price (per unit)</p><p class="font-body-lg text-body-lg text-primary">' + Owo.formatCurrency(item.cost_price, business.currency) + '</p></div>' +
-                    '<div class="text-right"><p class="font-label-md text-label-md text-on-surface-variant">Sell Price (per unit)</p><p class="font-body-lg text-body-lg text-primary">' + Owo.formatCurrency(item.sell_price, business.currency) + '</p></div>' +
+                    '<div class="mt-4 pt-4 border-t border-outline-variant max-md:border-wp-outline-variant grid grid-cols-2">' +
+                    '<div><p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">Cost Price (per unit)</p><p class="font-body-lg text-body-lg max-md:text-wp-body text-primary max-md:text-wp-primary">' + Owo.formatCurrency(item.cost_price, business.currency) + '</p></div>' +
+                    '<div class="text-right"><p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">Sell Price (per unit)</p><p class="font-body-lg text-body-lg max-md:text-wp-body text-primary max-md:text-wp-primary">' + Owo.formatCurrency(item.sell_price, business.currency) + '</p></div>' +
                     '</div>';
                 card.addEventListener('click', function () { toggleForm(item); });
                 listEl.appendChild(card);

@@ -42,28 +42,47 @@
   // drawer's #bizList and the desktop avatar's #bizListPopup. `onSwitched`
   // lets each surface close itself appropriately (slide-out drawer vs. a
   // simple popup dismiss) without this function needing to know which one
-  // it's building for.
-  function buildBusinessRow(b, onSwitched) {
+  // it's building for. `mobile` picks which token set to render with --
+  // #bizList is reskinned to wp's palette (see owo-tailwind-config.js's
+  // wp-* tokens), #bizListPopup (desktop) keeps wa's own palette exactly as
+  // before. Same two surfaces, same structure, just a different color table.
+  var MOBILE_ROW_TOKENS = {
+    active: 'bg-wp-secondary-container', hover: 'hover:bg-wp-surface-container-low',
+    avatarActive: 'bg-wp-primary', avatarInactive: 'bg-wp-surface-container',
+    iconActive: 'text-wp-on-primary', iconInactive: 'text-wp-on-surface-variant',
+    nameActive: 'text-wp-primary', nameBase: 'text-wp-on-surface', check: 'text-wp-primary',
+    manageHover: 'hover:bg-wp-surface-container-highest', manageIcon: 'text-wp-on-surface-variant',
+  };
+  var DESKTOP_ROW_TOKENS = {
+    active: 'bg-secondary-container', hover: 'hover:bg-surface-container-low',
+    avatarActive: 'bg-primary', avatarInactive: 'bg-surface-container',
+    iconActive: 'text-on-primary', iconInactive: 'text-on-surface-variant',
+    nameActive: 'text-primary', nameBase: 'text-on-surface', check: 'text-primary',
+    manageHover: 'hover:bg-surface-container-highest', manageIcon: 'text-on-surface-variant',
+  };
+
+  function buildBusinessRow(b, onSwitched, mobile) {
     const isActive = activeBusiness && b.id === activeBusiness.id;
+    const t = mobile ? MOBILE_ROW_TOKENS : DESKTOP_ROW_TOKENS;
     // A row used to just BE a <button> (whole-row click to switch) -- now
     // it also needs a separate three-dot "manage" trigger, and a <button>
     // can't contain another <button>, so the row is a div wrapping two
     // siblings: the switch button (flex-1) and the manage button.
     const row = document.createElement('div');
     row.className = 'w-full flex items-center gap-1 rounded-xl transition-colors ' +
-      (isActive ? 'bg-secondary-container' : 'hover:bg-surface-container-low');
+      (isActive ? t.active : t.hover);
 
     const switchBtn = document.createElement('button');
     switchBtn.type = 'button';
     switchBtn.className = 'flex-1 min-w-0 flex items-center gap-3 p-3 text-left';
     const avatar = b.logo_url
       ? '<img src="' + Owo.escapeHtml(b.logo_url) + '" class="w-8 h-8 rounded-lg object-cover shrink-0"/>'
-      : '<div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ' + (isActive ? 'bg-primary' : 'bg-surface-container') + '">' +
-        '<span class="material-symbols-outlined text-[18px] ' + (isActive ? 'text-on-primary' : 'text-on-surface-variant') + '">store</span></div>';
+      : '<div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ' + (isActive ? t.avatarActive : t.avatarInactive) + '">' +
+        '<span class="material-symbols-outlined text-[18px] ' + (isActive ? t.iconActive : t.iconInactive) + '">store</span></div>';
     switchBtn.innerHTML =
       avatar +
-      '<span class="flex-1 min-w-0 truncate font-body-lg text-body-lg ' + (isActive ? 'text-primary font-semibold' : 'text-on-surface') + '">' + Owo.escapeHtml(b.name) + '</span>' +
-      (isActive ? '<span class="material-symbols-outlined text-primary text-[20px]">check</span>' : '');
+      '<span class="flex-1 min-w-0 truncate font-body-lg text-body-lg ' + (isActive ? t.nameActive + ' font-semibold' : t.nameBase) + '">' + Owo.escapeHtml(b.name) + '</span>' +
+      (isActive ? '<span class="material-symbols-outlined ' + t.check + ' text-[20px]">check</span>' : '');
     switchBtn.addEventListener('click', function () {
       if (!isActive) {
         // Same full-screen branded transition as opening the app (see
@@ -83,7 +102,7 @@
 
     const manageBtn = document.createElement('button');
     manageBtn.type = 'button';
-    manageBtn.className = 'p-2 mr-1 rounded-full hover:bg-surface-container-highest shrink-0 text-on-surface-variant';
+    manageBtn.className = 'p-2 mr-1 rounded-full ' + t.manageHover + ' shrink-0 ' + t.manageIcon;
     manageBtn.setAttribute('aria-label', 'Manage ' + b.name);
     manageBtn.innerHTML = '<span class="material-symbols-outlined text-[20px]">more_vert</span>';
     manageBtn.addEventListener('click', function (e) {
@@ -96,25 +115,25 @@
     return row;
   }
 
-  function renderInto(containerId, onSwitched) {
+  function renderInto(containerId, onSwitched, mobile) {
     const container = document.getElementById(containerId);
     if (!container) return;
     container.innerHTML = '';
     if (businesses.length === 0) {
       const empty = document.createElement('p');
-      empty.className = 'font-body-md text-body-md text-on-surface-variant px-1 py-2';
+      empty.className = 'font-body-md text-body-md px-1 py-2 ' + (mobile ? 'text-wp-on-surface-variant' : 'text-on-surface-variant');
       empty.textContent = 'No businesses yet — add your first one below.';
       container.appendChild(empty);
       return;
     }
     businesses.forEach(function (b) {
-      container.appendChild(buildBusinessRow(b, onSwitched));
+      container.appendChild(buildBusinessRow(b, onSwitched, mobile));
     });
   }
 
   function renderList() {
-    renderInto('bizList', closeDrawer);
-    renderInto('bizListPopup', closePopup);
+    renderInto('bizList', closeDrawer, true);
+    renderInto('bizListPopup', closePopup, false);
   }
 
   function openDrawer() {

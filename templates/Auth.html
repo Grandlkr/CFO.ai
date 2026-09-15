@@ -127,6 +127,11 @@
         }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="/static/manifest.json" rel="manifest"/>
+    <meta content="#2E3A5C" name="theme-color"/>
+    <link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+    <meta content="yes" name="apple-mobile-web-app-capable"/>
+    <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
 </head>
 <body class="flex flex-col min-h-screen">
 {% include "_loading_screen.html" %}

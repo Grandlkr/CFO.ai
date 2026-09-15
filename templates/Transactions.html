@@ -43,55 +43,40 @@
             #invoicePrintArea { display: block !important; position: static; }
         }
     </style>
+<link href="/static/manifest.json" rel="manifest"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
 </head>
 <body class="bg-background text-on-background font-body-md text-body-md min-h-screen flex flex-col md:pl-56">
 {% set owo_loading_initially_hidden = true %}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above) -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-40 transition-colors duration-200 md:hidden">
+<header class="w-full top-0 sticky bg-wp-background border-b border-wp-outline-variant z-40 transition-colors duration-200 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-w-container-max-width mx-auto">
 <button class="flex items-center gap-3 open-biz-drawer" type="button">
-<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
+<div class="w-10 h-10 rounded-full bg-wp-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-wp-on-primary">storefront</span>
 </div>
 <span class="text-left">
-<span class="font-headline-md text-headline-md text-primary block leading-none">My Books</span>
-<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+<span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none">My Books</span>
+<span class="font-label-md text-wp-label text-wp-on-surface-variant biz-name-label block mt-1">Select Business</span>
 </span>
 </button>
 <div class="flex items-center gap-2">
-<button class="bg-surface-container-low text-primary w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform" id="openInvoiceBtn" title="New Invoice">
+<button class="bg-wp-surface-container-low text-wp-primary w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform" id="openInvoiceBtn" title="New Invoice">
 <span class="material-symbols-outlined" data-icon="request_quote">request_quote</span>
 </button>
-<button class="bg-primary text-on-primary w-10 h-10 rounded-full flex items-center justify-center shadow-sm active:scale-90 transition-transform" id="openFormBtn">
+<button class="bg-wp-primary text-wp-on-primary w-10 h-10 rounded-full flex items-center justify-center shadow-sm active:scale-90 transition-transform" id="openFormBtn">
 <span class="material-symbols-outlined" data-icon="add">add</span>
 </button>
 </div>
 </div>
 </header>
-<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
-<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
-<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
-<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
-<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
-<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
-</div>
-<div>
-<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
-<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
-</div>
-</div>
-<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
-<div class="p-margin-mobile border-t border-outline-variant space-y-3">
-<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
-<span class="material-symbols-outlined">add</span>
-                    Add Business
-                </button>
-</div>
-</div>
-</div>
+{% include "_biz_drawer.html" %}
+{% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=10"></script>
 <script src="/static/owo-business-switcher.js?v=11"></script>
 <!-- Main Content -->
@@ -112,16 +97,16 @@
 <div class="min-w-0">
 <!-- Search & Filter Bar -->
 <div class="flex gap-stack-sm mb-stack-md overflow-x-auto no-scrollbar pb-2">
-<div class="bg-surface-container-low px-4 py-2 rounded-full flex items-center gap-2 border border-outline-variant/30 flex-shrink-0">
-<span class="material-symbols-outlined text-[18px] text-on-surface-variant" data-icon="search">search</span>
-<input class="bg-transparent border-none focus:ring-0 text-body-md w-24" placeholder="Search..." type="text"/>
+<div class="bg-surface-container-low max-md:bg-wp-surface-container-low px-4 py-2 rounded-full flex items-center gap-2 border border-outline-variant/30 max-md:border-wp-outline-variant/30 flex-shrink-0">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant max-md:text-wp-on-surface-variant" data-icon="search">search</span>
+<input class="bg-transparent border-none focus:ring-0 text-body-md max-md:text-wp-body w-24" placeholder="Search..." type="text"/>
 </div>
-<div class="bg-surface-container-lowest px-4 py-2 rounded-full border border-outline-variant flex items-center gap-1 flex-shrink-0">
-<span class="font-label-md text-label-md">All Time</span>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest px-4 py-2 rounded-full border border-outline-variant max-md:border-wp-outline-variant flex items-center gap-1 flex-shrink-0">
+<span class="font-label-md text-label-md max-md:text-wp-label">All Time</span>
 <span class="material-symbols-outlined text-[16px]" data-icon="expand_more">expand_more</span>
 </div>
-<div class="bg-surface-container-lowest px-4 py-2 rounded-full border border-outline-variant flex items-center gap-1 flex-shrink-0">
-<span class="font-label-md text-label-md">Category</span>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest px-4 py-2 rounded-full border border-outline-variant max-md:border-wp-outline-variant flex items-center gap-1 flex-shrink-0">
+<span class="font-label-md text-label-md max-md:text-wp-label">Category</span>
 <span class="material-symbols-outlined text-[16px]" data-icon="expand_more">expand_more</span>
 </div>
 </div>
@@ -132,9 +117,9 @@
 <div class="w-24 h-24 mb-6 relative">
 
 </div>
-<h2 class="font-headline-md text-headline-md text-primary mb-2">No transactions yet</h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant max-w-xs">Start your business journey by recording your first income or expense.</p>
-<button class="mt-8 px-8 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="document.getElementById('openFormBtn').click()">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mb-2">No transactions yet</h2>
+<p class="font-body-lg text-body-lg max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Start your business journey by recording your first income or expense.</p>
+<button class="mt-8 px-8 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="document.getElementById('openFormBtn').click()">
                 Record First Entry
             </button>
 </div>
@@ -160,86 +145,86 @@
 </div>
 </main>
 <!-- Bottom Navigation Bar -->
-<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 py-2 bg-surface-container-lowest border-t border-outline-variant shadow-sm z-40 md:hidden">
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/dashboard">
+<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 py-2 bg-wp-primary border-t border-wp-primary shadow-sm z-40 md:hidden">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/dashboard">
 <span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
-<span class="font-label-md text-label-md">Dashboard</span>
+<span class="font-label-md text-wp-label">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 scale-95 transition-transform duration-150" href="/transactions">
-<span class="material-symbols-outlined" data-icon="receipt_long">receipt_long</span>
-<span class="font-label-md text-label-md">Activity</span>
+<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150" href="/transactions">
+<span class="material-symbols-outlined" data-icon="receipt_long" style="font-variation-settings: 'FILL' 1;">receipt_long</span>
+<span class="font-label-md text-wp-label">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/chat">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/chat">
 <span class="material-symbols-outlined" data-icon="smart_toy">smart_toy</span>
-<span class="font-label-md text-label-md">Òwò</span>
+<span class="font-label-md text-wp-label">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/inventory">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/inventory">
 <span class="material-symbols-outlined" data-icon="inventory_2">inventory_2</span>
-<span class="font-label-md text-label-md">Stock</span>
+<span class="font-label-md text-wp-label">Stock</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/reports">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/reports">
 <span class="material-symbols-outlined" data-icon="assessment">assessment</span>
-<span class="font-label-md text-label-md">Reports</span>
+<span class="font-label-md text-wp-label">Reports</span>
 </a>
 </nav>
 <!-- Transaction Form Overlay -->
 <div class="fixed inset-0 z-50 flex items-end justify-center invisible" id="formModal">
 <div class="absolute inset-0 modal-overlay opacity-0 transition-opacity duration-300" id="modalBackdrop"></div>
-<div class="relative w-full max-w-md bg-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-h-[85vh] overflow-y-auto" id="formContainer">
-<div class="w-12 h-1 bg-outline-variant mx-auto mb-6 rounded-full"></div>
+<div class="relative w-full max-w-md bg-background max-md:bg-wp-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-md:border-wp-outline-variant max-h-[85vh] overflow-y-auto" id="formContainer">
+<div class="w-12 h-1 bg-outline-variant max-md:bg-wp-outline-variant mx-auto mb-6 rounded-full"></div>
 <div class="flex justify-between items-center mb-8">
-<h2 class="font-headline-md text-headline-md text-primary">New Transaction</h2>
-<button class="text-on-surface-variant hover:text-primary transition-colors" id="closeFormBtn" type="button">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">New Transaction</h2>
+<button class="text-on-surface-variant max-md:text-wp-on-surface-variant hover:text-primary transition-colors" id="closeFormBtn" type="button">
 <span class="material-symbols-outlined" data-icon="close">close</span>
 </button>
 </div>
 <div class="space-y-6">
 <!-- Toggle Switch -->
-<div class="bg-surface-container-low p-1 rounded-full flex gap-1 border border-outline-variant">
-<button class="flex-1 py-2 rounded-full font-title-lg bg-surface-container-lowest text-primary shadow-sm transition-all" id="toggleSale" type="button">Sale</button>
-<button class="flex-1 py-2 rounded-full font-title-lg text-on-surface-variant hover:bg-surface-container-highest transition-all" id="toggleExpense" type="button">Expense</button>
+<div class="bg-surface-container-low max-md:bg-wp-surface-container-low p-1 rounded-full flex gap-1 border border-outline-variant max-md:border-wp-outline-variant">
+<button class="flex-1 py-2 rounded-full font-title-lg bg-surface-container-lowest max-md:bg-wp-surface-container-lowest text-primary max-md:text-wp-primary shadow-sm transition-all" id="toggleSale" type="button">Sale</button>
+<button class="flex-1 py-2 rounded-full font-title-lg text-on-surface-variant max-md:text-wp-on-surface-variant hover:bg-surface-container-highest transition-all" id="toggleExpense" type="button">Expense</button>
 </div>
 <!-- Item / Commodity Name -->
 <div class="space-y-2 relative">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">Item / Commodity Name</label>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
-<div class="hidden border border-outline-variant rounded-xl overflow-hidden bg-surface-container-lowest" id="txSuggestions"></div>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Item / Commodity Name</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
+<div class="hidden border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md overflow-hidden bg-surface-container-lowest max-md:bg-wp-surface-container-lowest" id="txSuggestions"></div>
 </div>
 <!-- Quantity / Unit Price -->
 <div class="grid grid-cols-2 gap-4">
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">Quantity</label>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txQuantity" placeholder="0" type="number"/>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Quantity</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txQuantity" placeholder="0" type="number"/>
 </div>
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">Unit Price</label>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Unit Price</label>
 <div class="relative">
-<span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary" id="txCurrencyPrefix">₦</span>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl pl-9 pr-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txUnitPrice" placeholder="0.00" step="0.01" type="number"/>
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary max-md:text-wp-primary" id="txCurrencyPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txUnitPrice" placeholder="0.00" step="0.01" type="number"/>
 </div>
 </div>
 </div>
 <!-- Total -->
-<div class="flex justify-between items-center bg-surface-container-low rounded-xl p-4">
-<span class="font-title-lg text-title-lg text-primary">Total</span>
-<span class="font-headline-md text-headline-md text-primary" id="txTotal">₦0.00</span>
+<div class="flex justify-between items-center bg-surface-container-low max-md:bg-wp-surface-container-low rounded-xl max-md:rounded-wp-md p-4">
+<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">Total</span>
+<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="txTotal">₦0.00</span>
 </div>
 <!-- Restock toggle (Expense only) -->
-<div class="hidden items-center gap-4 bg-surface-container-low rounded-xl p-4" id="txRestockRow">
+<div class="hidden items-center gap-4 bg-surface-container-low max-md:bg-wp-surface-container-low rounded-xl max-md:rounded-wp-md p-4" id="txRestockRow">
 <div class="flex-1">
-<p class="font-title-lg text-title-lg text-primary">Restock inventory</p>
-<p class="font-body-md text-body-md text-on-surface-variant" id="txRestockHint">Off — this is a plain expense with no stock effect.</p>
+<p class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">Restock inventory</p>
+<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant" id="txRestockHint">Off — this is a plain expense with no stock effect.</p>
 </div>
 <input class="w-5 h-5" id="txRestock" type="checkbox"/>
 </div>
 <!-- Note Field -->
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">Note (Optional)</label>
-<textarea class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none h-20 resize-none" id="txNote" placeholder="What was this for?"></textarea>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Note (Optional)</label>
+<textarea class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none h-20 resize-none" id="txNote" placeholder="What was this for?"></textarea>
 </div>
-<p class="hidden font-label-md text-label-md text-error" id="txError"></p>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="txError"></p>
 <!-- Action Button -->
-<button class="w-full bg-primary text-on-primary font-title-lg py-4 rounded-xl shadow-lg active:scale-[0.98] transition-transform mt-4" id="txSubmit" type="button">
+<button class="w-full bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary font-title-lg py-4 rounded-xl max-md:rounded-wp-md shadow-lg active:scale-[0.98] transition-transform mt-4" id="txSubmit" type="button">
                     Save Transaction
                 </button>
 </div>
@@ -543,17 +528,21 @@
             const isSale = t.type === 'sale';
             const decoded = Owo.decodeNote(t.note);
             const card = document.createElement('div');
-            card.className = 'bg-surface-container-lowest p-stack-md rounded-xl border border-outline-variant shadow-sm';
+            card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest p-stack-md rounded-xl max-md:rounded-wp-lg border border-outline-variant max-md:border-wp-outline-variant shadow-sm';
+            const iconWrapTone = isSale
+                ? 'bg-tertiary-container/20 text-on-tertiary-container max-md:bg-wp-tertiary-container max-md:text-wp-on-tertiary-container'
+                : 'bg-error-container/20 text-error max-md:bg-wp-error-container max-md:text-wp-error';
+            const amountTone = isSale ? 'text-on-tertiary-container max-md:text-wp-on-tertiary-container' : 'text-error max-md:text-wp-error';
             card.innerHTML =
                 '<div class="flex justify-between items-start">' +
                 '<div class="flex gap-4">' +
-                '<div class="w-10 h-10 rounded-lg flex items-center justify-center ' + (isSale ? 'bg-tertiary-container/20 text-on-tertiary-container' : 'bg-error-container/20 text-error') + '">' +
+                '<div class="w-10 h-10 rounded-lg max-md:rounded-wp-sm flex items-center justify-center ' + iconWrapTone + '">' +
                 '<span class="material-symbols-outlined">' + (isSale ? 'payments' : 'shopping_bag') + '</span></div>' +
-                '<div><h3 class="font-title-lg text-title-lg text-primary">' + Owo.escapeHtml(t.category) + '</h3>' +
-                (decoded.quantity != null ? '<p class="font-body-md text-body-md text-on-surface-variant">Qty: ' + decoded.quantity + '</p>' : '') +
-                (decoded.userNote ? '<p class="font-body-md text-body-md text-on-surface-variant">' + Owo.escapeHtml(decoded.userNote) + '</p>' : '') +
+                '<div><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">' + Owo.escapeHtml(t.category) + '</h3>' +
+                (decoded.quantity != null ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant">Qty: ' + decoded.quantity + '</p>' : '') +
+                (decoded.userNote ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant">' + Owo.escapeHtml(decoded.userNote) + '</p>' : '') +
                 '</div></div>' +
-                '<div class="text-right"><p class="font-headline-md text-headline-md ' + (isSale ? 'text-on-tertiary-container' : 'text-error') + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p></div>' +
+                '<div class="text-right"><p class="font-headline-md text-headline-md max-md:text-wp-title ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p></div>' +
                 '</div>';
             transactionList.appendChild(card);
         });

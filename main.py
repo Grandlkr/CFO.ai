@@ -2,7 +2,7 @@ import os
 import traceback
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from ai import router as ai_router
@@ -78,6 +78,14 @@ async def reset_password(request: Request):
     # appends the recovery token to the URL fragment itself, nothing to
     # read server-side here.
     return templates.TemplateResponse(request, "ResetPassword.html")
+
+@app.get("/owo-sw.js")
+async def service_worker():
+    # Served from the ROOT, not /static/owo-sw.js -- a service worker's
+    # default scope is the directory it's served from, so this is what lets
+    # it control every page ("/") instead of only /static/*. See
+    # static/owo-sw.js's own header comment for what it actually caches.
+    return FileResponse("static/owo-sw.js", media_type="application/javascript")
 
 @app.get("/")
 async def root():

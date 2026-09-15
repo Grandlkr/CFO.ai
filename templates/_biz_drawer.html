@@ -1,0 +1,84 @@
+<!-- Business Switcher Drawer (half-swipe from left edge, or tap the mobile
+     header) -- mobile-only surface (desktop has its own #bizPopup in
+     _sidebar.html). Extracted here from what used to be an identical
+     byte-for-byte copy in each of the 5 app templates (Dashboard,
+     Transactions, Inventory, Reports, AI) -- one place to edit going
+     forward, same reasoning as _sidebar.html's own extraction.
+
+     Reskinned to wp's palette (wp-* tokens from owo-tailwind-config.js) as
+     part of the mobile-width redesign -- this panel and its business rows
+     (owo-business-switcher.js's buildBusinessRow, mobile variant) are the
+     one shared surface that needed a real code fork rather than just a
+     class swap, since buildBusinessRow also renders the desktop popup and
+     that must stay on wa's original palette untouched.
+
+     Sign Out / Delete Account are new here: wp's BusinessSwitcherDrawer
+     puts both directly below "Add Business" (list -> add -> sign out ->
+     divider -> delete account), and until now phone-width wa had no way to
+     reach either action at all -- only the desktop sidebar had them. Wired
+     through Owo.signOut()/Owo.confirmAndDeleteAccount() (static/owo-app.js)
+     so the actual logic is shared with _sidebar.html's desktop buttons,
+     not duplicated a second time. -->
+<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
+<div class="absolute inset-0 bg-wp-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
+<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-wp-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
+<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-wp-outline-variant">
+<div class="w-11 h-11 rounded-full bg-wp-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-wp-on-primary">storefront</span>
+</div>
+<div>
+<p class="font-title-lg text-wp-title text-wp-primary">Your Businesses</p>
+<p class="font-label-md text-wp-label text-wp-on-surface-variant">Switch or add a business</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
+<div class="p-margin-mobile border-t border-wp-outline-variant space-y-3">
+<button class="w-full flex items-center justify-center gap-2 border border-dashed border-wp-outline-variant rounded-wp-md py-3 font-title-lg text-wp-title text-wp-primary" id="addBizBtn" type="button">
+<span class="material-symbols-outlined">add</span>
+                    Add Business
+                </button>
+<button class="w-full flex items-center justify-center gap-2 py-2 font-body-md text-wp-body text-wp-error" id="bizDrawerSignOutBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">logout</span>
+                    Sign Out
+                </button>
+<div class="border-t border-wp-outline-variant"></div>
+<p class="hidden font-label-md text-wp-body-sm text-wp-error" id="bizDrawerDeleteAccountError"></p>
+<button class="w-full flex items-center justify-center gap-2 py-2 font-body-md text-wp-body text-wp-error disabled:opacity-50" id="bizDrawerDeleteAccountBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">delete_forever</span>
+<span id="bizDrawerDeleteAccountLabel">Delete Account</span>
+</button>
+</div>
+</div>
+</div>
+<script>
+(function () {
+  var signOutBtn = document.getElementById('bizDrawerSignOutBtn');
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', function () {
+      if (window.Owo && Owo.signOut) Owo.signOut();
+    });
+  }
+  var deleteBtn = document.getElementById('bizDrawerDeleteAccountBtn');
+  var deleteLabel = document.getElementById('bizDrawerDeleteAccountLabel');
+  var deleteError = document.getElementById('bizDrawerDeleteAccountError');
+  if (deleteBtn) {
+    deleteBtn.addEventListener('click', function () {
+      Owo.confirmAndDeleteAccount({
+        onStart: function () {
+          deleteBtn.disabled = true;
+          if (deleteError) deleteError.classList.add('hidden');
+          if (deleteLabel) deleteLabel.textContent = 'Deleting…';
+        },
+        onError: function (err) {
+          deleteBtn.disabled = false;
+          if (deleteLabel) deleteLabel.textContent = 'Delete Account';
+          if (deleteError) {
+            deleteError.textContent = err.message || 'Could not delete your account. Please try again.';
+            deleteError.classList.remove('hidden');
+          }
+        },
+      });
+    });
+  }
+})();
+</script>

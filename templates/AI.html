@@ -18,13 +18,17 @@
         .material-symbols-outlined {
             font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
         }
-        /* Custom message bubble gradients for AI CFO Advisor feel */
+        /* Message bubble colors -- match wp's MessageBubble exactly (see
+           mobile/src/components/MessageBubble.tsx): AI = surface w/ border,
+           user = wp-primary solid. No breakpoint fork here -- this chat
+           surface never had a distinct desktop look to preserve, unlike the
+           chrome (top bar / sidebar) around it. */
         .ai-bubble {
-            background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
-            border: 1px solid #e2e8f0;
+            background-color: #FFFFFF;
+            border: 1px solid #DDCBA8;
         }
         .user-bubble {
-            background-color: #091426;
+            background-color: #2E3A5C;
             color: #ffffff;
         }
         .scroll-smooth { scroll-behavior: smooth; }
@@ -35,70 +39,67 @@
            this, that latency reads as the app being broken rather than just
            working slowly, and a second Enter/click during that wait would
            otherwise look like it silently did nothing. */
-        .thinking-dot { width: 7px; height: 7px; border-radius: 4px; background: #45474c; display: inline-block; animation: thinking-pulse 1.05s ease-in-out infinite; }
+        .thinking-dot { width: 7px; height: 7px; border-radius: 4px; background: #6B5D4A; display: inline-block; animation: thinking-pulse 1.05s ease-in-out infinite; }
         .thinking-dot:nth-child(2) { animation-delay: 0.15s; }
         .thinking-dot:nth-child(3) { animation-delay: 0.3s; }
         @keyframes thinking-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
     </style>
+<link href="/static/manifest.json" rel="manifest"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
 </head>
-<body class="bg-surface-container-low text-on-surface flex flex-col h-screen overflow-hidden md:pl-56">
+<body class="bg-wp-surface-container-low text-on-surface flex flex-col h-screen overflow-hidden md:pl-56">
 {% set owo_loading_initially_hidden = true %}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
-<!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above) -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-50 transition-colors duration-200 md:hidden">
+<!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above).
+     Rebuilt to match wp's chat header (mobile/app/(drawer)/(tabs)/chat.tsx):
+     a GeometricBadge-style avatar + "Òwò"/"Your AI CFO" identity on the
+     left (static, not a drawer trigger -- unlike every other page's header,
+     wp's chat header doesn't fold business-switching into the same tap
+     target as the title), and a small BusinessSwitcherButton-style pill on
+     the right that opens the drawer. The page-wide edge-swipe-from-left
+     gesture (owo-business-switcher.js) still opens the drawer from
+     anywhere too, same as before. -->
+<header class="w-full top-0 sticky bg-wp-background border-b border-wp-outline-variant z-50 transition-colors duration-200 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-w-container-max-width mx-auto">
-<button class="flex items-center gap-3 open-biz-drawer" type="button">
-<div class="w-10 h-10 rounded-full overflow-hidden border-2 border-primary shadow-sm bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative w-10 h-10 rounded-full bg-wp-primary overflow-hidden shrink-0 flex items-center justify-center">
+<div class="absolute w-[140%] h-3 left-[-20%] -bottom-1 rotate-[-32deg]" style="background: linear-gradient(90deg, #C99A2E 0 25%, #C1592A 25% 50%, #2C6E49 50% 75%, #C99A2E 75% 100%);"></div>
+<span class="material-symbols-outlined text-wp-on-primary relative z-10 text-[20px]">smart_toy</span>
 </div>
-<div class="text-left">
-<h1 class="font-headline-md text-headline-md text-primary">Òwò</h1>
-<div class="flex items-center gap-1.5">
-<span class="w-2 h-2 rounded-full bg-on-tertiary-container animate-pulse"></span>
-<span class="font-label-md text-label-md text-on-surface-variant biz-name-label">Select Business</span>
+<div class="text-left min-w-0">
+<h1 class="font-headline-md text-wp-headline-sm text-wp-primary leading-none">Òwò</h1>
+<span class="font-label-md text-wp-label text-wp-on-surface-variant">Your AI CFO</span>
 </div>
 </div>
+<button class="open-biz-drawer flex items-center gap-1.5 bg-wp-surface-container-low rounded-wp-full pl-1.5 pr-3 py-1.5 shrink-0" type="button">
+<div class="w-6 h-6 rounded-full bg-wp-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-wp-on-primary text-[14px]">storefront</span>
+</div>
+<span class="font-label-md text-wp-label text-wp-on-surface biz-name-label max-w-[90px] truncate">Select Business</span>
 </button>
 </div>
 </header>
-<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
-<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
-<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
-<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
-<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
-<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
-</div>
-<div>
-<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
-<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
-</div>
-</div>
-<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
-<div class="p-margin-mobile border-t border-outline-variant space-y-3">
-<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
-<span class="material-symbols-outlined">add</span>
-                    Add Business
-                </button>
-</div>
-</div>
-</div>
+{% include "_biz_drawer.html" %}
+{% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=10"></script>
 <script src="/static/owo-business-switcher.js?v=11"></script>
 <!-- Main Content Canvas -->
 <main class="flex-grow overflow-y-auto px-margin-mobile py-stack-lg scroll-smooth relative" id="chat-container">
 <!-- No business yet -->
 <section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm max-w-2xl mx-auto" id="chatNoBusiness">
-<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
-<h2 class="font-headline-md text-headline-md text-primary">Add your first business</h2>
-<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Swipe from the left edge, or tap the header above, to add a business before chatting with Òwò.</p>
+<span class="material-symbols-outlined text-wp-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-wp-headline-sm text-wp-primary">Add your first business</h2>
+<p class="font-body-md text-wp-body text-wp-on-surface-variant max-w-xs">Swipe from the left edge, or tap the header above, to add a business before chatting with Òwò.</p>
 </section>
 <!-- No messages yet: copy depends on whether there's any real data to ground answers in -->
 <section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm max-w-2xl mx-auto" id="chatEmptyState">
-<span class="material-symbols-outlined text-on-surface-variant text-4xl">smart_toy</span>
-<h2 class="font-headline-md text-headline-md text-primary" id="chatEmptyTitle">Ask Òwò anything</h2>
-<p class="font-body-md text-body-md text-on-surface-variant max-w-xs" id="chatEmptyMessage">I can see your transactions and inventory — ask about cash flow, low stock, or trends.</p>
+<span class="material-symbols-outlined text-wp-on-surface-variant text-4xl">smart_toy</span>
+<h2 class="font-headline-md text-wp-headline-sm text-wp-primary" id="chatEmptyTitle">Ask Òwò anything</h2>
+<p class="font-body-md text-wp-body text-wp-on-surface-variant max-w-xs" id="chatEmptyMessage">I can see your transactions and inventory — ask about cash flow, low stock, or trends.</p>
 </section>
 <div id="message-list" class="hidden relative z-10 space-y-stack-lg max-w-2xl mx-auto">
 <!-- Bottom spacing for keyboard/input -->
@@ -106,39 +107,39 @@
 </div>
 </main>
 <!-- Chat Input Area -->
-<footer class="bg-surface-container-lowest border-t border-outline-variant p-4 pb-8 md:pb-4 z-50">
-<div class="max-w-2xl mx-auto flex items-end gap-3 bg-background rounded-2xl border border-outline-variant p-2 shadow-sm focus-within:ring-2 focus-within:ring-primary focus-within:ring-opacity-10 transition-all">
-<button class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-low">
+<footer class="bg-wp-surface-container-lowest border-t border-wp-outline-variant p-4 pb-8 md:pb-4 z-50">
+<div class="max-w-2xl mx-auto flex items-end gap-3 bg-wp-background rounded-2xl border border-wp-outline-variant p-2 shadow-sm focus-within:ring-2 focus-within:ring-primary focus-within:ring-opacity-10 transition-all">
+<button class="w-10 h-10 flex items-center justify-center rounded-full text-wp-on-surface-variant hover:bg-wp-surface-container-low">
 <span class="material-symbols-outlined">attach_file</span>
 </button>
 <textarea id="user-input" class="flex-grow bg-transparent border-none focus:ring-0 text-body-lg font-body-lg text-on-surface py-2 resize-none max-h-32 placeholder:text-on-surface-variant disabled:opacity-50" disabled="" oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'" placeholder="Ask a financial question..." rows="1"></textarea>
-<button class="w-10 h-10 flex items-center justify-center rounded-full bg-primary text-on-primary shadow-sm hover:opacity-90 active:scale-95 transition-all disabled:opacity-50" disabled="" id="send-btn">
+<button class="w-10 h-10 flex items-center justify-center rounded-full bg-wp-primary text-wp-on-primary shadow-sm hover:opacity-90 active:scale-95 transition-all disabled:opacity-50" disabled="" id="send-btn">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">send</span>
 </button>
 </div>
 </footer>
 <!-- Bottom Navigation Bar (Active: AI Chat) (mobile/tablet only) -->
-<nav class="w-full bg-surface-container-lowest border-t border-outline-variant shadow-sm md:hidden">
+<nav class="w-full bg-wp-primary border-t border-wp-primary shadow-sm md:hidden">
 <div class="flex justify-around items-center px-4 py-2">
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/dashboard">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
-<span class="font-label-md text-label-md mt-1">Dashboard</span>
+<span class="font-label-md text-wp-label mt-1">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/transactions">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
-<span class="font-label-md text-label-md mt-1">Activity</span>
+<span class="font-label-md text-wp-label mt-1">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 scale-95 transition-transform duration-150" href="/chat">
+<a class="flex flex-col items-center justify-center text-wp-gold p-2 scale-95 transition-transform duration-150" href="/chat">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
-<span class="font-label-md text-label-md mt-1">Òwò</span>
+<span class="font-label-md text-wp-label mt-1">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/inventory">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
-<span class="font-label-md text-label-md mt-1">Stock</span>
+<span class="font-label-md text-wp-label mt-1">Stock</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/reports">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/reports">
 <span class="material-symbols-outlined">assessment</span>
-<span class="font-label-md text-label-md mt-1">Reports</span>
+<span class="font-label-md text-wp-label mt-1">Reports</span>
 </a>
 </div>
 </nav>
@@ -164,14 +165,14 @@
         user: {
             align: 'items-end',
             bubbleClass: 'user-bubble p-4 rounded-xl rounded-tr-none max-w-[85%] shadow-md',
-            timeClass: 'font-label-md text-label-md text-on-primary-container mt-2 block',
+            timeClass: 'font-label-md text-wp-label text-white/70 mt-2 block',
             textClass: 'font-body-lg text-body-lg whitespace-pre-line',
         },
         ai: {
             align: 'items-start',
             bubbleClass: 'ai-bubble p-4 rounded-xl rounded-tl-none max-w-[85%] shadow-sm',
-            timeClass: 'font-label-md text-label-md text-outline mt-2 block',
-            textClass: 'font-body-lg text-body-lg text-primary mb-3 whitespace-pre-line',
+            timeClass: 'font-label-md text-wp-label text-wp-outline mt-2 block',
+            textClass: 'font-body-lg text-body-lg text-wp-primary mb-3 whitespace-pre-line',
         },
     };
 
@@ -200,12 +201,12 @@
 
         var itemsHtml = m.items.map(function (item, idx) {
             var itemWarnings = (item.warnings || []).map(function (w) {
-                return '<p class="font-label-md text-label-md text-error mt-0.5">⚠ ' + Owo.escapeHtml(w) + '</p>';
+                return '<p class="font-label-md text-wp-label text-wp-error mt-0.5">⚠ ' + Owo.escapeHtml(w) + '</p>';
             }).join('');
             return (
-                '<div class="' + (idx > 0 ? 'pt-2 mt-2 border-t border-outline-variant/40' : '') + '">' +
-                '<p class="font-label-md text-label-md text-on-tertiary-fixed-variant uppercase tracking-widest mb-0.5">' + Owo.escapeHtml(itemKindLabel(item)) + '</p>' +
-                '<p class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(item.summary) + '</p>' +
+                '<div class="' + (idx > 0 ? 'pt-2 mt-2 border-t border-wp-outline-variant/40' : '') + '">' +
+                '<p class="font-label-md text-wp-label text-wp-forest uppercase tracking-widest mb-0.5">' + Owo.escapeHtml(itemKindLabel(item)) + '</p>' +
+                '<p class="font-body-lg text-body-lg text-wp-primary">' + Owo.escapeHtml(item.summary) + '</p>' +
                 itemWarnings +
                 '</div>'
             );
@@ -213,16 +214,16 @@
 
         var actionsHtml;
         if (m.resolved === 'confirmed') {
-            actionsHtml = '<p class="font-label-md text-label-md text-on-tertiary-fixed-variant mt-3 flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">check_circle</span> Confirmed and saved</p>';
+            actionsHtml = '<p class="font-label-md text-wp-label text-wp-forest mt-3 flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">check_circle</span> Confirmed and saved</p>';
         } else if (m.resolved === 'cancelled') {
-            actionsHtml = '<p class="font-label-md text-label-md text-on-surface-variant mt-3">Cancelled</p>';
+            actionsHtml = '<p class="font-label-md text-wp-label text-wp-on-surface-variant mt-3">Cancelled</p>';
         } else if (m.resolved === 'error') {
-            actionsHtml = '<p class="font-label-md text-label-md text-error mt-3">Couldn\'t save this — ' + Owo.escapeHtml(m.resolveError || 'try again') + '</p>';
+            actionsHtml = '<p class="font-label-md text-wp-label text-wp-error mt-3">Couldn\'t save this — ' + Owo.escapeHtml(m.resolveError || 'try again') + '</p>';
         } else {
             actionsHtml =
                 '<div class="flex gap-2 mt-3">' +
-                '<button class="flex-1 py-2 rounded-lg bg-surface-container-low text-primary font-title-lg text-title-lg" data-cancel type="button">Cancel</button>' +
-                '<button class="flex-[2] py-2 rounded-lg bg-primary text-on-primary font-title-lg text-title-lg" data-confirm type="button">' +
+                '<button class="flex-1 py-2 rounded-lg bg-wp-surface-container-low text-wp-primary font-title-lg text-wp-title" data-cancel type="button">Cancel</button>' +
+                '<button class="flex-[2] py-2 rounded-lg bg-wp-primary text-wp-on-primary font-title-lg text-wp-title" data-confirm type="button">' +
                 (m.items.length > 1 ? 'Confirm all ' + m.items.length : 'Confirm') + '</button>' +
                 '</div>';
         }
@@ -239,11 +240,11 @@
         wrapper.className = 'flex flex-col gap-2 items-start';
         wrapper.innerHTML =
             '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%] flex items-center gap-3">' +
-            '<div class="w-10 h-10 rounded-full bg-secondary-container flex items-center justify-center shrink-0">' +
-            '<span class="material-symbols-outlined text-secondary text-[20px]">assessment</span></div>' +
+            '<div class="w-10 h-10 rounded-full bg-wp-secondary-container flex items-center justify-center shrink-0">' +
+            '<span class="material-symbols-outlined text-wp-secondary text-[20px]">assessment</span></div>' +
             '<div class="flex-1">' +
-            '<p class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(m.periodLabel) + ' report is ready</p>' +
-            '<a class="font-label-md text-label-md text-primary underline" href="/reports">View in Reports →</a>' +
+            '<p class="font-body-lg text-body-lg text-wp-primary">' + Owo.escapeHtml(m.periodLabel) + ' report is ready</p>' +
+            '<a class="font-label-md text-wp-label text-wp-primary underline" href="/reports">View in Reports →</a>' +
             '</div></div>';
         return wrapper;
     }
@@ -342,7 +343,7 @@
             var wrapper = document.createElement('div');
             wrapper.id = 'streamingBubble';
             wrapper.className = 'flex flex-col gap-2 items-start';
-            wrapper.innerHTML = '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[85%] font-body-lg text-body-lg text-primary" id="streamingBubbleText"></div>';
+            wrapper.innerHTML = '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[85%] font-body-lg text-body-lg text-wp-primary" id="streamingBubbleText"></div>';
             messageList.insertBefore(wrapper, footer);
             existing = wrapper;
         }

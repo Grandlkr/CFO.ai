@@ -134,9 +134,7 @@
   var signOutBtn = document.querySelector('.sidebar-signout');
   if (signOutBtn) {
     signOutBtn.addEventListener('click', function () {
-      if (window.Owo && Owo.supabase) {
-        Owo.supabase.auth.signOut().then(function () { window.location.href = '/login'; });
-      }
+      if (window.Owo && Owo.signOut) Owo.signOut();
     });
   }
   var settingsBtn = document.querySelector('.sidebar-settings');
@@ -149,24 +147,18 @@
   var deleteAccountBtn = document.getElementById('sidebarDeleteAccountBtn');
   if (deleteAccountBtn) {
     deleteAccountBtn.addEventListener('click', function () {
-      if (!window.confirm('Delete your account? This permanently removes every business you own, along with all their transactions, inventory, and chat history, and your login itself. This can\'t be undone.')) {
-        return;
-      }
-      deleteAccountBtn.disabled = true;
       var label = deleteAccountBtn.querySelector('.sidebar-label');
-      if (label) label.textContent = 'Deleting…';
-      Owo.accountApi.deleteAccount()
-        .then(function () {
-          return Owo.supabase.auth.signOut();
-        })
-        .then(function () {
-          window.location.href = '/login';
-        })
-        .catch(function (err) {
+      Owo.confirmAndDeleteAccount({
+        onStart: function () {
+          deleteAccountBtn.disabled = true;
+          if (label) label.textContent = 'Deleting…';
+        },
+        onError: function (err) {
           deleteAccountBtn.disabled = false;
           if (label) label.textContent = 'Delete Account';
           Owo.showToast(err.message || 'Could not delete your account. Please try again.', 'error');
-        });
+        },
+      });
     });
   }
 

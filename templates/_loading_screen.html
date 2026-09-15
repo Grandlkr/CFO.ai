@@ -16,10 +16,17 @@
      Layering, back to front: plant.png at 25% opacity, pattern.png tiled on
      top at 40%, the app icon centered over both at full opacity -- same as
      wp's src/components/LoadingScreen.tsx. -->
-<div id="owoLoadingScreen" class="fixed inset-0 z-[999] flex items-center justify-center bg-background overflow-hidden"{% if owo_loading_initially_hidden %} style="display:none;"{% endif %}>
+<div id="owoLoadingScreen" class="fixed inset-0 z-[999] flex flex-col items-center justify-center gap-3 bg-background overflow-hidden"{% if owo_loading_initially_hidden %} style="display:none;"{% endif %}>
   <div class="absolute inset-0 bg-cover bg-center" style="background-image:url('/static/images/plant.png');opacity:0.25;"></div>
   <div class="absolute inset-0" style="background-image:url('/static/images/pattern.png');background-repeat:repeat;opacity:0.4;"></div>
   <img src="/static/favicon.png" alt="Òwò" class="relative w-24 h-24 rounded-2xl shadow-lg"/>
+  <!-- Cold-start-while-offline note: there's nothing cached to fall back to
+       the very first time this loads, so this is the one place a blocking,
+       full-screen message earns its keep -- everywhere else (a mid-session
+       connectivity blip) uses the small non-blocking _offline_banner.html
+       instead. Hidden unless navigator.onLine is false right when the
+       screen is actually shown (see the script below). -->
+  <p class="hidden relative font-body-md text-wp-body-sm text-wp-on-surface-variant text-center px-8" id="owoLoadingOfflineNote">…right here with you — back the moment you're online.</p>
 </div>
 <script>
 (function () {
@@ -34,11 +41,22 @@
   var shownAt = el && el.style.display !== 'none' ? Date.now() : 0;
   var MIN_MS = 800;
 
+  function updateOfflineNote() {
+    var note = document.getElementById('owoLoadingOfflineNote');
+    if (!note) return;
+    var offline = !navigator.onLine;
+    note.classList.toggle('hidden', !offline);
+  }
+  updateOfflineNote();
+  window.addEventListener('online', updateOfflineNote);
+  window.addEventListener('offline', updateOfflineNote);
+
   window.Owo.showLoadingScreen = function () {
     var el = document.getElementById('owoLoadingScreen');
     if (!el) return;
     delete el.dataset.hiding;
     shownAt = Date.now();
+    updateOfflineNote();
     el.style.transition = '';
     el.style.opacity = '1';
     el.style.pointerEvents = 'auto';

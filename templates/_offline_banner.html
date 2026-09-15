@@ -1,0 +1,24 @@
+<!-- Ambient offline banner -- mirrors wp's OfflineBanner (mobile/src/components/OfflineBanner.tsx):
+     a small non-blocking bar, shown only while navigator.onLine is false.
+     This is the common case (a brief mid-session connectivity blip) -- it
+     never covers the page, unlike _loading_screen.html's cold-start note,
+     which is reserved for "nothing to show yet at all". Included once per
+     app page, right after the header/business drawer. -->
+<div class="hidden items-center gap-2 bg-wp-surface-container-low rounded-wp-md mx-margin-mobile mt-stack-sm px-3 py-2.5" id="owoOfflineBanner">
+<span class="material-symbols-outlined text-wp-on-surface-variant text-[16px]">cloud_off</span>
+<span class="font-body-md text-wp-body-sm text-wp-on-surface-variant flex-1">You're offline — some things won't update until you're back online.</span>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('owoOfflineBanner');
+  if (!el) return;
+  function update() {
+    var offline = !navigator.onLine;
+    el.classList.toggle('hidden', !offline);
+    el.classList.toggle('flex', offline);
+  }
+  window.addEventListener('online', update);
+  window.addEventListener('offline', update);
+  update();
+})();
+</script>

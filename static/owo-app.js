@@ -340,7 +340,7 @@
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^\w])_(.+?)_(?!\w)/g, '$1<em>$2</em>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/`([^`]+?)`/g, '<code class="bg-surface-container-highest px-1 py-0.5 rounded text-[0.9em]">$1</code>');
+      .replace(/`([^`]+?)`/g, '<code class="bg-wp-surface-container-highest px-1 py-0.5 rounded text-[0.9em]">$1</code>');
   }
   function renderMarkdown(raw) {
     var lines = escapeHtml(raw == null ? '' : String(raw)).split(/\r?\n/);
@@ -352,7 +352,7 @@
       var heading = line.match(/^(#{1,3})\s+(.*)$/);
       if (heading) {
         var tag = heading[1].length === 1 ? 'h3' : heading[1].length === 2 ? 'h4' : 'h5';
-        html.push('<' + tag + ' class="font-title-lg text-title-lg text-primary mt-1 mb-1">' + inlineMarkdown(heading[2]) + '</' + tag + '>');
+        html.push('<' + tag + ' class="font-title-lg text-wp-title text-wp-primary mt-1 mb-1">' + inlineMarkdown(heading[2]) + '</' + tag + '>');
         i++; continue;
       }
       if (/^\s*[-*]\s+/.test(line)) {
@@ -415,6 +415,31 @@
     });
   }
 
+  // -- Sign out / delete account -------------------------------------------
+  // Shared by _sidebar.html (desktop) and _biz_drawer.html (mobile) so the
+  // confirm/delete/sign-out/redirect sequence exists exactly once instead of
+  // twice. Each caller only owns its own button's disabled/label state via
+  // the opts callbacks -- the two surfaces render this differently, but the
+  // actual account-deletion logic must never drift between them.
+  function signOut() {
+    return supabase.auth.signOut().then(function () { window.location.href = '/login'; });
+  }
+
+  function confirmAndDeleteAccount(opts) {
+    opts = opts || {};
+    if (!window.confirm('Delete your account? This permanently removes every business you own, along with all their transactions, inventory, and chat history, and your login itself. This can\'t be undone.')) {
+      return;
+    }
+    if (opts.onStart) opts.onStart();
+    accountApi.deleteAccount()
+      .then(function () { return supabase.auth.signOut(); })
+      .then(function () { window.location.href = '/login'; })
+      .catch(function (err) {
+        if (opts.onError) opts.onError(err);
+        else showToast(err.message || 'Could not delete your account. Please try again.', 'error');
+      });
+  }
+
   // Merge (not replace) -- _sidebar.html's inline script runs first (it's
   // included right after <body>, before this script tag) and already put
   // updateTopRightAvatar on window.Owo. A plain `window.Owo = {...}` here
@@ -422,6 +447,8 @@
   window.Owo = Object.assign(window.Owo || {}, {
     showToast: showToast,
     notifyReportReady: notifyReportReady,
+    signOut: signOut,
+    confirmAndDeleteAccount: confirmAndDeleteAccount,
     supabase: supabase,
     requireSession: requireSession,
     businessApi: businessApi,

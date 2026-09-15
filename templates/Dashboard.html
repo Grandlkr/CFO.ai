@@ -31,6 +31,27 @@
                 linear-gradient(135deg, #1E2A52 0%, #2E3B66 100%);
             background-repeat: repeat, no-repeat;
         }
+        /* Mobile-width variant of the balance card -- wp's palette
+           (wp-primary -> wp-primary-container), toggled on below md via
+           .max-md-balance so desktop keeps its own gradient above. */
+        @media (max-width: 767px) {
+            .balance-gradient {
+                background:
+                    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1' opacity='0.08'%3E%3Cpath d='M24 4L44 24L24 44L4 24Z'/%3E%3Ccircle cx='24' cy='24' r='2.5'/%3E%3C/g%3E%3C/svg%3E"),
+                    linear-gradient(135deg, #2E3A5C 0%, #44527A 100%);
+                background-repeat: repeat, no-repeat;
+            }
+        }
+        /* Leaf accent -- wp's LeafAccent: three rotated rounded-pill shapes,
+           forest/terracotta/gold, used as a corner decoration on the balance
+           card and the insight card. Pure CSS, no image asset. */
+        .leaf-accent { position: absolute; pointer-events: none; opacity: 0.85; }
+        .leaf-accent .leaf { position: absolute; border-radius: 999px; }
+        /* Background pattern -- wp's BackgroundPattern: a cascade of nested
+           diamond outlines, top-right corner of the Dashboard's welcome
+           section. Gold, low opacity, decorative only. */
+        .bg-diamonds { position: absolute; top: 0; right: 0; width: 180px; height: 200px; overflow: hidden; pointer-events: none; z-index: 0; }
+        .bg-diamonds .diamond { position: absolute; border: 1px solid #C99A2E; opacity: 0.18; transform: rotate(45deg); top: -40px; right: -40px; }
         /* Custom thin scrollbar for horizontal lists */
         .no-scrollbar::-webkit-scrollbar {
             display: none;
@@ -42,81 +63,79 @@
     </style>
 <script src="/static/owo-tailwind-config.js?v=1"></script>
 <script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
+<link href="/static/manifest.json" rel="manifest"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
   </head>
 <body class="bg-background text-on-background min-h-screen pb-24 md:pb-0 md:pl-56">
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above) -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-50 md:hidden">
+<header class="w-full top-0 sticky bg-wp-background border-b border-wp-outline-variant z-50 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile py-stack-sm w-full mx-auto">
 <button class="flex items-center gap-3 open-biz-drawer" type="button">
-<div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary text-[18px]">storefront</span>
+<div class="w-9 h-9 rounded-full bg-wp-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-wp-on-primary text-[18px]">storefront</span>
 </div>
 <span class="text-left">
-<span class="font-headline-md text-headline-md text-primary block leading-none">Òwò</span>
-<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+<span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none">Òwò</span>
+<span class="font-label-md text-wp-label text-wp-on-surface-variant biz-name-label block mt-1">Select Business</span>
 </span>
 </button>
-<div class="p-2 transition-colors duration-200 hover:bg-surface-container-low rounded-full">
-<span class="material-symbols-outlined text-primary">settings</span>
+<div class="p-2 transition-colors duration-200 hover:bg-wp-surface-container-low rounded-full">
+<span class="material-symbols-outlined text-wp-primary">settings</span>
 </div>
 </div>
 </header>
-<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
-<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
-<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
-<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
-<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
-<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
-</div>
-<div>
-<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
-<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
-</div>
-</div>
-<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
-<div class="p-margin-mobile border-t border-outline-variant space-y-3">
-<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
-<span class="material-symbols-outlined">add</span>
-                    Add Business
-                </button>
-</div>
-</div>
-</div>
+{% include "_biz_drawer.html" %}
+{% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=10"></script>
 <script src="/static/owo-business-switcher.js?v=11"></script>
 <script src="/static/owo-sayings.js?v=1"></script>
 <main class="px-margin-mobile md:px-12 md:py-10 space-y-stack-lg mt-stack-md md:mt-0 md:max-w-6xl">
 <!-- Welcome Section -->
-<section>
-<p class="font-body-md text-body-md text-on-surface-variant" id="dashWelcome">Welcome back</p>
-<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary">Daily Overview</h1>
+<section class="relative">
+<!-- Background diamond cascade (wp's BackgroundPattern) -- mobile only -->
+<div class="bg-diamonds md:hidden" aria-hidden="true">
+<div class="diamond" style="width:120px;height:120px;"></div>
+<div class="diamond" style="width:90px;height:90px;"></div>
+<div class="diamond" style="width:64px;height:64px;"></div>
+<div class="diamond" style="width:40px;height:40px;"></div>
+</div>
+<p class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant relative z-10" id="dashWelcome">Welcome back</p>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile max-md:text-wp-display text-primary max-md:text-wp-primary relative z-10">Daily Overview</h1>
 </section>
 
 <!-- No business yet -->
 <section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="dashNoBusiness">
-<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
-<h2 class="font-headline-md text-headline-md text-primary">Add your first business</h2>
-<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Swipe from the left edge, or tap above, to add a business and start tracking it.</p>
+<span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">Add your first business</h2>
+<p class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Swipe from the left edge, or tap above, to add a business and start tracking it.</p>
 </section>
 
 <!-- Business exists, no data yet -->
 <section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="dashEmptyLedger">
-<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
-<h2 class="font-headline-md text-headline-md text-primary">Let's log your first entry</h2>
-<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Once you record a Sale or Expense, your balance, activity, and reports will show up here.</p>
-<a class="mt-2 px-6 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md" href="/transactions">Add a Transaction</a>
+<span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">Let's log your first entry</h2>
+<p class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Once you record a Sale or Expense, your balance, activity, and reports will show up here.</p>
+<a class="mt-2 px-6 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md" href="/transactions">Add a Transaction</a>
 </section>
 
 <div class="hidden space-y-stack-lg" id="dashContent">
 <!-- Row 1: Current Balance, its own full-width row -->
-<section class="balance-gradient rounded-xl p-gutter text-white shadow-sm relative overflow-hidden lg:flex lg:items-center lg:justify-between lg:gap-6">
+<section class="balance-gradient rounded-xl max-md:rounded-wp-xl p-gutter text-white shadow-sm relative overflow-hidden lg:flex lg:items-center lg:justify-between lg:gap-6">
 <div class="relative z-10 lg:min-w-0 lg:shrink-0">
 <div class="flex items-center gap-3 mb-stack-sm">
-<span class="font-label-md text-label-md uppercase tracking-widest text-primary-fixed-dim">Current Balance</span>
-<span class="material-symbols-outlined text-primary-fixed">account_balance_wallet</span>
+<span class="font-label-md text-label-md uppercase tracking-widest text-white/70">Current Balance</span>
+<span class="material-symbols-outlined text-white/90">account_balance_wallet</span>
+<!-- Mask/reveal toggle -- wp's balance card lets the owner hide the
+     figure at a glance (e.g. with a customer nearby) without navigating
+     away. Purely client-side, no persistence. -->
+<button class="ml-auto p-1 -m-1 text-white/70 hover:text-white transition-colors" id="dashBalanceMaskToggle" title="Hide balance" type="button">
+<span class="material-symbols-outlined text-[18px]" id="dashBalanceMaskIcon">visibility</span>
+</button>
 </div>
 <div class="font-display-lg text-display-lg mb-1" id="dashBalance">₦0.00</div>
 <div class="hidden items-center gap-1" id="dashDeltaChip">
@@ -132,6 +151,12 @@
 </div>
 <!-- Subtle abstract background effect -->
 <div class="absolute -right-12 -top-12 w-48 h-48 bg-white/5 rounded-full blur-3xl"></div>
+<!-- Leaf accent (wp's LeafAccent), mobile only -->
+<div class="leaf-accent md:hidden" style="width:84px;height:84px;right:-16px;bottom:-16px;" aria-hidden="true">
+<div class="leaf" style="width:52px;height:30px;background:#2C6E49;right:14px;bottom:30px;transform:rotate(35deg);"></div>
+<div class="leaf" style="width:44px;height:26px;background:#C1592A;right:0;bottom:12px;transform:rotate(-20deg);"></div>
+<div class="leaf" style="width:36px;height:22px;background:#C99A2E;right:22px;bottom:0;transform:rotate(60deg);"></div>
+</div>
 </section>
 <!-- Row 2: Income | Expenses side by side -->
 <section class="space-y-stack-md">
@@ -140,24 +165,26 @@
 </div>
 <div class="grid grid-cols-2 gap-stack-md">
 <!-- Income Card -->
-<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md">
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-forest rounded-xl max-md:rounded-wp-lg p-stack-md">
 <div class="flex items-center gap-2 mb-stack-sm">
-<div class="w-8 h-8 rounded-full bg-tertiary-fixed/20 flex items-center justify-center">
-<span class="material-symbols-outlined text-on-tertiary-fixed-variant text-base">arrow_downward</span>
+<div class="w-8 h-8 rounded-full bg-tertiary-fixed/20 max-md:bg-wp-tertiary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-on-tertiary-fixed-variant max-md:text-wp-on-tertiary-container text-base">arrow_downward</span>
 </div>
-<span class="font-label-md text-label-md text-on-surface-variant">Sales</span>
+<span class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase">Sales</span>
 </div>
-<div class="font-headline-md text-headline-md text-primary" id="dashIncome">₦0.00</div>
+<div class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="dashIncome">₦0.00</div>
+<div class="mt-2 max-md:flex hidden items-end gap-[3px] h-6" id="dashIncomeSparkline" aria-hidden="true"></div>
 </div>
 <!-- Expenses Card -->
-<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md">
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-terracotta rounded-xl max-md:rounded-wp-lg p-stack-md">
 <div class="flex items-center gap-2 mb-stack-sm">
-<div class="w-8 h-8 rounded-full bg-error-container/20 flex items-center justify-center">
-<span class="material-symbols-outlined text-error text-base">arrow_upward</span>
+<div class="w-8 h-8 rounded-full bg-error-container/20 max-md:bg-wp-error-container flex items-center justify-center">
+<span class="material-symbols-outlined text-error max-md:text-wp-error text-base">arrow_upward</span>
 </div>
-<span class="font-label-md text-label-md text-on-surface-variant">Expenses</span>
+<span class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase">Expenses</span>
 </div>
-<div class="font-headline-md text-headline-md text-primary" id="dashExpenses">₦0.00</div>
+<div class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="dashExpenses">₦0.00</div>
+<div class="mt-2 max-md:flex hidden items-end gap-[3px] h-6" id="dashExpenseSparkline" aria-hidden="true"></div>
 </div>
 </div>
 </section>
@@ -167,55 +194,60 @@
 <section class="space-y-stack-md" id="dashInsightSection">
 <div class="flex justify-between items-center">
 <div class="flex items-center gap-2">
-<span class="material-symbols-outlined text-primary">auto_awesome</span>
-<h2 class="font-title-lg text-title-lg text-primary">Insights from Òwò</h2>
+<span class="material-symbols-outlined text-primary max-md:text-wp-secondary">auto_awesome</span>
+<h2 class="font-title-lg text-title-lg max-md:text-wp-label text-primary max-md:text-wp-secondary max-md:uppercase max-md:tracking-widest">Insights from Òwò</h2>
 </div>
 <button class="p-1.5 rounded-full hover:bg-surface-container-low transition-colors" id="dashInsightRefresh" title="Refresh insights">
-<span class="material-symbols-outlined text-on-surface-variant text-[20px]">refresh</span>
+<span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[20px]">refresh</span>
 </button>
 </div>
-<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md flex gap-4" id="dashInsightCard">
-<div class="w-9 h-9 shrink-0 rounded-full bg-secondary-container flex items-center justify-center">
+<div class="relative bg-surface-container-lowest max-md:bg-wp-surface-container-low border border-outline-variant max-md:border-none max-md:border-l-[3px] max-md:border-l-wp-gold rounded-xl max-md:rounded-wp-lg p-stack-md flex gap-4 overflow-hidden" id="dashInsightCard">
+<div class="w-9 h-9 shrink-0 rounded-full bg-secondary-container flex items-center justify-center relative z-10">
 <span class="material-symbols-outlined text-secondary text-[20px]">auto_awesome</span>
 </div>
-<div>
-<p class="font-body-md text-body-md text-on-surface" id="dashInsightText">Looking at your numbers…</p>
-<span class="font-label-md text-label-md text-outline mt-1 block hidden" id="dashInsightTime"></span>
+<div class="relative z-10">
+<p class="font-body-md text-body-md max-md:text-wp-body text-on-surface max-md:text-wp-on-surface" id="dashInsightText">Looking at your numbers…</p>
+<span class="font-label-md text-label-md max-md:text-wp-label text-outline max-md:text-wp-outline mt-1 block hidden" id="dashInsightTime"></span>
+</div>
+<!-- Leaf accent (wp's InsightCard uses a smaller one than the balance card) -->
+<div class="leaf-accent md:hidden" style="width:48px;height:48px;right:-10px;bottom:-10px;" aria-hidden="true">
+<div class="leaf" style="width:30px;height:18px;background:#2C6E49;right:8px;bottom:16px;transform:rotate(35deg);"></div>
+<div class="leaf" style="width:26px;height:15px;background:#C1592A;right:0;bottom:6px;transform:rotate(-20deg);"></div>
 </div>
 </div>
 </section>
 <!-- Alert Section: Low Stock, its own container -->
 <section class="hidden space-y-stack-md" id="dashLowStockSection">
-<div class="flex items-center gap-2 text-error">
+<div class="flex items-center gap-2 text-error max-md:text-wp-error">
 <span class="material-symbols-outlined">warning</span>
-<h2 class="font-title-lg text-title-lg">Low Stock Alerts</h2>
+<h2 class="font-title-lg text-title-lg max-md:text-wp-title">Low Stock Alerts</h2>
 </div>
-<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md space-y-stack-sm" id="dashLowStockList"></div>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-lg p-stack-md space-y-stack-sm" id="dashLowStockList"></div>
 </section>
 </div>
 </div>
 </main>
 <!-- Bottom Navigation Bar (mobile/tablet only) -->
-<nav class="fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant z-50 flex justify-around items-center px-4 py-2 shadow-sm md:hidden">
-<a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 scale-95 transition-transform duration-150" href="/dashboard">
+<nav class="fixed bottom-0 left-0 w-full bg-wp-primary border-t border-wp-primary z-50 flex justify-around items-center px-4 py-2 shadow-sm md:hidden">
+<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150" href="/dashboard">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">dashboard</span>
-<span class="font-label-md text-label-md">Dashboard</span>
+<span class="font-label-md text-wp-label">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/transactions">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
-<span class="font-label-md text-label-md">Activity</span>
+<span class="font-label-md text-wp-label">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/chat">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
-<span class="font-label-md text-label-md">Òwò</span>
+<span class="font-label-md text-wp-label">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/inventory">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
-<span class="font-label-md text-label-md">Stock</span>
+<span class="font-label-md text-wp-label">Stock</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/reports">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/reports">
 <span class="material-symbols-outlined">assessment</span>
-<span class="font-label-md text-label-md">Reports</span>
+<span class="font-label-md text-wp-label">Reports</span>
 </a>
 </nav>
 <script>
@@ -240,6 +272,63 @@
             noBusiness.classList.toggle('hidden', state !== 'no-business');
             emptyLedger.classList.toggle('hidden', state !== 'empty');
             content.classList.toggle('hidden', state !== 'content');
+        }
+
+        // -- Balance mask toggle (wp's balance card) -----------------------
+        // Plain client-side show/hide, no persistence -- re-opening the app
+        // always shows the real figure again, same as wp.
+        var balanceMasked = false;
+        var lastBalanceText = '₦0.00';
+        var maskToggleBtn = document.getElementById('dashBalanceMaskToggle');
+        var maskToggleIcon = document.getElementById('dashBalanceMaskIcon');
+        function renderBalanceText() {
+            var el = document.getElementById('dashBalance');
+            el.textContent = balanceMasked ? '••••••' : lastBalanceText;
+        }
+        if (maskToggleBtn) {
+            maskToggleBtn.addEventListener('click', function () {
+                balanceMasked = !balanceMasked;
+                maskToggleIcon.textContent = balanceMasked ? 'visibility_off' : 'visibility';
+                maskToggleBtn.title = balanceMasked ? 'Show balance' : 'Hide balance';
+                renderBalanceText();
+            });
+        }
+
+        // -- Sparklines (wp's Sparkline: plain colored bars, no chart lib) -
+        // Last 7 real calendar days' totals for sale/expense transactions --
+        // never fabricated, omitted entirely (see renderSparkline) if there's
+        // nothing to plot yet.
+        function last7DayTotals(transactions, type) {
+            var days = [];
+            var now = new Date();
+            for (var i = 6; i >= 0; i--) {
+                var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+                days.push(d);
+            }
+            return days.map(function (d) {
+                return transactions
+                    .filter(function (t) {
+                        if (t.type !== type) return false;
+                        var td = new Date(t.date);
+                        return td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth() && td.getDate() === d.getDate();
+                    })
+                    .reduce(function (s, t) { return s + t.amount; }, 0);
+            });
+        }
+        function renderSparkline(containerId, data, color) {
+            var el = document.getElementById(containerId);
+            if (!el) return;
+            el.innerHTML = '';
+            if (!data.some(function (v) { return v > 0; })) { el.classList.add('hidden'); el.classList.remove('max-md:flex'); return; }
+            el.classList.remove('hidden'); el.classList.add('max-md:flex');
+            var max = Math.max.apply(null, data.concat([0.0001]));
+            data.forEach(function (v, i) {
+                var bar = document.createElement('div');
+                var h = Math.max(3, Math.round((Math.max(v, 0) / max) * 24));
+                var opacity = 0.35 + 0.55 * (data.length <= 1 ? 1 : i / (data.length - 1));
+                bar.style.cssText = 'flex:1;min-width:3px;border-radius:2px;height:' + h + 'px;background:' + color + ';opacity:' + opacity + ';';
+                el.appendChild(bar);
+            });
         }
 
         function isThisMonth(dateStr) {
@@ -338,10 +427,13 @@
                 deltaChip.classList.remove('flex');
             }
 
-            document.getElementById('dashBalance').textContent = Owo.formatCurrency(balance, business.currency);
+            lastBalanceText = Owo.formatCurrency(balance, business.currency);
+            renderBalanceText();
             document.getElementById('dashSaying').textContent = pickOwoSaying();
             document.getElementById('dashIncome').textContent = Owo.formatCurrency(monthIncome, business.currency);
             document.getElementById('dashExpenses').textContent = Owo.formatCurrency(monthExpense, business.currency);
+            renderSparkline('dashIncomeSparkline', last7DayTotals(transactions, 'sale'), '#2C6E49');
+            renderSparkline('dashExpenseSparkline', last7DayTotals(transactions, 'expense'), '#C1592A');
 
             const lowStock = inventory.filter(Owo.isLowStock);
             const lowStockSection = document.getElementById('dashLowStockSection');
@@ -350,10 +442,10 @@
             lowStockList.innerHTML = '';
             lowStock.slice(0, 4).forEach(function (item, i) {
                 const row = document.createElement('div');
-                row.className = 'flex items-center justify-between py-2.5' + (i > 0 ? ' border-t border-outline-variant/60' : '');
+                row.className = 'flex items-center justify-between py-2.5' + (i > 0 ? ' border-t border-outline-variant/60 max-md:border-wp-outline-variant/60' : '');
                 row.innerHTML =
-                    '<div><div class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(item.name) + '</div>' +
-                    '<div class="font-label-md text-label-md text-error">Only ' + item.quantity + ' left</div></div>';
+                    '<div><div class="font-body-lg text-body-lg max-md:text-wp-body text-primary max-md:text-wp-primary">' + Owo.escapeHtml(item.name) + '</div>' +
+                    '<div class="font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error">Only ' + item.quantity + ' left</div></div>';
                 lowStockList.appendChild(row);
             });
             document.getElementById('dashInsightSection').classList.toggle('md:col-span-2', lowStock.length === 0);

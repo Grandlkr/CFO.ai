@@ -23,50 +23,35 @@
     </style>
 <script src="/static/owo-tailwind-config.js?v=1"></script>
 <script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
+<link href="/static/manifest.json" rel="manifest"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
   </head>
 <body class="bg-background text-on-background font-body-md min-h-screen pb-24 md:pb-0 md:pl-56">
 {% set owo_loading_initially_hidden = true %}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top AppBar (mobile/tablet only -- desktop uses the sidebar above) -->
-<header class="bg-background dark:bg-background w-full top-0 sticky border-b border-outline-variant dark:border-outline z-50 transition-colors duration-200 md:hidden">
+<header class="bg-wp-background w-full top-0 sticky border-b border-wp-outline-variant z-50 transition-colors duration-200 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-width mx-auto">
 <button class="flex items-center gap-stack-md open-biz-drawer" type="button">
-<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
+<div class="w-10 h-10 rounded-full bg-wp-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-wp-on-primary">storefront</span>
 </div>
 <span class="text-left">
-<span class="font-headline-md text-headline-md text-primary dark:text-primary-fixed block leading-none">Profit &amp; Loss</span>
-<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+<span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none">Profit &amp; Loss</span>
+<span class="font-label-md text-wp-label text-wp-on-surface-variant biz-name-label block mt-1">Select Business</span>
 </span>
 </button>
-<button class="p-2 text-on-surface-variant hover:bg-surface-container-low rounded-full transition-colors duration-200">
+<button class="p-2 text-wp-on-surface-variant hover:bg-wp-surface-container-low rounded-full transition-colors duration-200">
 <span class="material-symbols-outlined">settings</span>
 </button>
 </div>
 </header>
-<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
-<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
-<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
-<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
-<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
-<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
-<span class="material-symbols-outlined text-on-primary">storefront</span>
-</div>
-<div>
-<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
-<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
-</div>
-</div>
-<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
-<div class="p-margin-mobile border-t border-outline-variant space-y-3">
-<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
-<span class="material-symbols-outlined">add</span>
-                    Add Business
-                </button>
-</div>
-</div>
-</div>
+{% include "_biz_drawer.html" %}
+{% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=10"></script>
 <script src="/static/owo-business-switcher.js?v=11"></script>
 <main class="px-margin-mobile py-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:py-8">
@@ -79,9 +64,9 @@
 <!-- Business exists, no transactions yet -->
 <section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="repEmptyLedger">
 <span class="material-symbols-outlined text-on-surface-variant text-4xl">assessment</span>
-<h2 class="font-headline-md text-headline-md text-primary">No data to report yet</h2>
-<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Log a sale or expense and your Profit &amp; Loss summary will appear here.</p>
-<a class="mt-2 px-6 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md" href="/transactions">Add a Transaction</a>
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">No data to report yet</h2>
+<p class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Log a sale or expense and your Profit &amp; Loss summary will appear here.</p>
+<a class="mt-2 px-6 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md" href="/transactions">Add a Transaction</a>
 </section>
 <div class="hidden" id="repContent">
 <!-- Desktop page header (mobile uses the top app bar above instead) -->
@@ -93,7 +78,10 @@
 <!-- Filter Bar -->
 <div class="flex flex-col gap-stack-sm mb-stack-lg">
 <div class="flex items-center justify-between gap-stack-sm flex-wrap">
-<div class="relative">
+<!-- Desktop: native select. Mobile: a pill that opens a checklist modal
+     (wp's pattern) -- same #repPeriodSelect stays the single source of
+     truth either way, the mobile pill just drives it via applyPeriod(). -->
+<div class="relative hidden md:block">
 <select class="appearance-none bg-surface-container-low border border-outline-variant rounded-full pl-4 pr-9 py-1.5 font-label-md text-label-md text-primary focus:ring-0 cursor-pointer" id="repPeriodSelect">
 <option value="weekly">Weekly</option>
 <option value="monthly" selected>Monthly</option>
@@ -102,67 +90,84 @@
 </select>
 <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
 </div>
-<div class="text-on-surface-variant flex items-center gap-2">
-<span class="font-label-md text-label-md" id="repPeriodLabel"></span>
+<button class="md:hidden flex items-center gap-1 bg-wp-surface-container-low border border-wp-outline-variant rounded-wp-full pl-4 pr-3 py-1.5 font-label-md text-wp-label text-wp-primary" id="repPeriodPillMobile" type="button">
+<span id="repPeriodPillLabel">Monthly</span>
+<span class="material-symbols-outlined text-[18px]">expand_more</span>
+</button>
+<div class="text-on-surface-variant max-md:text-wp-on-surface-variant flex items-center gap-2">
+<span class="font-label-md text-label-md max-md:text-wp-label" id="repPeriodLabel"></span>
 <span class="material-symbols-outlined text-[20px]">calendar_today</span>
 </div>
 </div>
 <!-- Custom range inputs -- hidden unless "Custom range…" is selected above -->
 <div class="hidden items-center gap-2" id="repCustomRangeRow">
-<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-xl p-2.5 font-body-md text-body-md focus:ring-0" id="repCustomStart" type="date"/>
-<span class="text-on-surface-variant font-label-md text-label-md">to</span>
-<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-xl p-2.5 font-body-md text-body-md focus:ring-0" id="repCustomEnd" type="date"/>
-<button class="px-4 py-2.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md shrink-0" id="repCustomApply" type="button">Apply</button>
+<input class="flex-1 bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-2.5 font-body-md text-body-md focus:ring-0" id="repCustomStart" type="date"/>
+<span class="text-on-surface-variant max-md:text-wp-on-surface-variant font-label-md text-label-md max-md:text-wp-label">to</span>
+<input class="flex-1 bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-2.5 font-body-md text-body-md focus:ring-0" id="repCustomEnd" type="date"/>
+<button class="px-4 py-2.5 rounded-xl max-md:rounded-wp-md bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary font-label-md text-label-md max-md:text-wp-label shrink-0" id="repCustomApply" type="button">Apply</button>
+</div>
+</div>
+<!-- Mobile period picker modal -- opened by #repPeriodPillMobile above.
+     wp's pattern: dim overlay, centered card, checkmark on the active row. -->
+<div class="hidden md:hidden fixed inset-0 z-[80] items-center justify-center px-margin-mobile" id="repPeriodModal">
+<div class="absolute inset-0 bg-wp-on-surface/40" id="repPeriodModalBackdrop"></div>
+<div class="relative w-full max-w-xs bg-wp-surface-container-lowest rounded-wp-lg shadow-2xl overflow-hidden" id="repPeriodModalCard">
+<div class="py-2" id="repPeriodOptions">
+<button class="w-full flex items-center justify-between px-5 py-3.5 font-body-md text-wp-body text-wp-on-surface hover:bg-wp-surface-container-low" data-period="weekly" type="button">Weekly<span class="material-symbols-outlined text-wp-primary hidden text-[20px]" data-check>check</span></button>
+<button class="w-full flex items-center justify-between px-5 py-3.5 font-body-md text-wp-body text-wp-on-surface hover:bg-wp-surface-container-low" data-period="monthly" type="button">Monthly<span class="material-symbols-outlined text-wp-primary hidden text-[20px]" data-check>check</span></button>
+<button class="w-full flex items-center justify-between px-5 py-3.5 font-body-md text-wp-body text-wp-on-surface hover:bg-wp-surface-container-low" data-period="quarterly" type="button">Quarterly<span class="material-symbols-outlined text-wp-primary hidden text-[20px]" data-check>check</span></button>
+<button class="w-full flex items-center justify-between px-5 py-3.5 font-body-md text-wp-body text-wp-on-surface hover:bg-wp-surface-container-low" data-period="custom" type="button">Custom range…<span class="material-symbols-outlined text-wp-primary hidden text-[20px]" data-check>check</span></button>
+</div>
 </div>
 </div>
 <!-- P&L Document Container -->
-<div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-sm">
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-lg overflow-hidden shadow-sm">
 <!-- Summary Header -->
-<div class="p-gutter border-b border-outline-variant bg-surface-container-low/30">
-<p class="font-label-md text-label-md text-on-surface-variant mb-1">PERIOD SUMMARY</p>
-<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-primary" id="repPeriodHeading">This Month</h2>
+<div class="p-gutter border-b border-outline-variant max-md:border-wp-outline-variant bg-surface-container-low/30 max-md:bg-wp-surface-container-low/30">
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant mb-1">PERIOD SUMMARY</p>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile max-md:text-wp-headline text-primary max-md:text-wp-primary" id="repPeriodHeading">This Month</h2>
 </div>
 <!-- Report Table -->
 <div class="p-gutter space-y-stack-lg">
 <!-- Income Section -->
 <div>
-<h3 class="font-title-lg text-title-lg text-primary mb-stack-md flex items-center gap-2">
-<span class="material-symbols-outlined text-on-tertiary-container">arrow_downward</span>
+<h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary mb-stack-md flex items-center gap-2">
+<span class="material-symbols-outlined text-on-tertiary-container max-md:text-wp-forest">arrow_downward</span>
                         Sales
                     </h3>
 <div class="space-y-4">
 <div class="space-y-4" id="repIncomeRows"></div>
-<p class="hidden font-body-md text-body-md text-on-surface-variant" id="repIncomeEmpty">No sales this period.</p>
+<p class="hidden font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant" id="repIncomeEmpty">No sales this period.</p>
 <div class="flex justify-between items-center pt-2">
-<span class="font-title-lg text-title-lg text-primary">Total Sales</span>
-<span class="font-headline-md text-headline-md text-primary" id="repTotalIncome">₦0.00</span>
+<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">Total Sales</span>
+<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="repTotalIncome">₦0.00</span>
 </div>
 </div>
 </div>
 <!-- Expenses Section -->
 <div>
-<h3 class="font-title-lg text-title-lg text-primary mb-stack-md flex items-center gap-2">
-<span class="material-symbols-outlined text-error">arrow_upward</span>
+<h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary mb-stack-md flex items-center gap-2">
+<span class="material-symbols-outlined text-error max-md:text-wp-error">arrow_upward</span>
                         Expenses
                     </h3>
 <div class="space-y-4">
 <div class="space-y-4" id="repExpenseRows"></div>
-<p class="hidden font-body-md text-body-md text-on-surface-variant" id="repExpenseEmpty">No expenses this period.</p>
+<p class="hidden font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant" id="repExpenseEmpty">No expenses this period.</p>
 <div class="flex justify-between items-center pt-2">
-<span class="font-title-lg text-title-lg text-primary">Total Expenses</span>
-<span class="font-headline-md text-headline-md text-primary" id="repTotalExpenses">₦0.00</span>
+<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">Total Expenses</span>
+<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="repTotalExpenses">₦0.00</span>
 </div>
 </div>
 </div>
 <!-- Net Profit Section -->
-<div class="mt-stack-lg bg-primary rounded-xl p-stack-lg text-on-primary">
+<div class="mt-stack-lg bg-primary max-md:bg-wp-primary rounded-xl max-md:rounded-wp-lg p-stack-lg text-on-primary max-md:text-wp-on-primary">
 <div class="flex justify-between items-center">
 <div>
-<p class="font-label-md text-label-md text-on-primary-container opacity-80 mb-1">NET PROFIT</p>
-<span class="font-display-lg text-display-lg block leading-none" id="repNet">₦0.00</span>
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-primary-container max-md:text-wp-on-primary opacity-80 mb-1">NET PROFIT</p>
+<span class="font-display-lg text-display-lg max-md:text-wp-display block leading-none" id="repNet">₦0.00</span>
 </div>
-<div class="w-12 h-12 rounded-full bg-on-tertiary-container/20 flex items-center justify-center">
-<span class="material-symbols-outlined text-on-tertiary-container" id="repNetIcon" style="font-variation-settings: 'FILL' 1;">trending_up</span>
+<div class="w-12 h-12 rounded-full bg-on-tertiary-container/20 max-md:bg-white/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-on-tertiary-container max-md:text-wp-gold" id="repNetIcon" style="font-variation-settings: 'FILL' 1;">trending_up</span>
 </div>
 </div>
 </div>
@@ -170,12 +175,12 @@
 </div>
 <!-- Primary Action -->
 <div class="mt-stack-lg">
-<button class="w-full py-4 bg-primary text-on-primary rounded-xl font-title-lg text-title-lg flex items-center justify-center gap-3 active:scale-[0.98] transition-transform shadow-sm disabled:opacity-70" id="repExportBtn">
+<button class="w-full py-4 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-xl max-md:rounded-wp-md font-title-lg text-title-lg max-md:text-wp-title flex items-center justify-center gap-3 active:scale-[0.98] transition-transform shadow-sm disabled:opacity-70" id="repExportBtn">
 <span class="material-symbols-outlined animate-spin hidden" id="repExportSpinner">progress_activity</span>
 <span class="material-symbols-outlined" id="repExportIcon">picture_as_pdf</span>
 <span id="repExportLabel">Export PDF</span>
             </button>
-<p class="text-center font-label-md text-label-md text-on-surface-variant mt-stack-md" id="repGeneratedNote"></p>
+<p class="text-center font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant mt-stack-md" id="repGeneratedNote"></p>
 </div>
 </div>
 <!-- Report History: stacks below the report on mobile, becomes a sticky
@@ -183,37 +188,37 @@
      this single block serves both layouts with no duplication). -->
 <div class="mt-stack-lg md:mt-0 md:sticky md:top-8">
 <div class="md:bg-surface-container-lowest md:border md:border-outline-variant md:rounded-xl md:p-stack-md">
-<h2 class="font-title-lg text-title-lg text-primary mb-stack-md">History</h2>
+<h2 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary mb-stack-md">History</h2>
 <div class="space-y-2" id="repHistoryList"></div>
-<p class="hidden font-body-md text-body-md text-on-surface-variant text-center py-4" id="repHistoryEmpty">No reports generated yet.</p>
+<p class="hidden font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant text-center py-4" id="repHistoryEmpty">No reports generated yet.</p>
 </div>
 </div>
 </div>
 </div>
 </main>
 <!-- Bottom Navigation Bar (from Shared Components JSON) -->
-<nav class="fixed bottom-0 w-full z-50 bg-surface-container-lowest dark:bg-surface-container-lowest border-t border-outline-variant dark:border-outline shadow-sm md:hidden">
+<nav class="fixed bottom-0 w-full z-50 bg-wp-primary border-t border-wp-primary shadow-sm md:hidden">
 <div class="flex justify-around items-center px-4 py-2">
-<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/dashboard">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
-<span class="font-label-md text-label-md">Dashboard</span>
+<span class="font-label-md text-wp-label">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/transactions">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
-<span class="font-label-md text-label-md">Activity</span>
+<span class="font-label-md text-wp-label">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/chat">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
-<span class="font-label-md text-label-md">Òwò</span>
+<span class="font-label-md text-wp-label">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/inventory">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
-<span class="font-label-md text-label-md">Stock</span>
+<span class="font-label-md text-wp-label">Stock</span>
 </a>
 <!-- Active State for Reports -->
-<a class="flex flex-col items-center justify-center bg-secondary-container dark:bg-secondary-container text-on-secondary-container dark:text-on-secondary-container rounded-full px-4 py-1 transition-transform duration-150 scale-95" href="/reports">
+<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150 scale-95" href="/reports">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">assessment</span>
-<span class="font-label-md text-label-md">Reports</span>
+<span class="font-label-md text-wp-label">Reports</span>
 </a>
 </div>
 </nav>
@@ -333,10 +338,10 @@
         emptyEl.classList.toggle('hidden', rows.length > 0);
         rows.forEach(function (row) {
             var el = document.createElement('div');
-            el.className = 'flex justify-between items-center pb-2 border-b border-outline-variant/30';
+            el.className = 'flex justify-between items-center pb-2 border-b border-outline-variant/30 max-md:border-wp-outline-variant/30';
             el.innerHTML =
-                '<span class="font-body-md text-body-md text-on-surface-variant">' + Owo.escapeHtml(row[0]) + '</span>' +
-                '<span class="font-mono-data text-mono-data text-primary">' + Owo.formatCurrency(row[1], currency) + '</span>';
+                '<span class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant">' + Owo.escapeHtml(row[0]) + '</span>' +
+                '<span class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">' + Owo.formatCurrency(row[1], currency) + '</span>';
             container.appendChild(el);
         });
     }
@@ -449,12 +454,47 @@
         doc.save(safeName + '-profit-loss-' + (fileSuffix || period) + '.pdf');
     }
 
-    periodSelect.addEventListener('change', function () {
-        period = periodSelect.value;
+    var periodPillMobile = document.getElementById('repPeriodPillMobile');
+    var periodPillLabel = document.getElementById('repPeriodPillLabel');
+    var periodModal = document.getElementById('repPeriodModal');
+    var periodModalBackdrop = document.getElementById('repPeriodModalBackdrop');
+    var periodOptionLabels = { weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', custom: 'Custom range…' };
+
+    // Single source of truth for a period change, called from either the
+    // desktop <select> or the mobile modal's option rows, so periodSelect
+    // stays in sync no matter which surface the change came from -- every
+    // other function above already just reads periodSelect.value/`period`.
+    function applyPeriod(newPeriod) {
+        period = newPeriod;
+        periodSelect.value = newPeriod;
+        if (periodPillLabel) periodPillLabel.textContent = periodOptionLabels[newPeriod] || newPeriod;
         var isCustom = period === 'custom';
         customRow.classList.toggle('hidden', !isCustom);
         customRow.classList.toggle('flex', isCustom);
         renderReport();
+    }
+
+    periodSelect.addEventListener('change', function () { applyPeriod(periodSelect.value); });
+
+    function openPeriodModal() {
+        document.querySelectorAll('#repPeriodOptions button').forEach(function (btn) {
+            var isActive = btn.dataset.period === period;
+            btn.querySelector('[data-check]').classList.toggle('hidden', !isActive);
+        });
+        periodModal.classList.remove('hidden');
+        periodModal.classList.add('flex');
+    }
+    function closePeriodModal() {
+        periodModal.classList.add('hidden');
+        periodModal.classList.remove('flex');
+    }
+    if (periodPillMobile) periodPillMobile.addEventListener('click', openPeriodModal);
+    if (periodModalBackdrop) periodModalBackdrop.addEventListener('click', closePeriodModal);
+    document.querySelectorAll('#repPeriodOptions button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            applyPeriod(btn.dataset.period);
+            closePeriodModal();
+        });
     });
 
     customApplyBtn.addEventListener('click', function () {
@@ -543,18 +583,18 @@
         emptyEl.classList.toggle('hidden', rows.length > 0);
         rows.forEach(function (r) {
             var el = document.createElement('div');
-            el.className = 'flex items-center justify-between p-stack-md bg-surface-container-lowest border border-outline-variant rounded-xl';
+            el.className = 'flex items-center justify-between p-stack-md bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-lg';
             var badge = r.generated_by === 'chat'
-                ? '<span class="font-label-md text-label-md text-secondary bg-secondary-container px-2 py-0.5 rounded-full shrink-0">via chat</span>'
+                ? '<span class="font-label-md text-label-md max-md:text-wp-label text-secondary max-md:text-wp-on-secondary-container bg-secondary-container max-md:bg-wp-secondary-container px-2 py-0.5 rounded-full shrink-0">via chat</span>'
                 : '';
             el.innerHTML =
-                '<div><div class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(r.period_label) + '</div>' +
-                '<div class="font-label-md text-label-md text-on-surface-variant">' +
+                '<div><div class="font-body-lg text-body-lg max-md:text-wp-body text-primary max-md:text-wp-primary">' + Owo.escapeHtml(r.period_label) + '</div>' +
+                '<div class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">' +
                 new Date(r.generated_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) +
                 ' · Net ' + Owo.formatCurrency(r.net_profit, currency) + '</div></div>' +
                 '<div class="flex items-center gap-2 shrink-0">' + badge +
                 '<button type="button" class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-container-high transition-colors" title="Download report">' +
-                '<span class="material-symbols-outlined text-on-surface-variant text-[20px]">download</span></button></div>';
+                '<span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[20px]">download</span></button></div>';
             el.querySelector('button').addEventListener('click', function () {
                 downloadHistoryReport(r, currentBusiness, currency);
             });
