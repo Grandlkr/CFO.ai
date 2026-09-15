@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.grandlkr.owo",
       "adaptiveIcon": {
         "backgroundColor": "#1E1F57",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,13 +31,28 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Owo to access your photos so you can set a business logo."
+          "photosPermission": "Allow Owo to access your photos so you can set a business logo.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
       "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "d055f86e-2600-4ca6-850a-66597ae9fabe"
+      }
+    },
+    "owner": "grandlkr",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d055f86e-2600-4ca6-850a-66597ae9fabe"
     }
   }
 }
