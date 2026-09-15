@@ -36,6 +36,32 @@
     const label = activeBusiness ? activeBusiness.name : businesses.length ? 'Select Business' : 'Add a business';
     document.querySelectorAll('.biz-name-label').forEach(function (el) { el.textContent = label; });
     if (window.Owo && Owo.updateTopRightAvatar) Owo.updateTopRightAvatar(activeBusiness);
+    updateMobileAvatars();
+  }
+
+  // Mobile top-bar avatars (one per page's header, plus the chat header's
+  // switcher pill) -- same idea as Owo.updateTopRightAvatar above (desktop's
+  // popup avatar), just for the `.biz-mobile-avatar` markup every mobile
+  // header uses (see owo-tailwind-config.js's wp-* reskin): show the active
+  // business's real logo when it has one, matching wp's BusinessSwitcherButton
+  // (mobile/src/components/BusinessSwitcherButton.tsx), fall back to the
+  // plain storefront icon otherwise.
+  function updateMobileAvatars() {
+    var hasLogo = activeBusiness && activeBusiness.logo_url;
+    document.querySelectorAll('.biz-mobile-avatar').forEach(function (el) {
+      var img = el.querySelector('.biz-mobile-avatar-img');
+      var icon = el.querySelector('.biz-mobile-avatar-icon');
+      if (!img || !icon) return;
+      if (hasLogo) {
+        img.src = activeBusiness.logo_url;
+        img.classList.remove('hidden');
+        icon.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        img.removeAttribute('src');
+        icon.classList.remove('hidden');
+      }
+    });
   }
 
   // Shared row markup for both surfaces that list businesses: the mobile
