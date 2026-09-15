@@ -1,6 +1,6 @@
 # cfo.ai
 
-A small business finance assistant built on FastAPI: transaction tracking, inventory tracking, and an AI chat assistant (Gemini), backed by Supabase (Postgres + Auth).
+**Òwò** (Yoruba: *trade*) — a small business finance assistant built on FastAPI: transaction tracking, inventory tracking, and an AI chat assistant (Gemini), backed by Supabase (Postgres + Auth).
 
 ## Tech stack
 

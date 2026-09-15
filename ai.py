@@ -1,27 +1,40 @@
-import os
 import json
-from fastapi import APIRouter
+import os
+import traceback
+
 from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from google import genai
 from google.genai import types
+from langchain_core.messages import AIMessageChunk, ToolMessage
 from pydantic import BaseModel
 
+import chatlogic
+from auth import get_current_user
 
 load_dotenv()
-gemini_api_key = os.getenv("GEMINI_API_KEY")
-
-client = genai.Client(api_key=gemini_api_key)
-
 
 
 class UserInput(BaseModel):
     notes: str
+
+
 router = APIRouter()
 with open('prompt.txt', 'r') as f:
     system_instruction = f.read()
 
+
 @router.post("/chat")
 async def ai_response(user_input: UserInput):
+    # WORKAROUND-era endpoint (client-built context blob, no memory, no
+    # tools). Both wp and wa's actual chat screens have moved to
+    # /chat/stream below -- this only still backs the Dashboard "Insights"
+    # card on each frontend. A fresh client per call, picking a random key
+    # from chatlogic's pool each time (GEMINI_API_KEY can hold several,
+    # comma-separated) -- same rotation as the main agent, rather than one
+    # key baked in at import time that a single quota-out would take down.
+    client = genai.Client(api_key=chatlogic._pick_gemini_key())
     gemini_result = client.models.generate_content(
        model="gemini-3.5-flash",
        config=types.GenerateContentConfig(system_instruction=system_instruction),
@@ -29,3 +42,181 @@ async def ai_response(user_input: UserInput):
     )
     return {"reply": gemini_result.text}
 
+
+# ---------------------------------------------------------------------------
+# The new LangGraph-backed agent endpoint: authenticated, business-scoped,
+# server-side memory (chat_messages), streamed over SSE. See chatlogic.py
+# for the graph/tools/proposal logic -- this stays a thin route layer.
+# ---------------------------------------------------------------------------
+class ChatStreamInput(BaseModel):
+    business_id: str
+    message: str
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+@router.post("/chat/stream")
+async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_user)):
+    if not await chatlogic.user_owns_business(user_id, body.business_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+
+    async def event_generator():
+        try:
+            # Persisted before the agent runs -- the user's own message is
+            # durably saved even if the model call itself fails below.
+            await chatlogic.append_chat_message(body.business_id, "user", body.message)
+
+            history_rows = chatlogic.fetch_chat_history(body.business_id)
+            history_messages = chatlogic.history_to_messages(history_rows)
+            agent, pending_actions = chatlogic.build_agent(body.business_id)
+
+            reply_text = ""
+
+            async for chunk, meta in agent.astream(
+                {"messages": history_messages},
+                stream_mode="messages",
+            ):
+                # isinstance, not a type(chunk).__name__ string compare --
+                # narrows chunk's type for the .content access below too,
+                # rather than just checking it at runtime.
+                if isinstance(chunk, AIMessageChunk) and chunk.content:
+                    text = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
+                    reply_text += text
+                    yield _sse("token", {"text": text})
+                elif isinstance(chunk, ToolMessage):
+                    # Write-tool calls just append to pending_actions now (see
+                    # chatlogic.build_tools) rather than emitting their own
+                    # "proposal" here -- the whole point is collapsing every
+                    # write requested in this one message into a single
+                    # confirmation below, not one per tool call. report_ready
+                    # is the one write-adjacent tool result that still fires
+                    # immediately: generate_report saves on its own, no
+                    # confirmation needed.
+                    try:
+                        parsed = json.loads(chunk.content) if isinstance(chunk.content, str) else None
+                    except (TypeError, ValueError):
+                        parsed = None
+                    if isinstance(parsed, dict) and parsed.get("type") == "report_ready":
+                        yield _sse("report", parsed)
+
+            if reply_text:
+                await chatlogic.append_chat_message(body.business_id, "assistant", reply_text)
+
+            proposal_payload = None
+            if pending_actions:
+                proposal_id = chatlogic.store_proposal(body.business_id, pending_actions)
+                all_warnings = [w for item in pending_actions for w in item["warnings"]]
+                summary = pending_actions[0]["summary"] if len(pending_actions) == 1 else f"{len(pending_actions)} changes ready to review"
+                proposal_payload = {
+                    "type": "proposal",
+                    "proposal_id": proposal_id,
+                    "action": "batch",
+                    "summary": summary,
+                    "items": [
+                        {"action": item["action"], "summary": item["summary"], "details": item["details"], "warnings": item["warnings"]}
+                        for item in pending_actions
+                    ],
+                    "warnings": all_warnings,
+                }
+                yield _sse("proposal", proposal_payload)
+
+            yield _sse("done", {"proposal": proposal_payload})
+        except Exception as exc:
+            # Unlike main.py's global handler, an exception raised inside a
+            # StreamingResponse generator never reaches it -- the HTTP status
+            # is already 200 by the time this runs. Without logging here,
+            # a real failure just silently becomes a generic SSE error event
+            # with nothing in the server log to diagnose it from.
+            print(f"Unhandled error in /chat/stream for business {body.business_id}:\n{traceback.format_exc()}")
+            yield _sse("error", {"message": str(exc)})
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.get("/chat/model-info")
+async def chat_model_info():
+    # No auth needed -- not sensitive, just which provider/model the agent
+    # is currently running on. Handy to confirm a CHAT_MODEL_PROVIDER switch
+    # in .env actually took effect after a restart.
+    return chatlogic.active_model_info()
+
+
+@router.get("/chat/history/{business_id}")
+async def chat_history(business_id: str, user_id: str = Depends(get_current_user)):
+    if not await chatlogic.user_owns_business(user_id, business_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+    return await chatlogic.fetch_chat_history_cached(business_id)
+
+
+@router.post("/chat/actions/{proposal_id}/confirm")
+async def confirm_proposal(proposal_id: str, user_id: str = Depends(get_current_user)):
+    entry = chatlogic.get_pending_proposal(proposal_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Proposal not found or expired")
+    if not await chatlogic.user_owns_business(user_id, entry["business_id"]):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+    try:
+        return await chatlogic.execute_proposal(proposal_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Proposal not found or expired")
+
+
+@router.post("/chat/actions/{proposal_id}/discard")
+async def discard_proposal_endpoint(proposal_id: str, user_id: str = Depends(get_current_user)):
+    entry = chatlogic.get_pending_proposal(proposal_id)
+    if entry and not await chatlogic.user_owns_business(user_id, entry["business_id"]):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+    chatlogic.discard_proposal(proposal_id)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Report generation history -- generate_report (chat) writes here directly;
+# the manual "Export PDF" button on the Reports page logs here too via
+# /reports/log, so the Reports tab's history reflects both surfaces.
+# ---------------------------------------------------------------------------
+@router.get("/reports/history/{business_id}")
+async def reports_history(business_id: str, user_id: str = Depends(get_current_user)):
+    if not await chatlogic.user_owns_business(user_id, business_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+    return chatlogic.fetch_report_history(business_id)
+
+
+class ReportLogInput(BaseModel):
+    business_id: str
+    period: str
+    total_income: float
+    total_expenses: float
+    net: float
+    income_breakdown: list[dict]
+    expenses_breakdown: list[dict]
+    # ISO date strings -- required for "custom" (there's no "current custom
+    # range" to derive), optional for weekly/monthly/quarterly where the
+    # backend can derive the current period's bounds itself.
+    period_start: str | None = None
+    period_end: str | None = None
+
+
+@router.post("/reports/log")
+async def log_report(body: ReportLogInput, user_id: str = Depends(get_current_user)):
+    if not await chatlogic.user_owns_business(user_id, body.business_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+    period = body.period if body.period in ("weekly", "monthly", "quarterly", "custom") else "monthly"
+    report = {
+        "total_income": body.total_income,
+        "total_expenses": body.total_expenses,
+        "net": body.net,
+        "income": body.income_breakdown,
+        "expenses": body.expenses_breakdown,
+    }
+    created = chatlogic.log_generated_report(
+        body.business_id,
+        period,
+        report,
+        generated_by="manual",
+        period_start=body.period_start,
+        period_end=body.period_end,
+    )
+    return created or {}

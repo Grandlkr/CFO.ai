@@ -1,0 +1,101 @@
+// Shared Tailwind config for every wa page -- palette (Adire Indigo /
+// Camwood / Parchment / Gold / Forest Green), radii, spacing, and the type
+// scale. Previously each of the 5 templates carried its own byte-for-byte
+// copy of this object inline, so every retheme was a 5-file lockstep edit
+// (confirmed identical via diff before extracting this). Each template now
+// just does `tailwind.config = window.OwoTailwindConfig;` after loading
+// this file -- one place to edit going forward.
+window.OwoTailwindConfig = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "surface-container-highest": "#D6CCAF",
+        "on-tertiary-fixed": "#16301C",
+        "outline": "#8C8776",
+        "on-tertiary-fixed-variant": "#3C6E47",
+        "on-secondary-container": "#6B5313",
+        "primary-container": "#2E3B66",
+        "on-secondary-fixed-variant": "#6B5313",
+        "surface-variant": "#D6CCAF",
+        "surface-container-low": "#F5F1E7",
+        "primary": "#1E2A52",
+        "on-error-container": "#7A2A1F",
+        "secondary-fixed-dim": "#E3D291",
+        "surface-container": "#EFE9DC",
+        "secondary-fixed": "#F0E6C4",
+        "surface-container-high": "#E3DCC9",
+        "primary-fixed": "#C7CCDA",
+        "outline-variant": "#D9D2BF",
+        "on-primary": "#ffffff",
+        "on-secondary": "#ffffff",
+        "background": "#ECE7DD",
+        "inverse-on-surface": "#ECE7DD",
+        "surface-tint": "#1E2A52",
+        "inverse-primary": "#A9B2CC",
+        "inverse-surface": "#2A2A2A",
+        "on-secondary-fixed": "#4A3A0D",
+        "tertiary-container": "#DCEADD",
+        "tertiary": "#3C6E47",
+        "secondary-container": "#F0E6C4",
+        "on-primary-fixed": "#1E2A52",
+        "tertiary-fixed": "#DCEADD",
+        "on-background": "#1B1B1B",
+        "surface": "#ECE7DD",
+        "on-surface-variant": "#5C5850",
+        "surface-bright": "#ECE7DD",
+        "on-surface": "#1B1B1B",
+        "tertiary-fixed-dim": "#3C6E47",
+        "secondary": "#C9A227",
+        "primary-fixed-dim": "#9AA3C2",
+        "on-primary-container": "#C7CCDA",
+        "surface-container-lowest": "#ffffff",
+        "on-tertiary-container": "#3C6E47",
+        "error": "#A63D2F",
+        "surface-dim": "#DCD2B8",
+        "on-tertiary": "#ffffff",
+        "error-container": "#F3DAD3",
+        "on-error": "#ffffff",
+        "on-primary-fixed-variant": "#2E3B66"
+      },
+      "borderRadius": {
+        "DEFAULT": "0.375rem",
+        "lg": "0.625rem",
+        "xl": "1rem",
+        "full": "0.75rem"
+      },
+      "spacing": {
+        "stack-lg": "32px",
+        "stack-sm": "8px",
+        "unit": "8px",
+        "gutter": "24px",
+        "margin-mobile": "16px",
+        "stack-md": "16px",
+        "container-max-width": "1280px",
+        "margin-desktop": "40px"
+      },
+      "fontFamily": {
+        "mono-data": ["DM Sans"],
+        "headline-lg": ["DM Serif Display"],
+        "headline-md": ["DM Serif Display"],
+        "body-md": ["DM Sans"],
+        "body-lg": ["DM Sans"],
+        "title-lg": ["DM Sans"],
+        "display-lg": ["DM Serif Display"],
+        "headline-lg-mobile": ["DM Serif Display"],
+        "label-md": ["DM Sans"]
+      },
+      "fontSize": {
+        "mono-data": ["15px", {"lineHeight": "24px", "fontWeight": "500"}],
+        "headline-lg": ["40px", {"lineHeight": "50px", "fontWeight": "400"}],
+        "headline-md": ["25px", {"lineHeight": "34px", "fontWeight": "400"}],
+        "body-md": ["15px", {"lineHeight": "24px", "fontWeight": "400"}],
+        "body-lg": ["16px", {"lineHeight": "26px", "fontWeight": "400"}],
+        "title-lg": ["18px", {"lineHeight": "28px", "fontWeight": "600"}],
+        "display-lg": ["52px", {"lineHeight": "60px", "letterSpacing": "-0.01em", "fontWeight": "400"}],
+        "headline-lg-mobile": ["34px", {"lineHeight": "44px", "fontWeight": "400"}],
+        "label-md": ["12px", {"lineHeight": "18px", "letterSpacing": "0.05em", "fontWeight": "600"}]
+      }
+    }
+  }
+};

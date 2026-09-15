@@ -6,3 +6,9 @@ pydantic
 PyJWT
 supabase
 google-genai
+langgraph
+langchain-google-genai
+python-multipart
+redis
+pytest
+httpx

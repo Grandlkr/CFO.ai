@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (syntax + auth-guard tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Syntax-check every backend module
+        run: python -c "import ast, glob; [ast.parse(open(f, encoding='utf-8').read(), f) for f in glob.glob('*.py')]"
+      # tests/test_auth_guards.py only asserts "no/garbage token -> 401",
+      # which get_current_user rejects before any Supabase call happens --
+      # confirmed it needs no real project, so these fake values are enough
+      # to import main.py (every router module does `os.environ["SUPABASE_
+      # URL"]` etc. at import time) without touching a real database.
+      # Real ownership-check tests (owner -> 200, non-owner -> 403) need a
+      # live Supabase project with real users and aren't run here -- see
+      # tests/test_auth_guards.py's own docstring.
+      - name: Run tests
+        env:
+          SUPABASE_URL: https://ci-placeholder.supabase.co
+          SUPABASE_KEY: ci-placeholder-key
+        run: python -m pytest tests/ -v
+
+  mobile:
+    name: Mobile (typecheck)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit

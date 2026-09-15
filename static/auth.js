@@ -6,7 +6,7 @@
 // every auth.* call.
 const supabaseUrl = 'https://twymrdyknhrijlzwpvpt.supabase.co';
 const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR3eW1yZHlrbmhyaWpsendwdnB0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMzNDAwODEsImV4cCI6MjA5ODkxNjA4MX0.VSbpFdtxVzZ5skJ3E5cs1TdHo1FtLVhULddlxiEXhP4";
-const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
 
 // ---------------------------------------------------------------------------
 // DOM references (auth.html)
@@ -24,6 +24,11 @@ const signupEmailInput = document.getElementById('signup-email');
 const signupPasswordInput = document.getElementById('signup-password');
 const signupMessage = document.getElementById('signup-message');
 const signupSubmitBtn = signupForm ? signupForm.querySelector('button[type="submit"]') : null;
+
+const forgotPasswordForm = document.getElementById('forgotPasswordForm');
+const forgotEmailInput = document.getElementById('forgot-email');
+const forgotMessage = document.getElementById('forgot-message');
+const forgotSubmitBtn = forgotPasswordForm ? forgotPasswordForm.querySelector('button[type="submit"]') : null;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6; // Supabase's default minimum password length
@@ -112,7 +117,7 @@ if (loginForm) {
         setButtonLoading(loginSubmitBtn, true, 'Logging in...');
 
         try {
-            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
             if (error) {
                 showMessage(loginMessage, getFriendlyErrorMessage(error));
@@ -163,7 +168,7 @@ if (signupForm) {
         setButtonLoading(signupSubmitBtn, true, 'Creating account...');
 
         try {
-            const { data, error } = await supabase.auth.signUp({
+            const { data, error } = await supabaseClient.auth.signUp({
                 email,
                 password,
                 options: {
@@ -205,15 +210,54 @@ if (signupForm) {
 }
 
 // ---------------------------------------------------------------------------
+// Forgot password
+// ---------------------------------------------------------------------------
+if (forgotPasswordForm) {
+    forgotPasswordForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        clearMessage(forgotMessage);
+
+        const email = forgotEmailInput.value.trim();
+        if (!email || !EMAIL_REGEX.test(email)) {
+            showMessage(forgotMessage, 'Please enter a valid email address.');
+            return;
+        }
+
+        setButtonLoading(forgotSubmitBtn, true, 'Sending...');
+
+        try {
+            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+                redirectTo: window.location.origin + '/reset-password',
+            });
+            // Deliberately the same message whether or not the email is
+            // actually registered -- confirming/denying an account exists
+            // from this form is its own (small but real) security leak.
+            if (error && !/rate limit/i.test(error.message || '')) {
+                console.error('Reset request error:', error);
+            }
+            showMessage(forgotMessage, "If an account exists for that email, we've sent a password reset link.", 'success');
+            forgotPasswordForm.reset();
+        } catch (err) {
+            console.error('Reset request error:', err);
+            showMessage(forgotMessage, "If an account exists for that email, we've sent a password reset link.", 'success');
+        } finally {
+            setButtonLoading(forgotSubmitBtn, false);
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Skip the auth page entirely if the user already has a valid session.
 // ---------------------------------------------------------------------------
 (async function redirectIfAlreadyLoggedIn() {
     try {
-        const { data } = await supabase.auth.getSession();
+        const { data } = await supabaseClient.auth.getSession();
         if (data && data.session) {
             window.location.href = '/';
+            return; // navigating away -- leave the loading screen up so this page never flashes visible first
         }
     } catch (err) {
         console.error('Session check failed:', err);
     }
+    if (window.Owo && Owo.hideLoadingScreen) Owo.hideLoadingScreen();
 })();

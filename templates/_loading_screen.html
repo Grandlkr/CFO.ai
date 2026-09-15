@@ -1,0 +1,71 @@
+<!-- The branded full-screen overlay: shown when the app is first opened, and
+     again for a business switch. Included on all 5 main app pages (AI,
+     Dashboard, Inventory, Reports, Transactions) plus Auth.html, so it's
+     available wherever a switch can be triggered (the sidebar/drawer on
+     every page). Two different start states, set by the including template:
+       - Auth.html and Dashboard.html (the "/" entry points) set
+         owo_loading_initially_hidden = false (the default) -- rendered
+         already visible in the raw HTML so there's no flash of real content
+         before JS ever runs, exactly like before this was reused for
+         business-switch too.
+       - Every other page sets the "owo_loading_initially_hidden" Jinja
+         variable to true before including this (see AI.html/Inventory.html/
+         Reports.html/Transactions.html) -- it stays invisible until a switch
+         calls Owo.showLoadingScreen(), since those pages are reached by
+         navigating an already-open app, not "opening" it.
+     Layering, back to front: plant.png at 25% opacity, pattern.png tiled on
+     top at 40%, the app icon centered over both at full opacity -- same as
+     wp's src/components/LoadingScreen.tsx. -->
+<div id="owoLoadingScreen" class="fixed inset-0 z-[999] flex items-center justify-center bg-background overflow-hidden"{% if owo_loading_initially_hidden %} style="display:none;"{% endif %}>
+  <div class="absolute inset-0 bg-cover bg-center" style="background-image:url('/static/images/plant.png');opacity:0.25;"></div>
+  <div class="absolute inset-0" style="background-image:url('/static/images/pattern.png');background-repeat:repeat;opacity:0.4;"></div>
+  <img src="/static/favicon.png" alt="Òwò" class="relative w-24 h-24 rounded-2xl shadow-lg"/>
+</div>
+<script>
+(function () {
+  window.Owo = window.Owo || {};
+  var el = document.getElementById('owoLoadingScreen');
+  // If it's already visible in the raw HTML (the two entry-point pages),
+  // `shownAt` marks that actual first-paint moment; otherwise it's set only
+  // when showLoadingScreen() runs (a business switch). Either way,
+  // hideLoadingScreen() waits out whatever's left of MIN_MS before fading,
+  // so a fast resolve never flashes the screen for only a few ms. Mirrors
+  // wp's MIN_LOADING_SCREEN_MS / MIN_SWITCH_SCREEN_MS.
+  var shownAt = el && el.style.display !== 'none' ? Date.now() : 0;
+  var MIN_MS = 800;
+
+  window.Owo.showLoadingScreen = function () {
+    var el = document.getElementById('owoLoadingScreen');
+    if (!el) return;
+    delete el.dataset.hiding;
+    shownAt = Date.now();
+    el.style.transition = '';
+    el.style.opacity = '1';
+    el.style.pointerEvents = 'auto';
+    el.style.display = 'flex';
+  };
+
+  window.Owo.hideLoadingScreen = function () {
+    var el = document.getElementById('owoLoadingScreen');
+    if (!el || el.dataset.hiding || el.style.display === 'none') return;
+    el.dataset.hiding = '1';
+    var wait = Math.max(0, MIN_MS - (Date.now() - shownAt));
+    setTimeout(function () {
+      el.style.transition = 'opacity 0.2s ease';
+      el.style.opacity = '0';
+      // Stop intercepting clicks immediately, not after the fade finishes --
+      // the div's own `flex` class otherwise ties with the browser's default
+      // [hidden]{display:none} rule at equal CSS specificity and can win,
+      // leaving a full-screen invisible element still catching every click
+      // on the page underneath it (this silently broke every button on
+      // Dashboard/Auth before it was switched to inline display:none, which
+      // always wins regardless of class specificity).
+      el.style.pointerEvents = 'none';
+      setTimeout(function () {
+        el.style.display = 'none';
+        delete el.dataset.hiding;
+      }, 200);
+    }, wait);
+  };
+})();
+</script>

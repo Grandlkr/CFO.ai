@@ -1,0 +1,223 @@
+<!-- Desktop-only chrome (PC-native layout, African-design accent): a left
+     sidebar spanning full height, plus a floating account avatar top-right.
+     Hidden below the `md` breakpoint (768px) -- every page's mobile top app
+     bar + bottom tab bar stay exactly as they are (each wrapped `md:hidden`
+     at its own call site) so phone/tablet users see no change at all. Each
+     page adds `md:pl-56` to <body> to offset for the sidebar's default
+     (expanded) width -- kept in sync with #owoSidebar's own width below.
+     Included once per page, right after <body>. Reuses owo-app.js /
+     owo-business-switcher.js globals (`.open-biz-drawer`, `.biz-name-label`,
+     `#bizDrawerOverlay` etc.) -- no new JS wiring needed for the switcher. -->
+<style>
+  #owoSidebar {
+    /* Slightly transparent (not solid #1E2A52) per the "make the bg a bit
+       transparent" ask -- the page's own background sits right up against
+       it (body's padding-left starts exactly where this ends), so this
+       reads as a soft tint rather than see-through content. */
+    background-color: rgba(30, 42, 82, 0.94);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1' opacity='0.07'%3E%3Cpath d='M24 4L44 24L24 44L4 24Z'/%3E%3Ccircle cx='24' cy='24' r='2.5'/%3E%3C/g%3E%3C/svg%3E");
+    background-repeat: repeat;
+    transition: width 0.15s ease;
+  }
+  /* !important throughout this block: these override Tailwind utility
+     classes on the same elements (text-title-lg's font-size, space-y-1's
+     margin), and this stylesheet's cascade order relative to the Tailwind
+     CDN's runtime-injected one isn't guaranteed, unlike a build-time setup. */
+  #owoSidebar .sidebar-nav-link,
+  #owoSidebar .sidebar-settings,
+  #owoSidebar .sidebar-signout,
+  #owoSidebar .sidebar-delete-account {
+    font-size: 14px !important;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+  }
+  #owoSidebar #sidebarNav > * + * { margin-top: 2px !important; }
+  /* Collapsed (icon-only) state -- toggled via data-collapsed on #owoSidebar
+     itself, set by the script below. Width switches via inline style (JS);
+     everything else (label hiding, centering) is plain CSS so it can never
+     drift out of sync with the JS-driven width. */
+  #owoSidebar[data-collapsed="true"] .sidebar-label { display: none; }
+  #owoSidebar[data-collapsed="true"] .sidebar-nav-link,
+  #owoSidebar[data-collapsed="true"] .sidebar-settings,
+  #owoSidebar[data-collapsed="true"] .sidebar-signout,
+  #owoSidebar[data-collapsed="true"] .sidebar-delete-account,
+  #owoSidebar[data-collapsed="true"] .sidebar-collapse-btn {
+    justify-content: center;
+  }
+</style>
+
+<!-- Account avatar: floats top-right, no bar around it. Shows the active
+     business's logo if it has one, otherwise the app mark. Opens a small
+     anchored popup (below) -- NOT the mobile drawer/sidebar. -->
+<button type="button" class="open-biz-popup hidden md:flex fixed top-4 right-6 z-50 w-10 h-10 rounded-full overflow-hidden border-2 border-outline-variant shadow-sm bg-primary items-center justify-center" id="topRightAvatarBtn" title="Switch business">
+  <img class="w-full h-full object-cover" id="topRightAvatarImg" src="/static/favicon.png" alt="Òwò"/>
+</button>
+
+<!-- Avatar popup: business switcher, condensed. Desktop-only companion to
+     the mobile drawer -- same underlying data (Owo business list), rendered
+     into its own #bizListPopup container by owo-business-switcher.js. -->
+<div class="hidden fixed top-16 right-6 z-50 w-72 bg-background rounded-xl shadow-2xl border border-outline-variant overflow-hidden" id="bizPopup">
+  <div class="p-2 max-h-80 overflow-y-auto space-y-1" id="bizListPopup"></div>
+  <div class="p-2 border-t border-outline-variant">
+    <button type="button" class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-2.5 font-title-lg text-title-lg text-primary" id="addBizBtnPopup">
+      <span class="material-symbols-outlined text-[20px]">add</span>Add Business
+    </button>
+  </div>
+</div>
+
+<!-- md:fixed + md:inset-y-0 pins this to the viewport (not the document),
+     so it stays put while page content scrolls -- the "sticky" behavior
+     asked for. md:w-56 (224px) is the default/expanded width, inside the
+     220-270px range asked for; collapsed width (72px) is applied as an
+     inline style by the script below rather than a second Tailwind class,
+     since a class added by JS after the Tailwind CDN's initial page scan
+     wouldn't have any generated CSS behind it. -->
+<aside id="owoSidebar" data-collapsed="false" class="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-56 md:z-40">
+  <!-- App logo / brand mark -->
+  <div class="px-5 pt-6 pb-5 flex items-center gap-3 border-b border-white/10">
+    <div class="w-9 h-9 rounded-full overflow-hidden border border-white/20 shrink-0">
+      <img src="/static/favicon.png" alt="Òwò" class="w-full h-full object-cover"/>
+    </div>
+    <span class="font-headline-md text-headline-md text-white leading-none sidebar-label">Òwò</span>
+  </div>
+
+  <nav class="flex-1 px-3 py-4 space-y-1" id="sidebarNav">
+    <a data-nav="dashboard" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors" href="/dashboard">
+      <span class="material-symbols-outlined">dashboard</span><span class="sidebar-label">Dashboard</span>
+    </a>
+    <a data-nav="transactions" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors" href="/transactions">
+      <span class="material-symbols-outlined">receipt_long</span><span class="sidebar-label">Activity</span>
+    </a>
+    <a data-nav="inventory" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors" href="/inventory">
+      <span class="material-symbols-outlined">inventory_2</span><span class="sidebar-label">Stock</span>
+    </a>
+    <a data-nav="chat" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors" href="/chat">
+      <span class="material-symbols-outlined">smart_toy</span><span class="sidebar-label">Òwò</span>
+    </a>
+    <a data-nav="reports" class="sidebar-nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors" href="/reports">
+      <span class="material-symbols-outlined">assessment</span><span class="sidebar-label">Reports</span>
+    </a>
+  </nav>
+
+  <!-- Settings + Sign Out collapsed into the same nav rail, set off by a divider -->
+  <div class="px-3 py-4 border-t border-white/10 space-y-1">
+    <button type="button" class="sidebar-settings w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors">
+      <span class="material-symbols-outlined">settings</span><span class="sidebar-label">Settings</span>
+    </button>
+    <button type="button" class="sidebar-signout w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-red-200 transition-colors">
+      <span class="material-symbols-outlined">logout</span><span class="sidebar-label">Sign Out</span>
+    </button>
+    <button type="button" class="sidebar-delete-account w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-red-300/80 hover:bg-white/10 hover:text-red-200 transition-colors" id="sidebarDeleteAccountBtn">
+      <span class="material-symbols-outlined">delete_forever</span><span class="sidebar-label">Delete Account</span>
+    </button>
+    <!-- Single toggle: reads "Collapse" (chevron pointing left) expanded,
+         becomes an icon-only "show"/expand button (chevron pointing right)
+         once collapsed -- same element the "show button at the bottom when
+         collapsed" ask describes, not a second button. -->
+    <button type="button" class="sidebar-collapse-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/60 hover:bg-white/10 hover:text-white transition-colors" id="sidebarCollapseBtn" title="Collapse sidebar">
+      <span class="material-symbols-outlined" id="sidebarCollapseIcon">chevron_left</span><span class="sidebar-label" id="sidebarCollapseLabel">Collapse</span>
+    </button>
+  </div>
+</aside>
+
+<script>
+(function () {
+  var page = (window.location.pathname.replace(/^\//, '').split('/')[0] || 'dashboard').toLowerCase();
+  document.querySelectorAll('.sidebar-nav-link').forEach(function (a) {
+    var isActive = a.getAttribute('data-nav') === page;
+    a.classList.toggle('bg-white/15', isActive);
+    a.classList.toggle('text-white', isActive);
+    a.classList.toggle('font-semibold', isActive);
+    a.classList.toggle('border-l-2', isActive);
+    a.classList.toggle('border-[#C9A227]', isActive);
+  });
+  var signOutBtn = document.querySelector('.sidebar-signout');
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', function () {
+      if (window.Owo && Owo.supabase) {
+        Owo.supabase.auth.signOut().then(function () { window.location.href = '/login'; });
+      }
+    });
+  }
+  var settingsBtn = document.querySelector('.sidebar-settings');
+  if (settingsBtn) {
+    settingsBtn.addEventListener('click', function () {
+      var biz = window.Owo && Owo.getActiveBusiness && Owo.getActiveBusiness();
+      if (biz && Owo.openManageModal) Owo.openManageModal(biz);
+    });
+  }
+  var deleteAccountBtn = document.getElementById('sidebarDeleteAccountBtn');
+  if (deleteAccountBtn) {
+    deleteAccountBtn.addEventListener('click', function () {
+      if (!window.confirm('Delete your account? This permanently removes every business you own, along with all their transactions, inventory, and chat history, and your login itself. This can\'t be undone.')) {
+        return;
+      }
+      deleteAccountBtn.disabled = true;
+      var label = deleteAccountBtn.querySelector('.sidebar-label');
+      if (label) label.textContent = 'Deleting…';
+      Owo.accountApi.deleteAccount()
+        .then(function () {
+          return Owo.supabase.auth.signOut();
+        })
+        .then(function () {
+          window.location.href = '/login';
+        })
+        .catch(function (err) {
+          deleteAccountBtn.disabled = false;
+          if (label) label.textContent = 'Delete Account';
+          Owo.showToast(err.message || 'Could not delete your account. Please try again.', 'error');
+        });
+    });
+  }
+
+  // Collapse/expand -- width set as an inline style (see the aside's own
+  // comment for why), persisted so a reload/other page doesn't snap back to
+  // expanded. Body's padding-left is kept in lockstep the same way, only at
+  // md+ (matches #owoSidebar's own `hidden md:flex`).
+  var EXPANDED_W = 224; // px, matches md:w-56
+  var COLLAPSED_W = 72; // px
+  var sidebar = document.getElementById('owoSidebar');
+  var collapseBtn = document.getElementById('sidebarCollapseBtn');
+  var collapseIcon = document.getElementById('sidebarCollapseIcon');
+  var collapseLabel = document.getElementById('sidebarCollapseLabel');
+
+  function applyCollapsedState(collapsed) {
+    sidebar.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+    sidebar.style.width = collapsed ? COLLAPSED_W + 'px' : '';
+    collapseIcon.textContent = collapsed ? 'chevron_right' : 'chevron_left';
+    collapseLabel.textContent = collapsed ? '' : 'Collapse';
+    collapseBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    if (window.matchMedia('(min-width: 768px)').matches) {
+      document.body.style.paddingLeft = (collapsed ? COLLAPSED_W : EXPANDED_W) + 'px';
+    } else {
+      document.body.style.paddingLeft = '';
+    }
+  }
+
+  var collapsed = false;
+  try { collapsed = localStorage.getItem('owoSidebarCollapsed') === 'true'; } catch (e) {}
+  applyCollapsedState(collapsed);
+
+  collapseBtn.addEventListener('click', function () {
+    collapsed = !collapsed;
+    applyCollapsedState(collapsed);
+    try { localStorage.setItem('owoSidebarCollapsed', collapsed ? 'true' : 'false'); } catch (e) {}
+  });
+
+  window.addEventListener('resize', function () { applyCollapsedState(collapsed); });
+
+  // Keeps the top bar's avatar in sync with the active business's logo --
+  // called from owo-business-switcher.js's updateHeaderLabel() on every
+  // ready/switch/create/rename/delete, same as .biz-name-label elements.
+  window.Owo = window.Owo || {};
+  window.Owo.updateTopRightAvatar = function (business) {
+    var img = document.getElementById('topRightAvatarImg');
+    if (!img) return;
+    if (business && business.logo_url) {
+      img.src = business.logo_url;
+    } else {
+      img.src = '/static/favicon.png';
+    }
+  };
+})();
+</script>

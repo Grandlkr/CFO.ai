@@ -4,310 +4,181 @@
 <html class="light" lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Bookkeeper Pro - Inventory</title>
+<title>Òwò - Stock</title>
+<link href="/static/favicon.png" rel="icon" type="image/png"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<script id="tailwind-config">
-      tailwind.config = {
-        darkMode: "class",
-        theme: {
-          extend: {
-            "colors": {
-                    "surface-container-highest": "#e4e2e3",
-                    "on-tertiary-fixed": "#002113",
-                    "outline": "#75777d",
-                    "on-tertiary-fixed-variant": "#005236",
-                    "on-secondary-container": "#57657a",
-                    "primary-container": "#1e293b",
-                    "on-secondary-fixed-variant": "#3a485b",
-                    "surface-variant": "#e4e2e3",
-                    "surface-container-low": "#f5f3f4",
-                    "primary": "#091426",
-                    "on-error-container": "#93000a",
-                    "secondary-fixed-dim": "#b9c7df",
-                    "surface-container": "#f0edef",
-                    "secondary-fixed": "#d5e3fc",
-                    "surface-container-high": "#eae7e9",
-                    "primary-fixed": "#d8e3fb",
-                    "outline-variant": "#c5c6cd",
-                    "on-primary": "#ffffff",
-                    "on-secondary": "#ffffff",
-                    "background": "#fbf8fa",
-                    "inverse-on-surface": "#f3f0f2",
-                    "surface-tint": "#545f73",
-                    "inverse-primary": "#bcc7de",
-                    "inverse-surface": "#303032",
-                    "on-secondary-fixed": "#0d1c2e",
-                    "tertiary-container": "#00301e",
-                    "tertiary": "#00190e",
-                    "secondary-container": "#d5e3fc",
-                    "on-primary-fixed": "#111c2d",
-                    "tertiary-fixed": "#6ffbbe",
-                    "on-background": "#1b1b1d",
-                    "surface": "#fbf8fa",
-                    "on-surface-variant": "#45474c",
-                    "surface-bright": "#fbf8fa",
-                    "on-surface": "#1b1b1d",
-                    "tertiary-fixed-dim": "#4edea3",
-                    "secondary": "#515f74",
-                    "primary-fixed-dim": "#bcc7de",
-                    "on-primary-container": "#8590a6",
-                    "surface-container-lowest": "#ffffff",
-                    "on-tertiary-container": "#00a472",
-                    "error": "#ba1a1a",
-                    "surface-dim": "#dcd9db",
-                    "on-tertiary": "#ffffff",
-                    "error-container": "#ffdad6",
-                    "on-error": "#ffffff",
-                    "on-primary-fixed-variant": "#3c475a"
-            },
-            "borderRadius": {
-                    "DEFAULT": "0.125rem",
-                    "lg": "0.25rem",
-                    "xl": "0.5rem",
-                    "full": "0.75rem"
-            },
-            "spacing": {
-                    "stack-lg": "32px",
-                    "stack-sm": "8px",
-                    "unit": "8px",
-                    "gutter": "24px",
-                    "margin-mobile": "16px",
-                    "stack-md": "16px",
-                    "container-max-width": "1280px",
-                    "margin-desktop": "40px"
-            },
-            "fontFamily": {
-                    "mono-data": ["Inter"],
-                    "headline-lg": ["Inter"],
-                    "headline-md": ["Inter"],
-                    "body-md": ["Inter"],
-                    "body-lg": ["Inter"],
-                    "title-lg": ["Inter"],
-                    "display-lg": ["Inter"],
-                    "headline-lg-mobile": ["Inter"],
-                    "label-md": ["Inter"]
-            },
-            "fontSize": {
-                    "mono-data": ["14px", {"lineHeight": "20px", "fontWeight": "500"}],
-                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
-                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                    "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
-                    "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
-                    "title-lg": ["18px", {"lineHeight": "28px", "fontWeight": "600"}],
-                    "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
-                    "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                    "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "500"}]
-            }
-          },
-        },
-      }
-    </script>
+<script src="/static/owo-tailwind-config.js?v=1"></script>
+<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
 <style>
-        body { font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+        body { font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
         .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
         .glass-overlay { backdrop-filter: blur(8px); background-color: rgba(255, 255, 255, 0.8); }
         .active-tab-shadow { box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         input:focus { outline: none; border-color: #091426 !important; box-shadow: 0 0 0 2px rgba(9, 20, 38, 0.1); }
     </style>
   </head>
-<body class="bg-background text-on-background min-h-screen pb-24">
-<!-- Top AppBar (JSON Driven) -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-40">
+<body class="bg-background text-on-background min-h-screen pb-24 md:pb-0 md:pl-56">
+{% set owo_loading_initially_hidden = true %}
+{% include "_loading_screen.html" %}
+{% include "_sidebar.html" %}
+<!-- Top AppBar (mobile/tablet only -- desktop uses the sidebar above) -->
+<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-40 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-w-container-max-width mx-auto">
-<div class="flex items-center gap-3">
-<div class="w-10 h-10 rounded-full overflow-hidden bg-surface-container">
-<img class="w-full h-full object-cover" data-alt="A professional headshot of a small business owner in a modern, brightly lit office environment. The person is smiling confidently, wearing professional attire. The background is softly blurred with minimalist office decor and a hint of natural morning light. The overall aesthetic is clean, light-toned, and reliable." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCoCZWadSgjQh4raZNsdC-1BR7KDFULvLJpwpec4ZoXghyjxY2ul9Q32llouTWNOs6v5jGNhUlQPH6L2KU_zTLDt1YLQfhgp_XDApTKfYnpJonatEGXBazXnSEBwozBHnaAPI1TXyRuFiRGJdk_fhH8cg1el-kFGRCKo8KoYW930nQD9X3RYAyUJnXn7TPqAgutXZG8nsA9uSIB8IpxXAjIS-arr54APv7Zk4mkauk-EQD8xWeA7rfOdNTgnxjCTIAgVg9RN1qa_LZu"/>
+<button class="flex items-center gap-3 open-biz-drawer" type="button">
+<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
 </div>
-<h1 class="font-headline-md text-headline-md text-primary">Inventory</h1>
-</div>
+<span class="text-left">
+<span class="font-headline-md text-headline-md text-primary block leading-none">Stock</span>
+<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+</span>
+</button>
 <button class="bg-primary text-on-primary flex items-center gap-2 px-4 py-2 rounded-xl transition-colors hover:bg-primary-container" onclick="toggleForm()">
 <span class="material-symbols-outlined text-[20px]">add</span>
 <span class="font-label-md text-label-md">Add Item</span>
 </button>
 </div>
 </header>
+<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
+<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
+<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
+<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
+<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
+<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
+</div>
+<div>
+<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
+<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
+<div class="p-margin-mobile border-t border-outline-variant space-y-3">
+<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
+<span class="material-symbols-outlined">add</span>
+                    Add Business
+                </button>
+</div>
+</div>
+</div>
+<script src="/static/owo-app.js?v=10"></script>
+<script src="/static/owo-business-switcher.js?v=11"></script>
 <!-- Main Content Canvas -->
-<main class="px-margin-mobile pt-stack-md space-y-stack-md max-w-container-max-width mx-auto">
+<main class="px-margin-mobile pt-stack-md space-y-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:pt-8">
+
+<!-- No business yet -->
+<div class="hidden flex flex-col items-center text-center py-20 px-margin-mobile" id="invNoBusiness">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl mb-4">storefront</span>
+<h2 class="font-headline-md text-headline-md text-primary mb-2">Add a business first</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-xs">Swipe from the left edge, or tap the header, to add a business.</p>
+</div>
+
+<div class="hidden" id="invContent">
+<!-- Desktop page header (mobile uses the top app bar above instead) -->
+<div class="hidden md:flex md:items-center md:justify-between md:mb-6">
+<h1 class="font-headline-lg text-headline-lg text-primary">Stock</h1>
+<button class="bg-primary text-on-primary px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm hover:bg-primary-container transition-colors" onclick="toggleForm()" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>Add Item
+</button>
+</div>
 <!-- Inventory Summary Stats -->
-<div class="grid grid-cols-2 gap-stack-md">
+<div class="grid grid-cols-2 md:grid-cols-3 gap-stack-md mb-stack-md">
 <div class="bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl">
 <p class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Total Value</p>
-<p class="font-headline-md text-headline-md text-primary mt-1">$24,450.00</p>
+<p class="font-headline-md text-headline-md text-primary mt-1" id="invTotalValue">₦0.00</p>
 </div>
 <div class="bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl">
 <p class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Low Stock</p>
 <div class="flex items-center gap-2 mt-1">
-<p class="font-headline-md text-headline-md text-error">4 Items</p>
-<span class="material-symbols-outlined text-error" style="font-variation-settings: 'FILL' 1;">warning</span>
+<p class="font-headline-md text-headline-md text-error" id="invLowStockCount">0 Items</p>
+<span class="material-symbols-outlined text-error" id="invLowStockIcon" style="font-variation-settings: 'FILL' 1; display:none;">warning</span>
 </div>
+</div>
+<div class="hidden md:block bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl">
+<p class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Total Items</p>
+<p class="font-headline-md text-headline-md text-primary mt-1" id="invTotalItems">0</p>
 </div>
 </div>
 <!-- Inventory List -->
-<section class="space-y-stack-sm">
-<!-- Item Card: Low Stock Example -->
-<div class="bg-surface-container-lowest border border-error-container p-stack-md rounded-xl transition-all hover:shadow-sm">
-<div class="flex justify-between items-start">
-<div class="space-y-1">
-<h3 class="font-title-lg text-title-lg text-primary">Ergonomic Office Chair</h3>
-<div class="flex items-center gap-2">
-<span class="inline-flex items-center rounded-full bg-error-container px-2 py-0.5 text-error font-label-md text-label-md">
-                                Low Stock
-                            </span>
-<span class="font-body-md text-body-md text-on-surface-variant">ID: #INV-001</span>
+<section class="flex flex-col gap-stack-sm md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3" id="invList"></section>
+<!-- Empty State -->
+<div class="hidden flex flex-col items-center text-center py-20 px-margin-mobile" id="invEmptyState">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl mb-4">inventory_2</span>
+<h2 class="font-headline-md text-headline-md text-primary mb-2">No inventory yet</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-xs">Add the items you sell or stock so Òwò can track quantities and value automatically.</p>
+<button class="mt-8 px-8 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="toggleForm()">
+                Add First Item
+            </button>
 </div>
 </div>
-<div class="text-right">
-<p class="font-mono-data text-mono-data text-primary">QTY: 03</p>
-</div>
-</div>
-<div class="mt-4 pt-4 border-t border-outline-variant grid grid-cols-2">
-<div>
-<p class="font-label-md text-label-md text-on-surface-variant">Cost Price</p>
-<p class="font-body-lg text-body-lg text-primary">$145.00</p>
-</div>
-<div class="text-right">
-<p class="font-label-md text-label-md text-on-surface-variant">Sell Price</p>
-<p class="font-body-lg text-body-lg text-primary">$299.00</p>
-</div>
-</div>
-</div>
-<!-- Item Card: Regular Stock -->
-<div class="bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl transition-all hover:shadow-sm">
-<div class="flex justify-between items-start">
-<div class="space-y-1">
-<h3 class="font-title-lg text-title-lg text-primary">Wireless Mechanical Keyboard</h3>
-<p class="font-body-md text-body-md text-on-surface-variant">ID: #INV-002</p>
-</div>
-<div class="text-right">
-<p class="font-mono-data text-mono-data text-primary">QTY: 24</p>
-</div>
-</div>
-<div class="mt-4 pt-4 border-t border-outline-variant grid grid-cols-2">
-<div>
-<p class="font-label-md text-label-md text-on-surface-variant">Cost Price</p>
-<p class="font-body-lg text-body-lg text-primary">$65.00</p>
-</div>
-<div class="text-right">
-<p class="font-label-md text-label-md text-on-surface-variant">Sell Price</p>
-<p class="font-body-lg text-body-lg text-primary">$120.00</p>
-</div>
-</div>
-</div>
-<!-- Item Card: Regular Stock -->
-<div class="bg-surface-container-lowest border border-outline-variant p-stack-md rounded-xl transition-all hover:shadow-sm">
-<div class="flex justify-between items-start">
-<div class="space-y-1">
-<h3 class="font-title-lg text-title-lg text-primary">4K Monitor 27"</h3>
-<p class="font-body-md text-body-md text-on-surface-variant">ID: #INV-003</p>
-</div>
-<div class="text-right">
-<p class="font-mono-data text-mono-data text-primary">QTY: 12</p>
-</div>
-</div>
-<div class="mt-4 pt-4 border-t border-outline-variant grid grid-cols-2">
-<div>
-<p class="font-label-md text-label-md text-on-surface-variant">Cost Price</p>
-<p class="font-body-lg text-body-lg text-primary">$210.00</p>
-</div>
-<div class="text-right">
-<p class="font-label-md text-label-md text-on-surface-variant">Sell Price</p>
-<p class="font-body-lg text-body-lg text-primary">$450.00</p>
-</div>
-</div>
-</div>
-<!-- Item Card: Low Stock Example -->
-<div class="bg-surface-container-lowest border border-error-container p-stack-md rounded-xl transition-all hover:shadow-sm">
-<div class="flex justify-between items-start">
-<div class="space-y-1">
-<h3 class="font-title-lg text-title-lg text-primary">Thunderbolt 4 Dock</h3>
-<div class="flex items-center gap-2">
-<span class="inline-flex items-center rounded-full bg-error-container px-2 py-0.5 text-error font-label-md text-label-md">
-                                Low Stock
-                            </span>
-<span class="font-body-md text-body-md text-on-surface-variant">ID: #INV-004</span>
-</div>
-</div>
-<div class="text-right">
-<p class="font-mono-data text-mono-data text-primary">QTY: 02</p>
-</div>
-</div>
-<div class="mt-4 pt-4 border-t border-outline-variant grid grid-cols-2">
-<div>
-<p class="font-label-md text-label-md text-on-surface-variant">Cost Price</p>
-<p class="font-body-lg text-body-lg text-primary">$180.00</p>
-</div>
-<div class="text-right">
-<p class="font-label-md text-label-md text-on-surface-variant">Sell Price</p>
-<p class="font-body-lg text-body-lg text-primary">$349.00</p>
-</div>
-</div>
-</div>
-</section>
 </main>
 <!-- Slide-up Add Item Form Overlay -->
 <div class="fixed inset-0 bg-primary/20 backdrop-blur-sm z-50 transition-opacity duration-300 opacity-0 pointer-events-none" id="form-overlay">
 <div class="absolute bottom-0 left-0 w-full bg-background rounded-t-[2rem] p-margin-mobile transform translate-y-full transition-transform duration-300 ease-out shadow-lg" id="form-container">
 <div class="w-12 h-1.5 bg-outline-variant rounded-full mx-auto mb-6"></div>
 <div class="flex justify-between items-center mb-6">
-<h2 class="font-headline-md text-headline-md text-primary">Add New Item</h2>
+<h2 class="font-headline-md text-headline-md text-primary" id="invFormTitle">Add New Item</h2>
 <button class="w-10 h-10 flex items-center justify-center rounded-full bg-surface-container hover:bg-surface-container-high transition-colors" onclick="toggleForm()">
 <span class="material-symbols-outlined">close</span>
 </button>
 </div>
-<form class="space-y-stack-md">
+<div class="space-y-stack-md">
+<div class="space-y-2">
+<label class="font-label-md text-label-md text-on-surface-variant px-1">PHOTO</label>
+<input class="hidden" id="invItemImageInput" type="file" accept="image/png,image/jpeg,image/webp"/>
+<button type="button" class="w-full flex items-center gap-4 bg-surface-container-lowest border border-dashed border-outline-variant rounded-xl p-4 hover:bg-surface-container-low transition-colors" id="invItemImagePicker">
+<div class="w-16 h-16 rounded-lg bg-surface-container overflow-hidden flex items-center justify-center shrink-0" id="invItemImagePreviewWrap">
+<span class="material-symbols-outlined text-on-surface-variant text-[28px]" id="invItemImagePlaceholder">add_a_photo</span>
+<img class="hidden w-full h-full object-cover" id="invItemImagePreview"/>
+</div>
+<span class="font-body-md text-body-md text-on-surface-variant" id="invItemImageLabel">Add a photo (optional)</span>
+</button>
+</div>
 <div class="space-y-2">
 <label class="font-label-md text-label-md text-on-surface-variant px-1">ITEM NAME</label>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-body-lg text-body-lg focus:ring-0" placeholder="e.g. Ergonomic Office Chair" type="text"/>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-body-lg text-body-lg focus:ring-0" id="invItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
 </div>
-<div class="grid grid-cols-2 gap-gutter">
 <div class="space-y-2">
 <label class="font-label-md text-label-md text-on-surface-variant px-1">QUANTITY</label>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-mono-data text-mono-data focus:ring-0" type="number" value="0"/>
-</div>
-<div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">UNIT</label>
-<select class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-body-lg text-body-lg focus:ring-0 appearance-none">
-<option>pcs</option>
-<option>kg</option>
-<option>units</option>
-</select>
-</div>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 font-mono-data text-mono-data focus:ring-0" id="invItemQty" type="number" value="0"/>
 </div>
 <div class="grid grid-cols-2 gap-gutter">
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">COST PRICE</label>
+<label class="font-label-md text-label-md text-on-surface-variant px-1">COST PRICE (PER UNIT)</label>
 <div class="relative">
-<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">$</span>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 pl-8 font-mono-data text-mono-data focus:ring-0" placeholder="0.00" type="number"/>
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" id="invItemCostPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 pl-8 font-mono-data text-mono-data focus:ring-0" id="invItemCost" placeholder="0.00" type="number"/>
 </div>
 </div>
 <div class="space-y-2">
-<label class="font-label-md text-label-md text-on-surface-variant px-1">SELL PRICE</label>
+<label class="font-label-md text-label-md text-on-surface-variant px-1">SELL PRICE (PER UNIT)</label>
 <div class="relative">
-<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">$</span>
-<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 pl-8 font-mono-data text-mono-data focus:ring-0" placeholder="0.00" type="number"/>
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" id="invItemSellPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-4 pl-8 font-mono-data text-mono-data focus:ring-0" id="invItemSell" placeholder="0.00" type="number"/>
 </div>
 </div>
 </div>
+<p class="hidden font-label-md text-label-md text-error" id="invItemError"></p>
 <div class="pt-4 flex gap-stack-md">
 <button class="flex-1 py-4 rounded-xl font-title-lg text-title-lg bg-surface-container-low text-primary hover:bg-surface-container-high transition-colors" onclick="toggleForm()" type="button">
                         Cancel
                     </button>
-<button class="flex-[2] py-4 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary hover:bg-primary-container transition-all active:scale-95 shadow-md" type="submit">
-                        Save Item
+<button class="flex-[2] py-4 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary hover:bg-primary-container transition-all active:scale-95 shadow-md" id="invItemSubmit" type="button">
+                        <span id="invItemSubmitLabel">Save Item</span>
                     </button>
 </div>
-</form>
+</div>
 <!-- Spacer for bottom nav clearance when form is up -->
 <div class="h-8"></div>
 </div>
 </div>
 <!-- Bottom Navigation Bar (JSON Driven) -->
-<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 py-2 bg-surface-container-lowest border-t border-outline-variant shadow-sm z-40">
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/">
+<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 py-2 bg-surface-container-lowest border-t border-outline-variant shadow-sm z-40 md:hidden">
+<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
 <span class="font-label-md text-label-md mt-1">Dashboard</span>
 </a>
@@ -317,7 +188,7 @@
 </a>
 <a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform active:scale-95 duration-150" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
-<span class="font-label-md text-label-md mt-1">AI Chat</span>
+<span class="font-label-md text-label-md mt-1">Òwò</span>
 </a>
 <a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 active-tab-shadow transition-transform active:scale-95 duration-150" href="/inventory">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">inventory_2</span>
@@ -329,11 +200,48 @@
 </a>
 </nav>
 <script>
-        function toggleForm() {
+        function resetImagePicker() {
+            document.getElementById('invItemImageInput').value = '';
+            document.getElementById('invItemImagePreview').src = '';
+            document.getElementById('invItemImagePreview').classList.add('hidden');
+            document.getElementById('invItemImagePlaceholder').classList.remove('hidden');
+            document.getElementById('invItemImageLabel').textContent = 'Add a photo (optional)';
+        }
+
+        function toggleForm(item) {
             const overlay = document.getElementById('form-overlay');
             const container = document.getElementById('form-container');
-            
+
             if (overlay.classList.contains('pointer-events-none')) {
+                document.getElementById('invItemError').classList.add('hidden');
+                const active = Owo.getActiveBusiness();
+                const prefix = active ? active.currency : 'NGN';
+                const costPrefixEl = document.getElementById('invItemCostPrefix');
+                const sellPrefixEl = document.getElementById('invItemSellPrefix');
+                costPrefixEl.textContent = prefix;
+                sellPrefixEl.textContent = prefix;
+                // Reflow before measuring -- offsetWidth right after a
+                // textContent change is unreliable otherwise.
+                requestAnimationFrame(function () {
+                    Owo.syncPrefixPadding(costPrefixEl, document.getElementById('invItemCost'));
+                    Owo.syncPrefixPadding(sellPrefixEl, document.getElementById('invItemSell'));
+                });
+                resetImagePicker();
+
+                window.__invEditingItem = item || null;
+                document.getElementById('invFormTitle').textContent = item ? 'Edit Item' : 'Add New Item';
+                document.getElementById('invItemSubmitLabel').textContent = item ? 'Update Item' : 'Save Item';
+                document.getElementById('invItemName').value = item ? item.name : '';
+                document.getElementById('invItemQty').value = item ? item.quantity : '0';
+                document.getElementById('invItemCost').value = item ? item.cost_price : '';
+                document.getElementById('invItemSell').value = item ? item.sell_price : '';
+                if (item && item.image_url) {
+                    document.getElementById('invItemImagePreview').src = item.image_url;
+                    document.getElementById('invItemImagePreview').classList.remove('hidden');
+                    document.getElementById('invItemImagePlaceholder').classList.add('hidden');
+                    document.getElementById('invItemImageLabel').textContent = 'Change photo';
+                }
+
                 overlay.classList.remove('pointer-events-none', 'opacity-0');
                 container.classList.remove('translate-y-full');
                 document.body.style.overflow = 'hidden';
@@ -347,15 +255,152 @@
             }
         }
 
+        document.getElementById('invItemImagePicker').addEventListener('click', function () {
+            document.getElementById('invItemImageInput').click();
+        });
+        document.getElementById('invItemImageInput').addEventListener('change', function (e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const preview = document.getElementById('invItemImagePreview');
+            preview.src = URL.createObjectURL(file);
+            preview.classList.remove('hidden');
+            document.getElementById('invItemImagePlaceholder').classList.add('hidden');
+            document.getElementById('invItemImageLabel').textContent = file.name;
+        });
+
         // Close on background click
         document.getElementById('form-overlay').addEventListener('click', function(e) {
             if (e.target === this) toggleForm();
         });
+    </script>
+    <script>
+    (function () {
+        const noBusinessEl = document.getElementById('invNoBusiness');
+        const contentEl = document.getElementById('invContent');
+        const listEl = document.getElementById('invList');
+        const emptyEl = document.getElementById('invEmptyState');
+        const totalValueEl = document.getElementById('invTotalValue');
+        const lowStockCountEl = document.getElementById('invLowStockCount');
+        const lowStockIconEl = document.getElementById('invLowStockIcon');
+        const totalItemsEl = document.getElementById('invTotalItems');
+        const submitBtn = document.getElementById('invItemSubmit');
+        const errorEl = document.getElementById('invItemError');
 
-        // Prevention of form refresh for demo
-        document.querySelector('form').addEventListener('submit', (e) => {
-            e.preventDefault();
-            toggleForm();
+        let submitting = false;
+        let currentBusiness = null;
+
+        function renderItems(items, business) {
+            listEl.innerHTML = '';
+            if (items.length === 0) {
+                listEl.classList.add('hidden');
+                emptyEl.classList.remove('hidden');
+                totalValueEl.textContent = Owo.formatCurrency(0, business.currency);
+                lowStockCountEl.textContent = '0 Items';
+                lowStockIconEl.style.display = 'none';
+                totalItemsEl.textContent = '0';
+                return;
+            }
+            listEl.classList.remove('hidden');
+            emptyEl.classList.add('hidden');
+
+            const totalValue = items.reduce(function (s, i) { return s + i.quantity * i.sell_price; }, 0);
+            const lowStock = items.filter(Owo.isLowStock);
+            totalValueEl.textContent = Owo.formatCurrency(totalValue, business.currency);
+            lowStockCountEl.textContent = lowStock.length + ' Items';
+            lowStockIconEl.style.display = lowStock.length > 0 ? '' : 'none';
+            totalItemsEl.textContent = String(items.length);
+
+            items.forEach(function (item) {
+                const low = Owo.isLowStock(item);
+                const card = document.createElement('div');
+                card.className = 'bg-surface-container-lowest border ' + (low ? 'border-error-container' : 'border-outline-variant') + ' p-stack-md rounded-xl transition-all hover:shadow-sm cursor-pointer';
+                card.title = 'Tap to edit';
+                const thumb = item.image_url
+                    ? '<img class="w-12 h-12 rounded-lg object-cover shrink-0" src="' + Owo.escapeHtml(item.image_url) + '"/>'
+                    : '<div class="w-12 h-12 rounded-lg bg-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant text-[22px]">inventory_2</span></div>';
+                card.innerHTML =
+                    '<div class="flex justify-between items-start gap-3">' +
+                    thumb +
+                    '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg text-primary truncate">' + Owo.escapeHtml(item.name) + '</h3>' +
+                    (low ? '<span class="inline-flex items-center rounded-full bg-error-container px-2 py-0.5 text-error font-label-md text-label-md">Low Stock</span>' : '') +
+                    '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data text-primary">QTY: ' + String(item.quantity).padStart(2, '0') + '</p></div>' +
+                    '</div>' +
+                    '<div class="mt-4 pt-4 border-t border-outline-variant grid grid-cols-2">' +
+                    '<div><p class="font-label-md text-label-md text-on-surface-variant">Cost Price (per unit)</p><p class="font-body-lg text-body-lg text-primary">' + Owo.formatCurrency(item.cost_price, business.currency) + '</p></div>' +
+                    '<div class="text-right"><p class="font-label-md text-label-md text-on-surface-variant">Sell Price (per unit)</p><p class="font-body-lg text-body-lg text-primary">' + Owo.formatCurrency(item.sell_price, business.currency) + '</p></div>' +
+                    '</div>';
+                card.addEventListener('click', function () { toggleForm(item); });
+                listEl.appendChild(card);
+            });
+        }
+
+        async function loadAndRender(business) {
+            currentBusiness = business;
+            const items = await Owo.inventoryApi.list(business.id).catch(function () { return []; });
+            renderItems(items, business);
+        }
+
+        function showError(msg) {
+            errorEl.textContent = msg;
+            errorEl.classList.remove('hidden');
+        }
+
+        submitBtn.addEventListener('click', async function () {
+            if (submitting) return;
+            errorEl.classList.add('hidden');
+            const name = document.getElementById('invItemName').value.trim();
+            if (!name) { showError('Please enter an item name.'); return; }
+            if (!currentBusiness) { showError('No business selected.'); return; }
+            submitting = true;
+            try {
+                const editingItem = window.__invEditingItem;
+                const payload = {
+                    business_id: currentBusiness.id,
+                    name: name,
+                    quantity: Number(document.getElementById('invItemQty').value) || 0,
+                    cost_price: Number(document.getElementById('invItemCost').value) || 0,
+                    sell_price: Number(document.getElementById('invItemSell').value) || 0,
+                };
+                let savedItem;
+                if (editingItem) {
+                    const rows = await Owo.inventoryApi.update(currentBusiness.id, editingItem.id, payload);
+                    savedItem = Array.isArray(rows) ? rows[0] : rows;
+                } else {
+                    const rows = await Owo.inventoryApi.create(payload);
+                    savedItem = Array.isArray(rows) ? rows[0] : rows;
+                }
+                const imageFile = document.getElementById('invItemImageInput').files[0];
+                const itemId = (savedItem && savedItem.id) || (editingItem && editingItem.id);
+                if (imageFile && itemId) {
+                    await Owo.inventoryApi.uploadImage(currentBusiness.id, itemId, imageFile);
+                }
+                document.getElementById('invItemName').value = '';
+                document.getElementById('invItemQty').value = '0';
+                document.getElementById('invItemCost').value = '';
+                document.getElementById('invItemSell').value = '';
+                window.__invEditingItem = null;
+                toggleForm();
+                await loadAndRender(currentBusiness);
+            } catch (e) {
+                showError(e.message || 'Something went wrong.');
+            } finally {
+                submitting = false;
+            }
         });
+
+        function showBusinessState(business) {
+            if (!business) {
+                noBusinessEl.classList.remove('hidden');
+                contentEl.classList.add('hidden');
+                return;
+            }
+            noBusinessEl.classList.add('hidden');
+            contentEl.classList.remove('hidden');
+            loadAndRender(business);
+        }
+
+        Owo.onReady(function (ctx) { showBusinessState(ctx.business); });
+        Owo.onBusinessChanged(function (ctx) { showBusinessState(ctx.business); });
+    })();
     </script>
 </body></html>

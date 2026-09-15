@@ -4,9 +4,12 @@
 <html class="light" lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Profit &amp; Loss Summary - Bookkeeper Pro</title>
+<title>Profit &amp; Loss Summary - Òwò</title>
+<link href="/static/favicon.png" rel="icon" type="image/png"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <style>
@@ -18,145 +21,106 @@
             background-color: rgba(251, 248, 250, 0.8);
         }
     </style>
-<script id="tailwind-config">
-        tailwind.config = {
-          darkMode: "class",
-          theme: {
-            extend: {
-              "colors": {
-                      "surface-container-highest": "#e4e2e3",
-                      "on-tertiary-fixed": "#002113",
-                      "outline": "#75777d",
-                      "on-tertiary-fixed-variant": "#005236",
-                      "on-secondary-container": "#57657a",
-                      "primary-container": "#1e293b",
-                      "on-secondary-fixed-variant": "#3a485b",
-                      "surface-variant": "#e4e2e3",
-                      "surface-container-low": "#f5f3f4",
-                      "primary": "#091426",
-                      "on-error-container": "#93000a",
-                      "secondary-fixed-dim": "#b9c7df",
-                      "surface-container": "#f0edef",
-                      "secondary-fixed": "#d5e3fc",
-                      "surface-container-high": "#eae7e9",
-                      "primary-fixed": "#d8e3fb",
-                      "outline-variant": "#c5c6cd",
-                      "on-primary": "#ffffff",
-                      "on-secondary": "#ffffff",
-                      "background": "#fbf8fa",
-                      "inverse-on-surface": "#f3f0f2",
-                      "surface-tint": "#545f73",
-                      "inverse-primary": "#bcc7de",
-                      "inverse-surface": "#303032",
-                      "on-secondary-fixed": "#0d1c2e",
-                      "tertiary-container": "#00301e",
-                      "tertiary": "#00190e",
-                      "secondary-container": "#d5e3fc",
-                      "on-primary-fixed": "#111c2d",
-                      "tertiary-fixed": "#6ffbbe",
-                      "on-background": "#1b1b1d",
-                      "surface": "#fbf8fa",
-                      "on-surface-variant": "#45474c",
-                      "surface-bright": "#fbf8fa",
-                      "on-surface": "#1b1b1d",
-                      "tertiary-fixed-dim": "#4edea3",
-                      "secondary": "#515f74",
-                      "primary-fixed-dim": "#bcc7de",
-                      "on-primary-container": "#8590a6",
-                      "surface-container-lowest": "#ffffff",
-                      "on-tertiary-container": "#00a472",
-                      "error": "#ba1a1a",
-                      "surface-dim": "#dcd9db",
-                      "on-tertiary": "#ffffff",
-                      "error-container": "#ffdad6",
-                      "on-error": "#ffffff",
-                      "on-primary-fixed-variant": "#3c475a"
-              },
-              "borderRadius": {
-                      "DEFAULT": "0.125rem",
-                      "lg": "0.25rem",
-                      "xl": "0.5rem",
-                      "full": "0.75rem"
-              },
-              "spacing": {
-                      "stack-lg": "32px",
-                      "stack-sm": "8px",
-                      "unit": "8px",
-                      "gutter": "24px",
-                      "margin-mobile": "16px",
-                      "stack-md": "16px",
-                      "container-max-width": "1280px",
-                      "margin-desktop": "40px"
-              },
-              "fontFamily": {
-                      "mono-data": ["Inter"],
-                      "headline-lg": ["Inter"],
-                      "headline-md": ["Inter"],
-                      "body-md": ["Inter"],
-                      "body-lg": ["Inter"],
-                      "title-lg": ["Inter"],
-                      "display-lg": ["Inter"],
-                      "headline-lg-mobile": ["Inter"],
-                      "label-md": ["Inter"]
-              },
-              "fontSize": {
-                      "mono-data": ["14px", {"lineHeight": "20px", "fontWeight": "500"}],
-                      "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
-                      "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                      "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
-                      "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
-                      "title-lg": ["18px", {"lineHeight": "28px", "fontWeight": "600"}],
-                      "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
-                      "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                      "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "500"}]
-              }
-            },
-          },
-        }
-    </script>
+<script src="/static/owo-tailwind-config.js?v=1"></script>
+<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
   </head>
-<body class="bg-background text-on-background font-body-md min-h-screen pb-24">
-<!-- Top AppBar (from Shared Components JSON) -->
-<header class="bg-background dark:bg-background w-full top-0 sticky border-b border-outline-variant dark:border-outline z-50 transition-colors duration-200">
+<body class="bg-background text-on-background font-body-md min-h-screen pb-24 md:pb-0 md:pl-56">
+{% set owo_loading_initially_hidden = true %}
+{% include "_loading_screen.html" %}
+{% include "_sidebar.html" %}
+<!-- Top AppBar (mobile/tablet only -- desktop uses the sidebar above) -->
+<header class="bg-background dark:bg-background w-full top-0 sticky border-b border-outline-variant dark:border-outline z-50 transition-colors duration-200 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-width mx-auto">
-<div class="flex items-center gap-stack-md">
-<div class="w-10 h-10 rounded-full bg-surface-container overflow-hidden">
-<img class="w-full h-full object-cover" data-alt="A professional headshot of a diverse small business owner in a modern office environment. Soft natural lighting highlights a friendly and confident expression. The style is professional and clean, using a palette of soft neutrals and deep navy blue accents to match a modern financial application." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC1TCNJQiP5UEBMrG62R71XfGcw9VR11jc1pyIEamwafwod9FLoYv2-QNXtGaljIulo7JwwXNxTpX1XEvsdQftHYsa4EFtMcJv7Ol3huUzzT4W9CK2loIpmyCiZOMwSdDZtL9WYBMfYRnZVqO_-ZLMbbM3G65emFDKpOQPFrxsnLMr0M1TOEjvtZzPbQXCqyW2FwsoUpEQKMdBsB_bI31tBEes438FdlCwt56Uji9cTrfO8Z1hyg1VzMns0rBsMe33cW8brZVrqJUuC"/>
+<button class="flex items-center gap-stack-md open-biz-drawer" type="button">
+<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
 </div>
-<h1 class="font-headline-md text-headline-md text-primary dark:text-primary-fixed">Profit &amp; Loss</h1>
-</div>
+<span class="text-left">
+<span class="font-headline-md text-headline-md text-primary dark:text-primary-fixed block leading-none">Profit &amp; Loss</span>
+<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+</span>
+</button>
 <button class="p-2 text-on-surface-variant hover:bg-surface-container-low rounded-full transition-colors duration-200">
 <span class="material-symbols-outlined">settings</span>
 </button>
 </div>
 </header>
-<main class="px-margin-mobile py-stack-md max-w-container-max-width mx-auto">
+<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
+<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
+<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
+<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
+<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
+<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
+</div>
+<div>
+<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
+<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
+<div class="p-margin-mobile border-t border-outline-variant space-y-3">
+<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
+<span class="material-symbols-outlined">add</span>
+                    Add Business
+                </button>
+</div>
+</div>
+</div>
+<script src="/static/owo-app.js?v=10"></script>
+<script src="/static/owo-business-switcher.js?v=11"></script>
+<main class="px-margin-mobile py-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:py-8">
+<!-- No business yet -->
+<section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="repNoBusiness">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-headline-md text-primary">Add your first business</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Swipe from the left edge, or tap the header above, to add a business and start tracking it.</p>
+</section>
+<!-- Business exists, no transactions yet -->
+<section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="repEmptyLedger">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl">assessment</span>
+<h2 class="font-headline-md text-headline-md text-primary">No data to report yet</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Log a sale or expense and your Profit &amp; Loss summary will appear here.</p>
+<a class="mt-2 px-6 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md" href="/transactions">Add a Transaction</a>
+</section>
+<div class="hidden" id="repContent">
+<!-- Desktop page header (mobile uses the top app bar above instead) -->
+<div class="hidden md:block md:mb-6">
+<h1 class="font-headline-lg text-headline-lg text-primary">Profit &amp; Loss</h1>
+</div>
+<div class="md:grid md:grid-cols-[1fr_300px] md:gap-8 md:items-start">
+<div class="min-w-0">
 <!-- Filter Bar -->
-<div class="flex items-center justify-between mb-stack-lg">
-<div class="flex bg-surface-container-low p-1 rounded-full border border-outline-variant">
-<button class="px-4 py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md transition-all">Monthly</button>
-<button class="px-4 py-1.5 rounded-full text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-highest transition-all">Quarterly</button>
+<div class="flex flex-col gap-stack-sm mb-stack-lg">
+<div class="flex items-center justify-between gap-stack-sm flex-wrap">
+<div class="relative">
+<select class="appearance-none bg-surface-container-low border border-outline-variant rounded-full pl-4 pr-9 py-1.5 font-label-md text-label-md text-primary focus:ring-0 cursor-pointer" id="repPeriodSelect">
+<option value="weekly">Weekly</option>
+<option value="monthly" selected>Monthly</option>
+<option value="quarterly">Quarterly</option>
+<option value="custom">Custom range…</option>
+</select>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
 </div>
 <div class="text-on-surface-variant flex items-center gap-2">
-<span class="font-label-md text-label-md">Oct 2023</span>
+<span class="font-label-md text-label-md" id="repPeriodLabel"></span>
 <span class="material-symbols-outlined text-[20px]">calendar_today</span>
+</div>
+</div>
+<!-- Custom range inputs -- hidden unless "Custom range…" is selected above -->
+<div class="hidden items-center gap-2" id="repCustomRangeRow">
+<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-xl p-2.5 font-body-md text-body-md focus:ring-0" id="repCustomStart" type="date"/>
+<span class="text-on-surface-variant font-label-md text-label-md">to</span>
+<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-xl p-2.5 font-body-md text-body-md focus:ring-0" id="repCustomEnd" type="date"/>
+<button class="px-4 py-2.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md shrink-0" id="repCustomApply" type="button">Apply</button>
 </div>
 </div>
 <!-- P&L Document Container -->
 <div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-sm">
 <!-- Summary Header -->
 <div class="p-gutter border-b border-outline-variant bg-surface-container-low/30">
-<div class="flex justify-between items-end">
-<div>
 <p class="font-label-md text-label-md text-on-surface-variant mb-1">PERIOD SUMMARY</p>
-<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-primary">October 1-31</h2>
-</div>
-<div class="text-right">
-<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-tertiary-fixed text-on-tertiary-fixed">
-                            +12.5% vs last month
-                        </span>
-</div>
-</div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-primary" id="repPeriodHeading">This Month</h2>
 </div>
 <!-- Report Table -->
 <div class="p-gutter space-y-stack-lg">
@@ -164,20 +128,14 @@
 <div>
 <h3 class="font-title-lg text-title-lg text-primary mb-stack-md flex items-center gap-2">
 <span class="material-symbols-outlined text-on-tertiary-container">arrow_downward</span>
-                        Income
+                        Sales
                     </h3>
 <div class="space-y-4">
-<div class="flex justify-between items-center pb-2 border-b border-outline-variant/30">
-<span class="font-body-md text-body-md text-on-surface-variant">Service Revenue</span>
-<span class="font-mono-data text-mono-data text-primary">$42,500.00</span>
-</div>
-<div class="flex justify-between items-center pb-2 border-b border-outline-variant/30">
-<span class="font-body-md text-body-md text-on-surface-variant">Product Sales</span>
-<span class="font-mono-data text-mono-data text-primary">$18,240.00</span>
-</div>
+<div class="space-y-4" id="repIncomeRows"></div>
+<p class="hidden font-body-md text-body-md text-on-surface-variant" id="repIncomeEmpty">No sales this period.</p>
 <div class="flex justify-between items-center pt-2">
-<span class="font-title-lg text-title-lg text-primary">Total Income</span>
-<span class="font-headline-md text-headline-md text-primary">$60,740.00</span>
+<span class="font-title-lg text-title-lg text-primary">Total Sales</span>
+<span class="font-headline-md text-headline-md text-primary" id="repTotalIncome">₦0.00</span>
 </div>
 </div>
 </div>
@@ -188,25 +146,11 @@
                         Expenses
                     </h3>
 <div class="space-y-4">
-<div class="flex justify-between items-center pb-2 border-b border-outline-variant/30">
-<span class="font-body-md text-body-md text-on-surface-variant">Rent &amp; Utilities</span>
-<span class="font-mono-data text-mono-data text-primary">$4,800.00</span>
-</div>
-<div class="flex justify-between items-center pb-2 border-b border-outline-variant/30">
-<span class="font-body-md text-body-md text-on-surface-variant">Office Supplies</span>
-<span class="font-mono-data text-mono-data text-primary">$1,250.00</span>
-</div>
-<div class="flex justify-between items-center pb-2 border-b border-outline-variant/30">
-<span class="font-body-md text-body-md text-on-surface-variant">Salaries &amp; Wages</span>
-<span class="font-mono-data text-mono-data text-primary">$24,500.00</span>
-</div>
-<div class="flex justify-between items-center pb-2 border-b border-outline-variant/30">
-<span class="font-body-md text-body-md text-on-surface-variant">Marketing</span>
-<span class="font-mono-data text-mono-data text-primary">$3,200.00</span>
-</div>
+<div class="space-y-4" id="repExpenseRows"></div>
+<p class="hidden font-body-md text-body-md text-on-surface-variant" id="repExpenseEmpty">No expenses this period.</p>
 <div class="flex justify-between items-center pt-2">
 <span class="font-title-lg text-title-lg text-primary">Total Expenses</span>
-<span class="font-headline-md text-headline-md text-primary">$33,750.00</span>
+<span class="font-headline-md text-headline-md text-primary" id="repTotalExpenses">₦0.00</span>
 </div>
 </div>
 </div>
@@ -215,10 +159,10 @@
 <div class="flex justify-between items-center">
 <div>
 <p class="font-label-md text-label-md text-on-primary-container opacity-80 mb-1">NET PROFIT</p>
-<span class="font-display-lg text-display-lg block leading-none">$26,990.00</span>
+<span class="font-display-lg text-display-lg block leading-none" id="repNet">₦0.00</span>
 </div>
 <div class="w-12 h-12 rounded-full bg-on-tertiary-container/20 flex items-center justify-center">
-<span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings: 'FILL' 1;">trending_up</span>
+<span class="material-symbols-outlined text-on-tertiary-container" id="repNetIcon" style="font-variation-settings: 'FILL' 1;">trending_up</span>
 </div>
 </div>
 </div>
@@ -226,19 +170,31 @@
 </div>
 <!-- Primary Action -->
 <div class="mt-stack-lg">
-<button class="w-full py-4 bg-primary text-on-primary rounded-xl font-title-lg text-title-lg flex items-center justify-center gap-3 active:scale-[0.98] transition-transform shadow-sm">
-<span class="material-symbols-outlined">picture_as_pdf</span>
-                Export PDF
+<button class="w-full py-4 bg-primary text-on-primary rounded-xl font-title-lg text-title-lg flex items-center justify-center gap-3 active:scale-[0.98] transition-transform shadow-sm disabled:opacity-70" id="repExportBtn">
+<span class="material-symbols-outlined animate-spin hidden" id="repExportSpinner">progress_activity</span>
+<span class="material-symbols-outlined" id="repExportIcon">picture_as_pdf</span>
+<span id="repExportLabel">Export PDF</span>
             </button>
-<p class="text-center font-label-md text-label-md text-on-surface-variant mt-stack-md">
-                Generated on Oct 31, 2023 · Reference: BKP-9921
-            </p>
+<p class="text-center font-label-md text-label-md text-on-surface-variant mt-stack-md" id="repGeneratedNote"></p>
+</div>
+</div>
+<!-- Report History: stacks below the report on mobile, becomes a sticky
+     right rail beside it at lg (the grid above is a no-op below lg, so
+     this single block serves both layouts with no duplication). -->
+<div class="mt-stack-lg md:mt-0 md:sticky md:top-8">
+<div class="md:bg-surface-container-lowest md:border md:border-outline-variant md:rounded-xl md:p-stack-md">
+<h2 class="font-title-lg text-title-lg text-primary mb-stack-md">History</h2>
+<div class="space-y-2" id="repHistoryList"></div>
+<p class="hidden font-body-md text-body-md text-on-surface-variant text-center py-4" id="repHistoryEmpty">No reports generated yet.</p>
+</div>
+</div>
+</div>
 </div>
 </main>
 <!-- Bottom Navigation Bar (from Shared Components JSON) -->
-<nav class="fixed bottom-0 w-full z-50 bg-surface-container-lowest dark:bg-surface-container-lowest border-t border-outline-variant dark:border-outline shadow-sm">
+<nav class="fixed bottom-0 w-full z-50 bg-surface-container-lowest dark:bg-surface-container-lowest border-t border-outline-variant dark:border-outline shadow-sm md:hidden">
 <div class="flex justify-around items-center px-4 py-2">
-<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
 <span class="font-label-md text-label-md">Dashboard</span>
 </a>
@@ -248,7 +204,7 @@
 </a>
 <a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
-<span class="font-label-md text-label-md">AI Chat</span>
+<span class="font-label-md text-label-md">Òwò</span>
 </a>
 <a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant p-2 hover:bg-surface-container-low transition-transform duration-150 scale-95" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
@@ -262,17 +218,376 @@
 </div>
 </nav>
 <script>
-        // Simple Micro-interaction for filter buttons
-        const filterButtons = document.querySelectorAll('.flex.bg-surface-container-low button');
-        filterButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                filterButtons.forEach(b => {
-                    b.classList.remove('bg-primary', 'text-on-primary');
-                    b.classList.add('text-on-surface-variant', 'hover:bg-surface-container-highest');
-                });
-                btn.classList.add('bg-primary', 'text-on-primary');
-                btn.classList.remove('text-on-surface-variant', 'hover:bg-surface-container-highest');
-            });
+(function () {
+    var noBusiness = document.getElementById('repNoBusiness');
+    var emptyLedger = document.getElementById('repEmptyLedger');
+    var content = document.getElementById('repContent');
+    var periodSelect = document.getElementById('repPeriodSelect');
+    var customRow = document.getElementById('repCustomRangeRow');
+    var customStartInput = document.getElementById('repCustomStart');
+    var customEndInput = document.getElementById('repCustomEnd');
+    var customApplyBtn = document.getElementById('repCustomApply');
+
+    var period = 'monthly'; // 'weekly' | 'monthly' | 'quarterly' | 'custom'
+    var customStart = null; // Date, only set once a custom range has been applied
+    var customEnd = null;
+    var currentBusiness = null;
+    var currentTransactions = [];
+
+    function showState(state) {
+        noBusiness.classList.toggle('hidden', state !== 'no-business');
+        emptyLedger.classList.toggle('hidden', state !== 'empty');
+        content.classList.toggle('hidden', state !== 'content');
+    }
+
+    function startOfWeek(d) {
+        var day = d.getDay(); // 0=Sun..6=Sat
+        var diff = (day === 0 ? -6 : 1) - day; // back up to Monday
+        var monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
+        return monday;
+    }
+
+    // {start, end} Date objects (day-granularity, inclusive) for whichever
+    // period is currently selected -- the single source of truth every other
+    // period-aware piece below (filtering, headings, the logged report's
+    // period_start/period_end) reads from, so they can never disagree.
+    function getPeriodBounds() {
+        var now = new Date();
+        if (period === 'custom') {
+            return (customStart && customEnd) ? { start: customStart, end: customEnd } : null;
+        }
+        if (period === 'weekly') {
+            var wStart = startOfWeek(now);
+            return { start: wStart, end: new Date(wStart.getFullYear(), wStart.getMonth(), wStart.getDate() + 6) };
+        }
+        if (period === 'quarterly') {
+            var qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+            return { start: new Date(now.getFullYear(), qStartMonth, 1), end: new Date(now.getFullYear(), qStartMonth + 3, 0) };
+        }
+        return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: new Date(now.getFullYear(), now.getMonth() + 1, 0) };
+    }
+
+    function isInPeriod(dateStr) {
+        var bounds = getPeriodBounds();
+        if (!bounds) return false;
+        var d = new Date(dateStr);
+        var dOnly = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        return dOnly >= bounds.start && dOnly <= bounds.end;
+    }
+
+    function fmtDate(d) {
+        return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function currentPeriodHeading() {
+        if (period === 'weekly') return 'This Week';
+        if (period === 'monthly') return 'This Month';
+        if (period === 'quarterly') return 'This Quarter';
+        var bounds = getPeriodBounds();
+        return bounds ? fmtDate(bounds.start) + ' – ' + fmtDate(bounds.end) : 'Custom Range';
+    }
+
+    function currentPeriodSubLabel() {
+        var bounds = getPeriodBounds();
+        if (!bounds) return 'Pick a start and end date';
+        if (period === 'monthly') return bounds.start.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' });
+        if (period === 'quarterly') return 'Q' + (Math.floor(bounds.start.getMonth() / 3) + 1) + ' ' + bounds.start.getFullYear();
+        if (period === 'custom') return '';
+        return fmtDate(bounds.start) + ' – ' + fmtDate(bounds.end);
+    }
+
+    // ISO date strings for the /reports/log payload -- weekly and custom
+    // ranges have no fixed "current period" on the backend, so these are
+    // always sent explicitly rather than relying on the server to re-derive
+    // "the current week" itself (see chatlogic._period_bounds's note).
+    function currentPeriodIsoBounds() {
+        var bounds = getPeriodBounds();
+        if (!bounds) return null;
+        return { period_start: isoDate(bounds.start), period_end: isoDate(bounds.end) };
+    }
+
+    function isoDate(d) {
+        var mm = String(d.getMonth() + 1).padStart(2, '0');
+        var dd = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + mm + '-' + dd;
+    }
+
+    function currentFileSuffix() {
+        if (period !== 'custom') return period;
+        var bounds = getPeriodBounds();
+        return bounds ? 'custom-' + isoDate(bounds.start) + '-to-' + isoDate(bounds.end) : 'custom';
+    }
+
+    function groupByCategory(transactions, type) {
+        var map = {};
+        var order = [];
+        transactions.filter(function (t) { return t.type === type; }).forEach(function (t) {
+            if (!(t.category in map)) { map[t.category] = 0; order.push(t.category); }
+            map[t.category] += t.amount;
         });
-    </script>
+        return order.map(function (cat) { return [cat, map[cat]]; }).sort(function (a, b) { return b[1] - a[1]; });
+    }
+
+    function renderRows(container, emptyEl, rows, currency) {
+        container.innerHTML = '';
+        emptyEl.classList.toggle('hidden', rows.length > 0);
+        rows.forEach(function (row) {
+            var el = document.createElement('div');
+            el.className = 'flex justify-between items-center pb-2 border-b border-outline-variant/30';
+            el.innerHTML =
+                '<span class="font-body-md text-body-md text-on-surface-variant">' + Owo.escapeHtml(row[0]) + '</span>' +
+                '<span class="font-mono-data text-mono-data text-primary">' + Owo.formatCurrency(row[1], currency) + '</span>';
+            container.appendChild(el);
+        });
+    }
+
+    function computeReport(business, transactions) {
+        var inPeriod = transactions.filter(function (t) { return isInPeriod(t.date); });
+        var income = groupByCategory(inPeriod, 'sale');
+        var expenses = groupByCategory(inPeriod, 'expense');
+        var totalIncome = income.reduce(function (s, r) { return s + r[1]; }, 0);
+        var totalExpenses = expenses.reduce(function (s, r) { return s + r[1]; }, 0);
+        return { income: income, expenses: expenses, totalIncome: totalIncome, totalExpenses: totalExpenses, net: totalIncome - totalExpenses };
+    }
+
+    function renderReport() {
+        if (!currentBusiness) return;
+        var currency = currentBusiness.currency || 'NGN';
+
+        if (period === 'custom' && !getPeriodBounds()) {
+            // No valid range applied yet -- show zeroed-out totals rather
+            // than silently falling back to some other period.
+            document.getElementById('repPeriodHeading').textContent = 'Custom Range';
+            document.getElementById('repPeriodLabel').textContent = currentPeriodSubLabel();
+            renderRows(document.getElementById('repIncomeRows'), document.getElementById('repIncomeEmpty'), [], currency);
+            renderRows(document.getElementById('repExpenseRows'), document.getElementById('repExpenseEmpty'), [], currency);
+            document.getElementById('repTotalIncome').textContent = Owo.formatCurrency(0, currency);
+            document.getElementById('repTotalExpenses').textContent = Owo.formatCurrency(0, currency);
+            document.getElementById('repNet').textContent = Owo.formatCurrency(0, currency);
+            document.getElementById('repGeneratedNote').textContent = '';
+            return null;
+        }
+
+        var report = computeReport(currentBusiness, currentTransactions);
+
+        document.getElementById('repPeriodHeading').textContent = currentPeriodHeading();
+        document.getElementById('repPeriodLabel').textContent = currentPeriodSubLabel();
+
+        renderRows(document.getElementById('repIncomeRows'), document.getElementById('repIncomeEmpty'), report.income, currency);
+        renderRows(document.getElementById('repExpenseRows'), document.getElementById('repExpenseEmpty'), report.expenses, currency);
+        document.getElementById('repTotalIncome').textContent = Owo.formatCurrency(report.totalIncome, currency);
+        document.getElementById('repTotalExpenses').textContent = Owo.formatCurrency(report.totalExpenses, currency);
+        document.getElementById('repNet').textContent = Owo.formatCurrency(report.net, currency);
+        document.getElementById('repNetIcon').textContent = report.net >= 0 ? 'trending_up' : 'trending_down';
+        document.getElementById('repGeneratedNote').textContent = 'Generated on ' + new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
+
+        return report;
+    }
+
+    // Real PDF file, built directly with jsPDF -- not a screenshot of the
+    // on-screen card and not routed through the browser's print dialog
+    // (window.print()'s "Save as PDF" is an extra manual step and varies by
+    // browser). doc.save() triggers an actual .pdf file download.
+    function buildReportPdf(business, report, currency, periodLabel, fileSuffix) {
+        var doc = new jspdf.jsPDF();
+        var pageWidth = doc.internal.pageSize.getWidth();
+        var marginX = 16;
+        var y = 22;
+
+        doc.setFontSize(18);
+        doc.setTextColor(30, 42, 82); // Adire Indigo
+        doc.text(business.name + ' — Profit & Loss', marginX, y);
+        y += 8;
+        doc.setFontSize(11);
+        doc.setTextColor(92, 88, 80);
+        doc.text(periodLabel, marginX, y);
+        doc.text(new Date().toLocaleDateString(), pageWidth - marginX, y, { align: 'right' });
+        y += 10;
+
+        function section(title, rows, total, totalLabel) {
+            doc.setFontSize(13);
+            doc.setTextColor(30, 42, 82);
+            doc.text(title, marginX, y);
+            y += 7;
+            doc.setFontSize(10);
+            doc.setTextColor(27, 27, 27);
+            if (rows.length === 0) {
+                doc.setTextColor(92, 88, 80);
+                doc.text('No ' + title.toLowerCase() + ' this period.', marginX, y);
+                y += 6;
+            } else {
+                rows.forEach(function (r) {
+                    doc.setTextColor(27, 27, 27);
+                    doc.text(String(r[0]), marginX, y);
+                    doc.text(Owo.formatCurrency(r[1], currency), pageWidth - marginX, y, { align: 'right' });
+                    y += 6;
+                });
+            }
+            doc.setDrawColor(217, 210, 191);
+            doc.line(marginX, y, pageWidth - marginX, y);
+            y += 6;
+            doc.setFontSize(11);
+            doc.setTextColor(30, 42, 82);
+            doc.text(totalLabel, marginX, y);
+            doc.text(Owo.formatCurrency(total, currency), pageWidth - marginX, y, { align: 'right' });
+            y += 12;
+        }
+
+        section('Sales', report.income, report.totalIncome, 'Total Sales');
+        section('Expenses', report.expenses, report.totalExpenses, 'Total Expenses');
+
+        doc.setFillColor(30, 42, 82);
+        doc.roundedRect(marginX, y, pageWidth - marginX * 2, 22, 3, 3, 'F');
+        doc.setFontSize(10);
+        doc.setTextColor(220, 224, 237);
+        doc.text('NET PROFIT', marginX + 6, y + 9);
+        doc.setFontSize(16);
+        doc.setTextColor(255, 255, 255);
+        doc.text(Owo.formatCurrency(report.net, currency), marginX + 6, y + 17);
+
+        var safeName = business.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+        doc.save(safeName + '-profit-loss-' + (fileSuffix || period) + '.pdf');
+    }
+
+    periodSelect.addEventListener('change', function () {
+        period = periodSelect.value;
+        var isCustom = period === 'custom';
+        customRow.classList.toggle('hidden', !isCustom);
+        customRow.classList.toggle('flex', isCustom);
+        renderReport();
+    });
+
+    customApplyBtn.addEventListener('click', function () {
+        if (!customStartInput.value || !customEndInput.value) {
+            Owo.showToast('Pick both a start and end date', 'error');
+            return;
+        }
+        var s = new Date(customStartInput.value + 'T00:00:00');
+        var e = new Date(customEndInput.value + 'T00:00:00');
+        if (s > e) {
+            Owo.showToast('Start date must be before the end date', 'error');
+            return;
+        }
+        customStart = s;
+        customEnd = e;
+        renderReport();
+    });
+
+    document.getElementById('repExportBtn').addEventListener('click', async function () {
+        if (!currentBusiness) return;
+        if (period === 'custom' && !getPeriodBounds()) {
+            Owo.showToast('Pick a custom date range first', 'error');
+            return;
+        }
+        var btn = document.getElementById('repExportBtn');
+        var spinner = document.getElementById('repExportSpinner');
+        var icon = document.getElementById('repExportIcon');
+        var label = document.getElementById('repExportLabel');
+        btn.disabled = true;
+        spinner.classList.remove('hidden');
+        icon.classList.add('hidden');
+        label.textContent = 'Generating report…';
+        try {
+            var currency = currentBusiness.currency || 'NGN';
+            var report = computeReport(currentBusiness, currentTransactions);
+            var periodLabel = currentPeriodHeading();
+            buildReportPdf(currentBusiness, report, currency, periodLabel, currentFileSuffix());
+            // Logged so this manual export shows up in History alongside anything
+            // generated via chat -- best-effort, a failure here shouldn't block
+            // the export the user already got.
+            try {
+                await Owo.reportsApi.log(Object.assign({
+                    business_id: currentBusiness.id,
+                    period: period,
+                    total_income: report.totalIncome,
+                    total_expenses: report.totalExpenses,
+                    net: report.net,
+                    income_breakdown: report.income.map(function (r) { return { category: r[0], amount: r[1] }; }),
+                    expenses_breakdown: report.expenses.map(function (r) { return { category: r[0], amount: r[1] }; }),
+                }, currentPeriodIsoBounds()));
+                loadHistory();
+            } catch (e) {}
+            Owo.showToast('Report generated and downloaded');
+            Owo.notifyReportReady('Report ready', 'Your "' + periodLabel + '" Profit & Loss report has been generated.');
+        } catch (e) {
+            Owo.showToast('Could not export the report', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('hidden');
+            icon.classList.remove('hidden');
+            label.textContent = 'Export PDF';
+        }
+    });
+
+    // A history row already carries everything buildReportPdf needs
+    // (income_breakdown/expenses_breakdown/total_income/total_expenses/
+    // net_profit) -- no extra fetch, just reshape it into the same
+    // {income, expenses, totalIncome, totalExpenses, net} shape
+    // computeReport() produces for a live export.
+    function downloadHistoryReport(row, business, currency) {
+        var report = {
+            income: (row.income_breakdown || []).map(function (b) { return [b.category, b.amount]; }),
+            expenses: (row.expenses_breakdown || []).map(function (b) { return [b.category, b.amount]; }),
+            totalIncome: row.total_income,
+            totalExpenses: row.total_expenses,
+            net: row.net_profit,
+        };
+        var safeSuffix = row.period_label.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+        buildReportPdf(business, report, currency, row.period_label, safeSuffix);
+    }
+
+    function renderHistory(rows, currency) {
+        var list = document.getElementById('repHistoryList');
+        var emptyEl = document.getElementById('repHistoryEmpty');
+        list.innerHTML = '';
+        emptyEl.classList.toggle('hidden', rows.length > 0);
+        rows.forEach(function (r) {
+            var el = document.createElement('div');
+            el.className = 'flex items-center justify-between p-stack-md bg-surface-container-lowest border border-outline-variant rounded-xl';
+            var badge = r.generated_by === 'chat'
+                ? '<span class="font-label-md text-label-md text-secondary bg-secondary-container px-2 py-0.5 rounded-full shrink-0">via chat</span>'
+                : '';
+            el.innerHTML =
+                '<div><div class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(r.period_label) + '</div>' +
+                '<div class="font-label-md text-label-md text-on-surface-variant">' +
+                new Date(r.generated_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) +
+                ' · Net ' + Owo.formatCurrency(r.net_profit, currency) + '</div></div>' +
+                '<div class="flex items-center gap-2 shrink-0">' + badge +
+                '<button type="button" class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-container-high transition-colors" title="Download report">' +
+                '<span class="material-symbols-outlined text-on-surface-variant text-[20px]">download</span></button></div>';
+            el.querySelector('button').addEventListener('click', function () {
+                downloadHistoryReport(r, currentBusiness, currency);
+            });
+            list.appendChild(el);
+        });
+    }
+
+    async function loadHistory() {
+        if (!currentBusiness) return;
+        var rows = await Owo.reportsApi.history(currentBusiness.id).catch(function () { return []; });
+        renderHistory(rows, currentBusiness.currency || 'NGN');
+    }
+
+    async function load(business) {
+        currentBusiness = business;
+        currentTransactions = await Owo.transactionsApi.list(business.id).catch(function () { return []; });
+        if (currentTransactions.length === 0) {
+            showState('empty');
+            return;
+        }
+        showState('content');
+        renderReport();
+        loadHistory();
+    }
+
+    Owo.onReady(function (ctx) {
+        if (!ctx.business) { showState('no-business'); return; }
+        load(ctx.business);
+    });
+    Owo.onBusinessChanged(function (ctx) {
+        if (!ctx.business) { showState('no-business'); return; }
+        load(ctx.business);
+    });
+})();
+</script>
 </body></html>

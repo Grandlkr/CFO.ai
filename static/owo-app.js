@@ -1,0 +1,446 @@
+// ---------------------------------------------------------------------------
+// Shared data/auth layer for the wa (static web) screens: Dashboard,
+// Transactions, Inventory, Reports, AI Chat. Loaded via <script src="/static/owo-app.js">
+// after the Supabase JS CDN script and before each page's own inline script.
+// Everything here is namespaced under window.Owo so page scripts stay small.
+// ---------------------------------------------------------------------------
+(function () {
+  const supabaseUrl = 'https://twymrdyknhrijlzwpvpt.supabase.co';
+  const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR3eW1yZHlrbmhyaWpsendwdnB0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMzNDAwODEsImV4cCI6MjA5ODkxNjA4MX0.VSbpFdtxVzZ5skJ3E5cs1TdHo1FtLVhULddlxiEXhP4';
+  const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+  // -- Session guard ---------------------------------------------------------
+  // Every wa data page needs a logged-in user (data is scoped per-business,
+  // which is scoped per-user). Redirects to /login if there's no session.
+  async function requireSession() {
+    const { data } = await supabase.auth.getSession();
+    if (!data || !data.session) {
+      window.location.href = '/login';
+      return null;
+    }
+    return data.session;
+  }
+
+  async function authHeaders() {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session ? data.session.access_token : null;
+    return token ? { Authorization: 'Bearer ' + token } : {};
+  }
+
+  // -- API client --------------------------------------------------------
+  // wa is served by the same FastAPI app it talks to, so relative paths are
+  // same-origin -- no base URL config, no CORS preflight, unlike wp.
+  async function request(path, options) {
+    options = options || {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeaders(), options.headers || {});
+    const res = await fetch(path, Object.assign({}, options, { headers: headers }));
+    if (!res.ok) {
+      const text = await res.text().catch(function () { return ''; });
+      const err = new Error(text || 'Request failed (' + res.status + ')');
+      err.status = res.status;
+      throw err;
+    }
+    if (res.status === 204) return undefined;
+    return res.json();
+  }
+
+  // The `transactions` table's type check constraint only allows
+  // 'income'/'expense' -- the UI keeps calling it "Sale" (the SME-facing
+  // term), mapped to 'income' only at this boundary. Mirrors wp's api.ts.
+  function toApiType(t) {
+    return t === 'sale' ? 'income' : t;
+  }
+  function fromApiType(t) {
+    return t === 'income' ? 'sale' : 'expense';
+  }
+
+  // Set once at business creation, never editable after -- the app is
+  // priced/reported in this currency for the business's whole lifetime.
+  // XOF/XAF are shared regional currencies (West/Central African CFA Franc),
+  // not country-specific -- labeled by currency, not by a single country.
+  const CURRENCIES = [
+    { code: 'NGN', label: 'Nigerian Naira' },
+    { code: 'GHS', label: 'Ghanaian Cedi' },
+    { code: 'KES', label: 'Kenyan Shilling' },
+    { code: 'ZAR', label: 'South African Rand' },
+    { code: 'XOF', label: 'West African CFA Franc' },
+    { code: 'XAF', label: 'Central African CFA Franc' },
+    { code: 'RWF', label: 'Rwandan Franc' },
+  ];
+
+  const businessApi = {
+    list: function (userId) {
+      return request('/businesses/' + userId);
+    },
+    create: function (userId, name, currency, openingBalance) {
+      return request('/businesses', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: userId, name: name, currency: currency || 'NGN', opening_balance: openingBalance || 0 }),
+      });
+    },
+    // Not routed through request() -- that helper always forces
+    // Content-Type: application/json, but a multipart upload needs the
+    // browser to set Content-Type itself (with the correct boundary).
+    uploadLogo: function (businessId, file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      return authHeaders().then(function (headers) {
+        return fetch('/businesses/' + businessId + '/logo', { method: 'POST', headers: headers, body: formData }).then(function (res) {
+          if (!res.ok) {
+            return res.text().then(function (t) {
+              throw new Error(t || 'Upload failed (' + res.status + ')');
+            });
+          }
+          return res.json();
+        });
+      });
+    },
+    update: function (businessId, name) {
+      return request('/businesses/' + businessId, { method: 'PATCH', body: JSON.stringify({ name: name }) });
+    },
+    remove: function (businessId) {
+      return request('/businesses/' + businessId, { method: 'DELETE' });
+    },
+  };
+
+  const accountApi = {
+    // Deletes every business the caller owns (transactions, inventory, chat
+    // history, logos included) plus the Supabase Auth user itself -- see
+    // businesses.py's /account route. Irreversible; the caller is
+    // responsible for confirming with the user first.
+    deleteAccount: function () {
+      return request('/account', { method: 'DELETE' });
+    },
+  };
+
+  const transactionsApi = {
+    list: function (businessId) {
+      return request('/transactions/' + businessId).then(function (rows) {
+        return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
+      });
+    },
+    create: function (payload) {
+      const apiPayload = Object.assign({}, payload, { type: toApiType(payload.type) });
+      return request('/transactions', { method: 'POST', body: JSON.stringify(apiPayload) }).then(function (rows) {
+        return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
+      });
+    },
+  };
+
+  // -- Chat (LangGraph agent) -----------------------------------------------
+  // /chat/stream is Server-Sent Events over a POST body -- native EventSource
+  // can't do POST + custom Authorization headers, so this parses the SSE
+  // framing by hand off a streamed fetch() body. Events: token (partial
+  // reply text), proposal (a write action prepared for the user to confirm
+  // -- never auto-applied), error, done.
+  async function streamChat(businessId, message, handlers) {
+    handlers = handlers || {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeaders());
+    let res;
+    try {
+      res = await fetch('/chat/stream', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ business_id: businessId, message: message }),
+      });
+    } catch (e) {
+      if (handlers.onError) handlers.onError(e.message || 'Network error');
+      return;
+    }
+    if (!res.ok || !res.body) {
+      const text = await res.text().catch(function () { return ''; });
+      if (handlers.onError) handlers.onError(text || ('Request failed (' + res.status + ')'));
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let sepIndex;
+      while ((sepIndex = buffer.indexOf('\n\n')) !== -1) {
+        const rawEvent = buffer.slice(0, sepIndex);
+        buffer = buffer.slice(sepIndex + 2);
+        let eventName = 'message';
+        let dataStr = '';
+        rawEvent.split('\n').forEach(function (line) {
+          if (line.indexOf('event: ') === 0) eventName = line.slice(7).trim();
+          else if (line.indexOf('data: ') === 0) dataStr += line.slice(6);
+        });
+        if (!dataStr) continue;
+        let data;
+        try { data = JSON.parse(dataStr); } catch (e) { continue; }
+        if (eventName === 'token' && handlers.onToken) handlers.onToken(data.text);
+        else if (eventName === 'proposal' && handlers.onProposal) handlers.onProposal(data);
+        else if (eventName === 'report' && handlers.onReport) handlers.onReport(data);
+        else if (eventName === 'error' && handlers.onError) handlers.onError(data.message);
+        else if (eventName === 'done' && handlers.onDone) handlers.onDone(data);
+      }
+    }
+  }
+
+  const chatApi = {
+    history: function (businessId) {
+      return request('/chat/history/' + businessId);
+    },
+    stream: streamChat,
+    confirmProposal: function (proposalId) {
+      return request('/chat/actions/' + proposalId + '/confirm', { method: 'POST' });
+    },
+    discardProposal: function (proposalId) {
+      return request('/chat/actions/' + proposalId + '/discard', { method: 'POST' });
+    },
+  };
+
+  const inventoryApi = {
+    list: function (businessId) {
+      return request('/inventory/' + businessId);
+    },
+    create: function (payload) {
+      return request('/inventory', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    update: function (businessId, id, payload) {
+      return request('/inventory/' + businessId + '/' + id, { method: 'PATCH', body: JSON.stringify(payload) });
+    },
+    // Atomically adds `delta` to the item's quantity (server-computed, DB-
+    // level UPDATE ... SET quantity = quantity + delta, floored at 0) --
+    // use this instead of update() with a client-computed quantity whenever
+    // the new value is "current +/- N" (a sale/restock) rather than a value
+    // the user actually typed. Avoids the read-then-write race two
+    // concurrent sales of the same item could otherwise hit.
+    adjust: function (businessId, id, delta) {
+      return request('/inventory/' + businessId + '/' + id + '/adjust', { method: 'POST', body: JSON.stringify({ delta: delta }) });
+    },
+    // Not routed through request() -- see businessApi.uploadLogo's note on why.
+    uploadImage: function (businessId, itemId, file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      return authHeaders().then(function (headers) {
+        return fetch('/inventory/' + businessId + '/' + itemId + '/image', { method: 'POST', headers: headers, body: formData }).then(function (res) {
+          if (!res.ok) {
+            return res.text().then(function (t) {
+              throw new Error(t || 'Upload failed (' + res.status + ')');
+            });
+          }
+          return res.json();
+        });
+      });
+    },
+  };
+
+  const reportsApi = {
+    history: function (businessId) {
+      return request('/reports/history/' + businessId);
+    },
+    log: function (payload) {
+      return request('/reports/log', { method: 'POST', body: JSON.stringify(payload) });
+    },
+  };
+
+  // -- Transaction note encoding ---------------------------------------------
+  // WORKAROUND: the `transactions` table has no quantity/unit_price columns.
+  // Encoded into `note` as a small parseable prefix, same scheme as wp's
+  // src/lib/txNote.ts, so entries created on either surface read back the
+  // same way on both.
+  const NOTE_PREFIX_RE = /^\[qty:(-?[\d.]+);unit:(-?[\d.]+)\]\s?/;
+  function encodeNote(quantity, unitPrice, userNote) {
+    const prefix = '[qty:' + quantity + ';unit:' + unitPrice + ']';
+    return userNote ? prefix + ' ' + userNote : prefix;
+  }
+  function decodeNote(note) {
+    if (!note) return { quantity: null, unitPrice: null, userNote: '' };
+    const m = note.match(NOTE_PREFIX_RE);
+    if (!m) return { quantity: null, unitPrice: null, userNote: note };
+    return { quantity: Number(m[1]), unitPrice: Number(m[2]), userNote: note.slice(m[0].length) };
+  }
+
+  // -- Inventory matching ------------------------------------------------
+  const LOW_STOCK_THRESHOLD = 5;
+  function isLowStock(item) {
+    return item.quantity <= LOW_STOCK_THRESHOLD;
+  }
+  function normalizeName(name) {
+    return String(name).trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+  function levenshtein(a, b) {
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    let prev = [], curr = [];
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++) {
+      curr[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+      }
+      prev = curr.slice();
+    }
+    return prev[n];
+  }
+  function findExactMatch(items, name) {
+    const target = normalizeName(name);
+    return items.filter(function (i) { return normalizeName(i.name) === target; })[0] || null;
+  }
+  function findNearDuplicate(items, name) {
+    const target = normalizeName(name);
+    if (!target) return null;
+    let best = null, bestDistance = Infinity;
+    items.forEach(function (item) {
+      const candidate = normalizeName(item.name);
+      if (candidate === target) return;
+      const distance = levenshtein(target, candidate);
+      const maxLen = Math.max(target.length, candidate.length);
+      const similarity = 1 - distance / maxLen;
+      if (similarity >= 0.75 && distance < bestDistance) {
+        best = item;
+        bestDistance = distance;
+      }
+    });
+    return best;
+  }
+
+  // -- Formatting ----------------------------------------------------------
+  function formatCurrency(amount, currency) {
+    try {
+      return new Intl.NumberFormat('en-NG', { style: 'currency', currency: currency || 'NGN', maximumFractionDigits: 2 }).format(amount || 0);
+    } catch (e) {
+      return (currency || 'NGN') + ' ' + (Number(amount) || 0).toFixed(2);
+    }
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+
+  // A currency prefix (₦, or a 3-letter code like NGN/GHS/XOF for
+  // currencies with no dedicated symbol) sits absolutely-positioned over its
+  // input, with the input's own left padding set by a fixed Tailwind class
+  // (pl-8/pl-9) sized for the single-glyph ₦ case. Since the prefix's actual
+  // text -- and therefore its rendered width -- changes at runtime with the
+  // active business's currency, a fixed class can't track it: a 3-letter
+  // code renders wider than that padding reserves, so its text overlaps
+  // whatever the user types into the input. Call this right after setting
+  // prefixEl.textContent so the input's padding always matches the prefix
+  // actually on screen, not just the ₦ case the class was sized for.
+  function syncPrefixPadding(prefixEl, inputEl, gapPx) {
+    if (!prefixEl || !inputEl) return;
+    inputEl.style.paddingLeft = (prefixEl.offsetLeft + prefixEl.offsetWidth + (gapPx || 8)) + 'px';
+  }
+
+  // -- Markdown-lite rendering for AI replies -------------------------------
+  // Gemini (via /chat) naturally writes **bold**, bullet/numbered lists, and
+  // the odd header -- the chat/insight surfaces used to dump that raw text
+  // into textContent, so users saw literal asterisks instead of formatting.
+  // Escapes first, then only introduces tags we control, so it's still safe
+  // against injection from either the model or a user's own typed message.
+  function inlineMarkdown(text) {
+    return text
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^\w])_(.+?)_(?!\w)/g, '$1<em>$2</em>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/`([^`]+?)`/g, '<code class="bg-surface-container-highest px-1 py-0.5 rounded text-[0.9em]">$1</code>');
+  }
+  function renderMarkdown(raw) {
+    var lines = escapeHtml(raw == null ? '' : String(raw)).split(/\r?\n/);
+    var html = [];
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^\s*$/.test(line)) { i++; continue; }
+      var heading = line.match(/^(#{1,3})\s+(.*)$/);
+      if (heading) {
+        var tag = heading[1].length === 1 ? 'h3' : heading[1].length === 2 ? 'h4' : 'h5';
+        html.push('<' + tag + ' class="font-title-lg text-title-lg text-primary mt-1 mb-1">' + inlineMarkdown(heading[2]) + '</' + tag + '>');
+        i++; continue;
+      }
+      if (/^\s*[-*]\s+/.test(line)) {
+        var uItems = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { uItems.push('<li>' + inlineMarkdown(lines[i].replace(/^\s*[-*]\s+/, '')) + '</li>'); i++; }
+        html.push('<ul class="list-disc pl-5 space-y-1 my-1">' + uItems.join('') + '</ul>');
+        continue;
+      }
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        var oItems = [];
+        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { oItems.push('<li>' + inlineMarkdown(lines[i].replace(/^\s*\d+[.)]\s+/, '')) + '</li>'); i++; }
+        html.push('<ol class="list-decimal pl-5 space-y-1 my-1">' + oItems.join('') + '</ol>');
+        continue;
+      }
+      var para = [];
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+[.)]\s+/.test(lines[i]) && !/^#{1,3}\s+/.test(lines[i])) {
+        para.push(lines[i]); i++;
+      }
+      html.push('<p class="mb-2 last:mb-0">' + para.map(inlineMarkdown).join('<br>') + '</p>');
+    }
+    return html.join('');
+  }
+
+  // -- Shared in-app toast -----------------------------------------------
+  // One reused fixed-position element per page (not stacked), matching
+  // wp's Toast component's timing/behavior for consistency across surfaces.
+  var toastTimer = null;
+  function showToast(message, tone) {
+    var el = document.getElementById('owoToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'owoToast';
+      el.className = 'fixed left-4 right-4 bottom-6 z-[200] flex items-center gap-2 rounded-xl px-4 py-3 shadow-lg font-body-lg text-body-lg text-on-primary transition-opacity duration-200';
+      el.style.maxWidth = '420px';
+      el.style.marginLeft = 'auto';
+      el.style.marginRight = 'auto';
+      document.body.appendChild(el);
+    }
+    el.className = el.className.replace(/bg-\S+/, '') + ' ' + (tone === 'error' ? 'bg-error' : 'bg-primary');
+    el.textContent = message;
+    el.style.opacity = '1';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.opacity = '0'; }, 3200);
+  }
+
+  // -- Browser notification (the web equivalent of a push notification --
+  // no service worker/VAPID/push-server infra needed for "let the user know
+  // a background-ish task finished", which is all this is used for) -------
+  var askedNotifyPermission = false;
+  function notifyReportReady(title, body) {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body: body });
+      return;
+    }
+    if (Notification.permission === 'denied' || askedNotifyPermission) return;
+    askedNotifyPermission = true;
+    Notification.requestPermission().then(function (perm) {
+      if (perm === 'granted') new Notification(title, { body: body });
+    });
+  }
+
+  // Merge (not replace) -- _sidebar.html's inline script runs first (it's
+  // included right after <body>, before this script tag) and already put
+  // updateTopRightAvatar on window.Owo. A plain `window.Owo = {...}` here
+  // would silently wipe that out.
+  window.Owo = Object.assign(window.Owo || {}, {
+    showToast: showToast,
+    notifyReportReady: notifyReportReady,
+    supabase: supabase,
+    requireSession: requireSession,
+    businessApi: businessApi,
+    accountApi: accountApi,
+    CURRENCIES: CURRENCIES,
+    transactionsApi: transactionsApi,
+    inventoryApi: inventoryApi,
+    chatApi: chatApi,
+    reportsApi: reportsApi,
+    encodeNote: encodeNote,
+    decodeNote: decodeNote,
+    LOW_STOCK_THRESHOLD: LOW_STOCK_THRESHOLD,
+    isLowStock: isLowStock,
+    normalizeName: normalizeName,
+    findExactMatch: findExactMatch,
+    findNearDuplicate: findNearDuplicate,
+    formatCurrency: formatCurrency,
+    escapeHtml: escapeHtml,
+    renderMarkdown: renderMarkdown,
+    syncPrefixPadding: syncPrefixPadding,
+  });
+})();

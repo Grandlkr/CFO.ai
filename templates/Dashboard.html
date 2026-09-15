@@ -4,9 +4,11 @@
 <html class="light" lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Bookkeeper Pro - Mobile Dashboard</title>
+<title>Òwò - Dashboard</title>
+<link href="/static/favicon.png" rel="icon" type="image/png"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <style>
@@ -14,7 +16,7 @@
             font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
         }
         body {
-            font-family: 'Inter', sans-serif;
+            font-family: 'DM Sans', sans-serif;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
         }
@@ -24,7 +26,10 @@
             border: 1px border-outline-variant;
         }
         .balance-gradient {
-            background: linear-gradient(135deg, #091426 0%, #1e293b 100%);
+            background:
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1' opacity='0.08'%3E%3Cpath d='M24 4L44 24L24 44L4 24Z'/%3E%3Ccircle cx='24' cy='24' r='2.5'/%3E%3C/g%3E%3C/svg%3E"),
+                linear-gradient(135deg, #1E2A52 0%, #2E3B66 100%);
+            background-repeat: repeat, no-repeat;
         }
         /* Custom thin scrollbar for horizontal lists */
         .no-scrollbar::-webkit-scrollbar {
@@ -35,148 +40,103 @@
             scrollbar-width: none;
         }
     </style>
-<script id="tailwind-config">
-      tailwind.config = {
-        darkMode: "class",
-        theme: {
-          extend: {
-            "colors": {
-                    "surface-container-highest": "#e4e2e3",
-                    "on-tertiary-fixed": "#002113",
-                    "outline": "#75777d",
-                    "on-tertiary-fixed-variant": "#005236",
-                    "on-secondary-container": "#57657a",
-                    "primary-container": "#1e293b",
-                    "on-secondary-fixed-variant": "#3a485b",
-                    "surface-variant": "#e4e2e3",
-                    "surface-container-low": "#f5f3f4",
-                    "primary": "#091426",
-                    "on-error-container": "#93000a",
-                    "secondary-fixed-dim": "#b9c7df",
-                    "surface-container": "#f0edef",
-                    "secondary-fixed": "#d5e3fc",
-                    "surface-container-high": "#eae7e9",
-                    "primary-fixed": "#d8e3fb",
-                    "outline-variant": "#c5c6cd",
-                    "on-primary": "#ffffff",
-                    "on-secondary": "#ffffff",
-                    "background": "#fbf8fa",
-                    "inverse-on-surface": "#f3f0f2",
-                    "surface-tint": "#545f73",
-                    "inverse-primary": "#bcc7de",
-                    "inverse-surface": "#303032",
-                    "on-secondary-fixed": "#0d1c2e",
-                    "tertiary-container": "#00301e",
-                    "tertiary": "#00190e",
-                    "secondary-container": "#d5e3fc",
-                    "on-primary-fixed": "#111c2d",
-                    "tertiary-fixed": "#6ffbbe",
-                    "on-background": "#1b1b1d",
-                    "surface": "#fbf8fa",
-                    "on-surface-variant": "#45474c",
-                    "surface-bright": "#fbf8fa",
-                    "on-surface": "#1b1b1d",
-                    "tertiary-fixed-dim": "#4edea3",
-                    "secondary": "#515f74",
-                    "primary-fixed-dim": "#bcc7de",
-                    "on-primary-container": "#8590a6",
-                    "surface-container-lowest": "#ffffff",
-                    "on-tertiary-container": "#00a472",
-                    "error": "#ba1a1a",
-                    "surface-dim": "#dcd9db",
-                    "on-tertiary": "#ffffff",
-                    "error-container": "#ffdad6",
-                    "on-error": "#ffffff",
-                    "on-primary-fixed-variant": "#3c475a"
-            },
-            "borderRadius": {
-                    "DEFAULT": "0.125rem",
-                    "lg": "0.25rem",
-                    "xl": "0.5rem",
-                    "full": "0.75rem"
-            },
-            "spacing": {
-                    "stack-lg": "32px",
-                    "stack-sm": "8px",
-                    "unit": "8px",
-                    "gutter": "24px",
-                    "margin-mobile": "16px",
-                    "stack-md": "16px",
-                    "container-max-width": "1280px",
-                    "margin-desktop": "40px"
-            },
-            "fontFamily": {
-                    "mono-data": ["Inter"],
-                    "headline-lg": ["Inter"],
-                    "headline-md": ["Inter"],
-                    "body-md": ["Inter"],
-                    "body-lg": ["Inter"],
-                    "title-lg": ["Inter"],
-                    "display-lg": ["Inter"],
-                    "headline-lg-mobile": ["Inter"],
-                    "label-md": ["Inter"]
-            },
-            "fontSize": {
-                    "mono-data": ["14px", {"lineHeight": "20px", "fontWeight": "500"}],
-                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
-                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                    "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
-                    "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
-                    "title-lg": ["18px", {"lineHeight": "28px", "fontWeight": "600"}],
-                    "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
-                    "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                    "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "500"}]
-            }
-          },
-        },
-      }
-    </script>
+<script src="/static/owo-tailwind-config.js?v=1"></script>
+<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
   </head>
-<body class="bg-background text-on-background min-h-screen pb-24">
-<!-- Top App Bar -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-50">
+<body class="bg-background text-on-background min-h-screen pb-24 md:pb-0 md:pl-56">
+{% include "_loading_screen.html" %}
+{% include "_sidebar.html" %}
+<!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above) -->
+<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-50 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile py-stack-sm w-full mx-auto">
-<div class="flex items-center gap-3">
-<div class="w-8 h-8 rounded-full bg-surface-container-highest overflow-hidden">
-<img class="w-full h-full object-cover" data-alt="A clean, professional headshot of a small business owner in a modern studio setting. The lighting is soft and natural, emphasizing trust and competence. The background is a minimalist office with muted grey and white tones, matching the sleek aesthetic of a high-end bookkeeping application." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCt7gfY6fBPL51NpXx3cEHLLpLbad8pukuLs_DiugwoEqXpio3ZCWqzepAAHTGgmBYqH-S2Z8ZuX8KsevAR3Yu5iAtokvjXXtNnfFAe2Fr1_7oIQHORDq9fnGzNAe-8va46D7X5JGzpAUXyN5PhkluvslkLYCukpaO4cgCuYfayVQucn2ZzQi-5w70LNJZSng6i6IohVG_INQmXoMW70lKdYUDdzzEh0qKIBbV8yNpKzo7nM79suSWxE8pAtR07z68R2AqKUHNuFKuh"/>
+<button class="flex items-center gap-3 open-biz-drawer" type="button">
+<div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary text-[18px]">storefront</span>
 </div>
-<span class="font-headline-md text-headline-md text-primary">Bookkeeper Pro</span>
-</div>
+<span class="text-left">
+<span class="font-headline-md text-headline-md text-primary block leading-none">Òwò</span>
+<span class="font-label-md text-label-md text-on-surface-variant biz-name-label block mt-1">Select Business</span>
+</span>
+</button>
 <div class="p-2 transition-colors duration-200 hover:bg-surface-container-low rounded-full">
 <span class="material-symbols-outlined text-primary">settings</span>
 </div>
 </div>
 </header>
-<main class="px-margin-mobile space-y-stack-lg mt-stack-md">
+<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
+<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
+<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
+<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
+<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
+<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
+</div>
+<div>
+<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
+<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
+<div class="p-margin-mobile border-t border-outline-variant space-y-3">
+<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
+<span class="material-symbols-outlined">add</span>
+                    Add Business
+                </button>
+</div>
+</div>
+</div>
+<script src="/static/owo-app.js?v=10"></script>
+<script src="/static/owo-business-switcher.js?v=11"></script>
+<script src="/static/owo-sayings.js?v=1"></script>
+<main class="px-margin-mobile md:px-12 md:py-10 space-y-stack-lg mt-stack-md md:mt-0 md:max-w-6xl">
 <!-- Welcome Section -->
 <section>
-<p class="font-body-md text-body-md text-on-surface-variant">Welcome back, Sarah</p>
+<p class="font-body-md text-body-md text-on-surface-variant" id="dashWelcome">Welcome back</p>
 <h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary">Daily Overview</h1>
 </section>
-<!-- Current Balance Card -->
-<section class="balance-gradient rounded-xl p-gutter text-white shadow-sm relative overflow-hidden">
-<div class="relative z-10">
-<div class="flex justify-between items-start mb-stack-sm">
+
+<!-- No business yet -->
+<section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="dashNoBusiness">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-headline-md text-primary">Add your first business</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Swipe from the left edge, or tap above, to add a business and start tracking it.</p>
+</section>
+
+<!-- Business exists, no data yet -->
+<section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="dashEmptyLedger">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-headline-md text-primary">Let's log your first entry</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Once you record a Sale or Expense, your balance, activity, and reports will show up here.</p>
+<a class="mt-2 px-6 py-3 bg-primary text-on-primary rounded-full font-title-lg shadow-md" href="/transactions">Add a Transaction</a>
+</section>
+
+<div class="hidden space-y-stack-lg" id="dashContent">
+<!-- Row 1: Current Balance, its own full-width row -->
+<section class="balance-gradient rounded-xl p-gutter text-white shadow-sm relative overflow-hidden lg:flex lg:items-center lg:justify-between lg:gap-6">
+<div class="relative z-10 lg:min-w-0 lg:shrink-0">
+<div class="flex items-center gap-3 mb-stack-sm">
 <span class="font-label-md text-label-md uppercase tracking-widest text-primary-fixed-dim">Current Balance</span>
 <span class="material-symbols-outlined text-primary-fixed">account_balance_wallet</span>
 </div>
-<div class="font-display-lg text-display-lg mb-1">$42,850.12</div>
-<div class="flex items-center gap-1.5 font-label-md text-label-md">
-<span class="flex items-center text-tertiary-fixed-dim">
-<span class="material-symbols-outlined text-sm">trending_up</span>
-                        +2.4%
-                    </span>
-<span class="text-on-primary-container">from last month</span>
+<div class="font-display-lg text-display-lg mb-1" id="dashBalance">₦0.00</div>
+<div class="hidden items-center gap-1" id="dashDeltaChip">
+<span class="material-symbols-outlined text-[16px]" id="dashDeltaIcon">trending_up</span>
+<span class="font-label-md text-label-md" id="dashDeltaText"></span>
 </div>
+</div>
+<!-- Quote: stacked below the balance at md (768-1023px, not enough room to
+     sit beside it without cramping/overflowing), set off to its right only
+     once there's genuinely enough width for both (lg, 1024px+). -->
+<div class="relative z-10 mt-stack-md lg:mt-0 lg:min-w-0 lg:flex-1 lg:max-w-[240px] lg:text-right lg:border-l lg:border-white/15 lg:pl-6">
+<p class="font-body-md text-body-md text-white/50 italic" id="dashSaying"></p>
 </div>
 <!-- Subtle abstract background effect -->
 <div class="absolute -right-12 -top-12 w-48 h-48 bg-white/5 rounded-full blur-3xl"></div>
 </section>
-<!-- This Month Summary (Income vs Expenses) -->
+<!-- Row 2: Income | Expenses side by side -->
 <section class="space-y-stack-md">
 <div class="flex justify-between items-end">
 <h2 class="font-title-lg text-title-lg text-primary">This Month</h2>
-<button class="font-label-md text-label-md text-secondary hover:underline">View details</button>
 </div>
 <div class="grid grid-cols-2 gap-stack-md">
 <!-- Income Card -->
@@ -185,12 +145,9 @@
 <div class="w-8 h-8 rounded-full bg-tertiary-fixed/20 flex items-center justify-center">
 <span class="material-symbols-outlined text-on-tertiary-fixed-variant text-base">arrow_downward</span>
 </div>
-<span class="font-label-md text-label-md text-on-surface-variant">Income</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Sales</span>
 </div>
-<div class="font-headline-md text-headline-md text-primary">$12,400</div>
-<div class="mt-stack-sm h-1.5 w-full bg-surface-container rounded-full overflow-hidden">
-<div class="h-full bg-on-tertiary-container w-[75%]"></div>
-</div>
+<div class="font-headline-md text-headline-md text-primary" id="dashIncome">₦0.00</div>
 </div>
 <!-- Expenses Card -->
 <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md">
@@ -200,60 +157,47 @@
 </div>
 <span class="font-label-md text-label-md text-on-surface-variant">Expenses</span>
 </div>
-<div class="font-headline-md text-headline-md text-primary">$8,120</div>
-<div class="mt-stack-sm h-1.5 w-full bg-surface-container rounded-full overflow-hidden">
-<div class="h-full bg-error w-[48%]"></div>
-</div>
+<div class="font-headline-md text-headline-md text-primary" id="dashExpenses">₦0.00</div>
 </div>
 </div>
 </section>
-<!-- Alert Section: Low Stock -->
-<section class="space-y-stack-md">
+<!-- Row 3: Insights + Low Stock share one row container -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-stack-lg items-start">
+<!-- Insights from Òwò -->
+<section class="space-y-stack-md" id="dashInsightSection">
+<div class="flex justify-between items-center">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">auto_awesome</span>
+<h2 class="font-title-lg text-title-lg text-primary">Insights from Òwò</h2>
+</div>
+<button class="p-1.5 rounded-full hover:bg-surface-container-low transition-colors" id="dashInsightRefresh" title="Refresh insights">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">refresh</span>
+</button>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md flex gap-4" id="dashInsightCard">
+<div class="w-9 h-9 shrink-0 rounded-full bg-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-secondary text-[20px]">auto_awesome</span>
+</div>
+<div>
+<p class="font-body-md text-body-md text-on-surface" id="dashInsightText">Looking at your numbers…</p>
+<span class="font-label-md text-label-md text-outline mt-1 block hidden" id="dashInsightTime"></span>
+</div>
+</div>
+</section>
+<!-- Alert Section: Low Stock, its own container -->
+<section class="hidden space-y-stack-md" id="dashLowStockSection">
 <div class="flex items-center gap-2 text-error">
 <span class="material-symbols-outlined">warning</span>
 <h2 class="font-title-lg text-title-lg">Low Stock Alerts</h2>
 </div>
-<div class="space-y-stack-sm">
-<!-- Inventory Item 1 -->
-<div class="flex items-center justify-between p-stack-md bg-surface-container-lowest border border-outline-variant rounded-xl">
-<div class="flex items-center gap-4">
-<div class="w-12 h-12 rounded-lg bg-surface-container flex items-center justify-center overflow-hidden">
-<img class="w-full h-full object-cover" data-alt="A professional product photo of premium artisanal roasted coffee beans in a sleek, matte black package. The shot is high-key with soft shadows, highlighting the texture of the packaging against a clean white marble countertop. The minimalist vibe aligns with a modern business aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPIi2PrJGymGEnn51KDH9xB2loOxRWzX8SQZzwg-qV_t_XiSR2BJtZKGMdvraB8AY2UEy-ToAGXc_AiLX4xxMwwFtZibGs2TLbzbqcz_KgX7oTXm_3wJ4tbVPwsdDLV5ZIVQ9hpM-_5qh4YfQmuTi5o1bohRA4f5GLQKRD9pSnc8vzRJbambSBIWPJ3IbmPXW5S1Q-C3ifh_ZydsMyrzetyEBwS7xjfuxvxc8jT1UMPV7gf_FlV0jFr3zJgQjYEG4xmZXGhXCEBbPB"/>
-</div>
-<div>
-<div class="font-body-lg text-body-lg text-primary">Artisan Blend (250g)</div>
-<div class="font-label-md text-label-md text-error">Only 4 units left</div>
-</div>
-</div>
-<button class="px-4 py-2 bg-primary text-white text-label-md font-label-md rounded-lg">Restock</button>
-</div>
-<!-- Inventory Item 2 -->
-<div class="flex items-center justify-between p-stack-md bg-surface-container-lowest border border-outline-variant rounded-xl">
-<div class="flex items-center gap-4">
-<div class="w-12 h-12 rounded-lg bg-surface-container flex items-center justify-center overflow-hidden">
-<img class="w-full h-full object-cover" data-alt="Close up of high-quality organic loose leaf tea leaves in a transparent glass jar. The setting is bright and airy with a professional, minimalist studio feel. Shallow depth of field focuses on the intricate textures of the tea leaves, using a soft palette of greens and earthy tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAKCb941ybu3xs8NwSBiYIq9G_nRUIV3dY_fCsxutwCWtlSVlMmTRuQpk5_UVZh1NzE9u5o7v80uC-WvU-TsuPOArAnsV7aZAFujs_XpNuiEqFBga2Glbxw8Uf6m0D_ySgjO-d0qqdfs3WZWI0RA7uMCs5HxJud0XIe6HdCP0BTONyIYRqZgLHhUvLTSuNFc6vcWRPixx3vtmqBM34uTm5l9sW3dmS2ieGHPnsHhH-Tobk6oeP10U_VLmRqjIwlRpZ357THUpE--McI"/>
-</div>
-<div>
-<div class="font-body-lg text-body-lg text-primary">Green Tea Supreme</div>
-<div class="font-label-md text-label-md text-error">Only 2 units left</div>
-</div>
-</div>
-<button class="px-4 py-2 bg-primary text-white text-label-md font-label-md rounded-lg">Restock</button>
-</div>
-</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md space-y-stack-sm" id="dashLowStockList"></div>
 </section>
-<!-- AI Insights Bento Preview -->
-<section class="bg-surface-container-low p-stack-md rounded-2xl border border-outline-variant/30">
-<div class="flex items-center gap-2 mb-stack-sm">
-<span class="material-symbols-outlined text-primary">smart_toy</span>
-<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">AI Insight</span>
 </div>
-<p class="font-body-md text-body-md text-on-surface">Your tax liability for Q3 is estimated to be $3,400. We recommend setting aside $400/week to be fully prepared.</p>
-</section>
+</div>
 </main>
-<!-- Bottom Navigation Bar -->
-<nav class="fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant z-50 flex justify-around items-center px-4 py-2 shadow-sm">
-<a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 scale-95 transition-transform duration-150" href="/">
+<!-- Bottom Navigation Bar (mobile/tablet only) -->
+<nav class="fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant z-50 flex justify-around items-center px-4 py-2 shadow-sm md:hidden">
+<a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 scale-95 transition-transform duration-150" href="/dashboard">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">dashboard</span>
 <span class="font-label-md text-label-md">Dashboard</span>
 </a>
@@ -263,7 +207,7 @@
 </a>
 <a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
-<span class="font-label-md text-label-md">AI Chat</span>
+<span class="font-label-md text-label-md">Òwò</span>
 </a>
 <a class="flex flex-col items-center justify-center text-on-surface-variant p-2 hover:bg-surface-container-low transition-colors duration-200" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
@@ -285,5 +229,148 @@
                 card.style.transform = 'scale(1)';
             });
         });
+    </script>
+    <script>
+    (function () {
+        var noBusiness = document.getElementById('dashNoBusiness');
+        var emptyLedger = document.getElementById('dashEmptyLedger');
+        var content = document.getElementById('dashContent');
+
+        function showState(state) {
+            noBusiness.classList.toggle('hidden', state !== 'no-business');
+            emptyLedger.classList.toggle('hidden', state !== 'empty');
+            content.classList.toggle('hidden', state !== 'content');
+        }
+
+        function isThisMonth(dateStr) {
+            var d = new Date(dateStr);
+            var now = new Date();
+            return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        }
+
+        function isLastMonth(dateStr) {
+            var d = new Date(dateStr);
+            var now = new Date();
+            var last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            return d.getMonth() === last.getMonth() && d.getFullYear() === last.getFullYear();
+        }
+
+        function insightKey(businessId) { return 'owo_wa_insight:' + businessId; }
+
+        async function loadInsight(business, transactions, inventory, force) {
+            var textEl = document.getElementById('dashInsightText');
+            var timeEl = document.getElementById('dashInsightTime');
+            if (!force) {
+                try {
+                    var cached = JSON.parse(localStorage.getItem(insightKey(business.id)) || 'null');
+                    if (cached) {
+                        textEl.textContent = cached.text;
+                        timeEl.textContent = 'Updated ' + new Date(cached.at).toLocaleString();
+                        timeEl.classList.remove('hidden');
+                        return;
+                    }
+                } catch (e) {}
+            }
+            textEl.textContent = 'Looking at your numbers…';
+            timeEl.classList.add('hidden');
+            var recent = transactions.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 20)
+                .map(function (t) { return '- ' + t.date + ' | ' + t.type + ' | ' + t.category + ' | ' + t.amount; }).join('\n');
+            var lowStock = inventory.filter(Owo.isLowStock).map(function (i) { return '- ' + i.name + ': ' + i.quantity + ' left'; }).join('\n');
+            var prompt = 'Business: ' + business.name + ' (currency: ' + business.currency + ').\n\n' +
+                (recent ? 'Recent transactions:\n' + recent + '\n\n' : '') +
+                (lowStock ? 'Low stock items:\n' + lowStock + '\n\n' : '') +
+                'Give me ONE proactive insight or piece of advice, like a manager scanning the numbers and flagging what matters most right now. 2-3 short sentences, no headers, no preamble. Ground it only in the data above.';
+            try {
+                var res = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: prompt }) });
+                var data = await res.json();
+                var record = { text: data.reply, at: new Date().toISOString() };
+                try { localStorage.setItem(insightKey(business.id), JSON.stringify(record)); } catch (e) {}
+                textEl.textContent = record.text;
+                timeEl.textContent = 'Updated just now';
+                timeEl.classList.remove('hidden');
+            } catch (e) {
+                textEl.textContent = "Couldn't reach Òwò for an insight just now.";
+            }
+        }
+
+        async function render(business) {
+            document.getElementById('dashWelcome').textContent = 'Welcome back';
+            const [transactions, inventory] = await Promise.all([
+                Owo.transactionsApi.list(business.id).catch(function () { return []; }),
+                Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+            ]);
+
+            // An opening balance set at business creation is real data worth
+            // showing even before a single transaction exists -- without this
+            // check, that balance silently never appeared until the first
+            // entry, which looked like the number just got dropped.
+            if (transactions.length === 0 && inventory.length === 0 && !business.opening_balance) {
+                showState('empty');
+                return;
+            }
+            showState('content');
+
+            const totalSales = transactions.filter(function (t) { return t.type === 'sale'; }).reduce(function (s, t) { return s + t.amount; }, 0);
+            const totalExpenses = transactions.filter(function (t) { return t.type === 'expense'; }).reduce(function (s, t) { return s + t.amount; }, 0);
+            const balance = (business.opening_balance || 0) + totalSales - totalExpenses;
+            const monthTx = transactions.filter(function (t) { return isThisMonth(t.date); });
+            const monthIncome = monthTx.filter(function (t) { return t.type === 'sale'; }).reduce(function (s, t) { return s + t.amount; }, 0);
+            const monthExpense = monthTx.filter(function (t) { return t.type === 'expense'; }).reduce(function (s, t) { return s + t.amount; }, 0);
+
+            // Month-over-month net change, shown as the small trend chip under
+            // the balance figure -- only when last month actually had activity
+            // to compare against, so we never show a misleading "+infinity%".
+            const lastMonthTx = transactions.filter(function (t) { return isLastMonth(t.date); });
+            const lastMonthNet = lastMonthTx.reduce(function (s, t) { return s + (t.type === 'sale' ? t.amount : -t.amount); }, 0);
+            const thisMonthNet = monthIncome - monthExpense;
+            const deltaChip = document.getElementById('dashDeltaChip');
+            if (lastMonthTx.length > 0 && lastMonthNet !== 0) {
+                const pct = ((thisMonthNet - lastMonthNet) / Math.abs(lastMonthNet)) * 100;
+                const up = pct >= 0;
+                deltaChip.classList.remove('hidden');
+                deltaChip.classList.add('flex');
+                deltaChip.classList.toggle('text-tertiary-fixed', up);
+                deltaChip.classList.toggle('text-error-container', !up);
+                document.getElementById('dashDeltaIcon').textContent = up ? 'trending_up' : 'trending_down';
+                document.getElementById('dashDeltaText').textContent = (up ? '+' : '') + pct.toFixed(1) + '% vs last month';
+            } else {
+                deltaChip.classList.add('hidden');
+                deltaChip.classList.remove('flex');
+            }
+
+            document.getElementById('dashBalance').textContent = Owo.formatCurrency(balance, business.currency);
+            document.getElementById('dashSaying').textContent = pickOwoSaying();
+            document.getElementById('dashIncome').textContent = Owo.formatCurrency(monthIncome, business.currency);
+            document.getElementById('dashExpenses').textContent = Owo.formatCurrency(monthExpense, business.currency);
+
+            const lowStock = inventory.filter(Owo.isLowStock);
+            const lowStockSection = document.getElementById('dashLowStockSection');
+            const lowStockList = document.getElementById('dashLowStockList');
+            lowStockSection.classList.toggle('hidden', lowStock.length === 0);
+            lowStockList.innerHTML = '';
+            lowStock.slice(0, 4).forEach(function (item, i) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between py-2.5' + (i > 0 ? ' border-t border-outline-variant/60' : '');
+                row.innerHTML =
+                    '<div><div class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(item.name) + '</div>' +
+                    '<div class="font-label-md text-label-md text-error">Only ' + item.quantity + ' left</div></div>';
+                lowStockList.appendChild(row);
+            });
+            document.getElementById('dashInsightSection').classList.toggle('md:col-span-2', lowStock.length === 0);
+
+            loadInsight(business, transactions, inventory, false);
+            document.getElementById('dashInsightRefresh').onclick = function () { loadInsight(business, transactions, inventory, true); };
+        }
+
+        Owo.onReady(function (ctx) {
+            Owo.hideLoadingScreen();
+            if (!ctx.business) { showState('no-business'); return; }
+            render(ctx.business);
+        });
+        Owo.onBusinessChanged(function (ctx) {
+            if (!ctx.business) { showState('no-business'); return; }
+            render(ctx.business);
+        });
+    })();
     </script>
 </body></html>

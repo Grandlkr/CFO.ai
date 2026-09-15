@@ -4,108 +4,17 @@
 <html class="light" lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Òwò</title>
+<link href="/static/favicon.png" rel="icon" type="image/png"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<script id="tailwind-config">
-      tailwind.config = {
-        darkMode: "class",
-        theme: {
-          extend: {
-            "colors": {
-                    "surface-container-highest": "#e4e2e3",
-                    "on-tertiary-fixed": "#002113",
-                    "outline": "#75777d",
-                    "on-tertiary-fixed-variant": "#005236",
-                    "on-secondary-container": "#57657a",
-                    "primary-container": "#1e293b",
-                    "on-secondary-fixed-variant": "#3a485b",
-                    "surface-variant": "#e4e2e3",
-                    "surface-container-low": "#f5f3f4",
-                    "primary": "#091426",
-                    "on-error-container": "#93000a",
-                    "secondary-fixed-dim": "#b9c7df",
-                    "surface-container": "#f0edef",
-                    "secondary-fixed": "#d5e3fc",
-                    "surface-container-high": "#eae7e9",
-                    "primary-fixed": "#d8e3fb",
-                    "outline-variant": "#c5c6cd",
-                    "on-primary": "#ffffff",
-                    "on-secondary": "#ffffff",
-                    "background": "#fbf8fa",
-                    "inverse-on-surface": "#f3f0f2",
-                    "surface-tint": "#545f73",
-                    "inverse-primary": "#bcc7de",
-                    "inverse-surface": "#303032",
-                    "on-secondary-fixed": "#0d1c2e",
-                    "tertiary-container": "#00301e",
-                    "tertiary": "#00190e",
-                    "secondary-container": "#d5e3fc",
-                    "on-primary-fixed": "#111c2d",
-                    "tertiary-fixed": "#6ffbbe",
-                    "on-background": "#1b1b1d",
-                    "surface": "#fbf8fa",
-                    "on-surface-variant": "#45474c",
-                    "surface-bright": "#fbf8fa",
-                    "on-surface": "#1b1b1d",
-                    "tertiary-fixed-dim": "#4edea3",
-                    "secondary": "#515f74",
-                    "primary-fixed-dim": "#bcc7de",
-                    "on-primary-container": "#8590a6",
-                    "surface-container-lowest": "#ffffff",
-                    "on-tertiary-container": "#00a472",
-                    "error": "#ba1a1a",
-                    "surface-dim": "#dcd9db",
-                    "on-tertiary": "#ffffff",
-                    "error-container": "#ffdad6",
-                    "on-error": "#ffffff",
-                    "on-primary-fixed-variant": "#3c475a"
-            },
-            "borderRadius": {
-                    "DEFAULT": "0.125rem",
-                    "lg": "0.25rem",
-                    "xl": "0.5rem",
-                    "full": "0.75rem"
-            },
-            "spacing": {
-                    "stack-lg": "32px",
-                    "stack-sm": "8px",
-                    "unit": "8px",
-                    "gutter": "24px",
-                    "margin-mobile": "16px",
-                    "stack-md": "16px",
-                    "container-max-width": "1280px",
-                    "margin-desktop": "40px"
-            },
-            "fontFamily": {
-                    "mono-data": ["Inter"],
-                    "headline-lg": ["Inter"],
-                    "headline-md": ["Inter"],
-                    "body-md": ["Inter"],
-                    "body-lg": ["Inter"],
-                    "title-lg": ["Inter"],
-                    "display-lg": ["Inter"],
-                    "headline-lg-mobile": ["Inter"],
-                    "label-md": ["Inter"]
-            },
-            "fontSize": {
-                    "mono-data": ["14px", {"lineHeight": "20px", "fontWeight": "500"}],
-                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
-                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                    "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
-                    "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
-                    "title-lg": ["18px", {"lineHeight": "28px", "fontWeight": "600"}],
-                    "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
-                    "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
-                    "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "500"}]
-            }
-          },
-        },
-      }
-    </script>
+<script src="/static/owo-tailwind-config.js?v=1"></script>
+<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
 <style>
-        body { font-family: 'Inter', sans-serif; }
+        body { font-family: 'DM Sans', sans-serif; }
         .material-symbols-outlined {
             font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
         }
@@ -122,89 +31,76 @@
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        /* Thinking indicator: Gemini genuinely takes 10-15s+ to reply -- without
+           this, that latency reads as the app being broken rather than just
+           working slowly, and a second Enter/click during that wait would
+           otherwise look like it silently did nothing. */
+        .thinking-dot { width: 7px; height: 7px; border-radius: 4px; background: #45474c; display: inline-block; animation: thinking-pulse 1.05s ease-in-out infinite; }
+        .thinking-dot:nth-child(2) { animation-delay: 0.15s; }
+        .thinking-dot:nth-child(3) { animation-delay: 0.3s; }
+        @keyframes thinking-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
     </style>
 </head>
-<body class="bg-surface-container-low text-on-surface flex flex-col h-screen overflow-hidden">
-<!-- Top App Bar -->
-<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-50 transition-colors duration-200">
+<body class="bg-surface-container-low text-on-surface flex flex-col h-screen overflow-hidden md:pl-56">
+{% set owo_loading_initially_hidden = true %}
+{% include "_loading_screen.html" %}
+{% include "_sidebar.html" %}
+<!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above) -->
+<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-50 transition-colors duration-200 md:hidden">
 <div class="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-stack-sm w-full max-w-container-max-width mx-auto">
-<div class="flex items-center gap-3">
-<div class="w-10 h-10 rounded-full overflow-hidden border-2 border-primary shadow-sm bg-primary-container flex items-center justify-center">
-<img class="w-full h-full object-cover" data-alt="A professional headshot of a senior financial executive, aged 45, wearing a sleek modern navy blazer over a white shirt. The person has a friendly but authoritative expression, set against a blurred minimalist office background with soft daylight. The style is high-end corporate photography with clean lines and a premium finish, echoing the reliable and transparent brand personality." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDw-051g324SCgF_mgjYtxKSsTrPFnh_XFsRGeV-RHO-6nwcGqQw_yCW5s_PtqDP_uSk0Be0hzL_najBmKjKf0ZAXpaHZQbWz59CL54sSZAW0g4XEEASpjlACd6Ydlk4LTuymZoa69a_ujsaege22YlPXsHWXOBJraUZqlSNFAIeFSo4Byvx2_GZRfJIKBcJG2p5FZdKIE_28jo55qQRdD_H68brc4jzcDDyzxzI8PZOgdl725h8QkQggROP3UGgD-1hhcQrastj8BS"/>
+<button class="flex items-center gap-3 open-biz-drawer" type="button">
+<div class="w-10 h-10 rounded-full overflow-hidden border-2 border-primary shadow-sm bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
 </div>
-<div>
-<h1 class="font-headline-md text-headline-md text-primary">AI CFO Advisor</h1>
+<div class="text-left">
+<h1 class="font-headline-md text-headline-md text-primary">Òwò</h1>
 <div class="flex items-center gap-1.5">
 <span class="w-2 h-2 rounded-full bg-on-tertiary-container animate-pulse"></span>
-<span class="font-label-md text-label-md text-on-surface-variant">Active Intelligence</span>
+<span class="font-label-md text-label-md text-on-surface-variant biz-name-label">Select Business</span>
 </div>
 </div>
-</div>
-<button class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-low transition-colors duration-200">
-<span class="material-symbols-outlined">settings</span>
 </button>
 </div>
 </header>
+<!-- Business Switcher Drawer (half-swipe from left edge, or tap the header) -->
+<div class="fixed inset-0 z-[70] pointer-events-none" id="bizDrawerOverlay">
+<div class="absolute inset-0 bg-primary/30 opacity-0 transition-opacity duration-300" id="bizDrawerBackdrop"></div>
+<div class="absolute top-0 left-0 h-full w-[82%] max-w-sm bg-background -translate-x-full transition-transform duration-300 shadow-2xl flex flex-col" id="bizDrawerPanel">
+<div class="p-margin-mobile pt-8 flex items-center gap-3 border-b border-outline-variant">
+<div class="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary">storefront</span>
+</div>
+<div>
+<p class="font-title-lg text-title-lg text-primary">Your Businesses</p>
+<p class="font-label-md text-label-md text-on-surface-variant">Switch or add a business</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto p-margin-mobile space-y-2" id="bizList"></div>
+<div class="p-margin-mobile border-t border-outline-variant space-y-3">
+<button class="w-full flex items-center justify-center gap-2 border border-dashed border-outline-variant rounded-xl py-3 font-title-lg text-title-lg text-primary" id="addBizBtn" type="button">
+<span class="material-symbols-outlined">add</span>
+                    Add Business
+                </button>
+</div>
+</div>
+</div>
+<script src="/static/owo-app.js?v=10"></script>
+<script src="/static/owo-business-switcher.js?v=11"></script>
 <!-- Main Content Canvas -->
 <main class="flex-grow overflow-y-auto px-margin-mobile py-stack-lg scroll-smooth relative" id="chat-container">
-<!-- AI Backdrop Subtle Decoration -->
-<div class="absolute inset-0 pointer-events-none opacity-40">
-
-</div>
-<div id="message-list" class="relative z-10 space-y-stack-lg max-w-2xl mx-auto">
-<!-- Welcome Context Card -->
-<div class="p-stack-md bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm text-center">
-<span class="font-label-md text-label-md text-on-tertiary-fixed-variant uppercase tracking-widest mb-2 block">Executive Briefing</span>
-<p class="font-body-md text-body-md text-on-surface-variant">Welcome back. I have analyzed your Q3 revenue trends and identified three key areas for tax optimization. How would you like to proceed today?</p>
-</div>
-<!-- Message Group: AI Initial -->
-<div class="flex flex-col gap-2 items-start">
-<div class="ai-bubble p-4 rounded-xl rounded-tl-none max-w-[85%] shadow-sm">
-<p class="font-body-lg text-body-lg text-primary">Good morning. Based on your current cash flow, you have a projected surplus of $12,400 for the next 30 days. Would you like to review investment options or look at paying down the equipment loan early?</p>
-<span class="font-label-md text-label-md text-outline mt-2 block">09:12 AM</span>
-</div>
-</div>
-<!-- Message Group: User Response -->
-<div class="flex flex-col gap-2 items-end">
-<div class="user-bubble p-4 rounded-xl rounded-tr-none max-w-[85%] shadow-md">
-<p class="font-body-lg text-body-lg whitespace-pre-line">What are the tax implications if I pay down the equipment loan by $10k this month?</p>
-<span class="font-label-md text-label-md text-on-primary-container mt-2 block">09:14 AM</span>
-</div>
-</div>
-<!-- Message Group: AI Detailed Analysis -->
-<div class="flex flex-col gap-2 items-start">
-<div class="ai-bubble p-4 rounded-xl rounded-tl-none max-w-[90%] shadow-sm">
-<p class="font-body-lg text-body-lg text-primary mb-3 whitespace-pre-line">Paying down $10,000 of your equipment loan would have the following impacts:</p>
-<ul class="space-y-2 mb-4">
-<li class="flex items-start gap-3">
-<span class="material-symbols-outlined text-on-tertiary-container mt-0.5">check_circle</span>
-<span class="font-body-md text-body-md text-on-surface">Interest Savings: Reduced total interest expense by approximately $840 over the remaining term.</span>
-</li>
-<li class="flex items-start gap-3">
-<span class="material-symbols-outlined text-on-tertiary-container mt-0.5">check_circle</span>
-<span class="font-body-md text-body-md text-on-surface">Tax Deduction: Interest is tax-deductible; lowering interest means a slightly higher taxable income, but the cash flow benefit outweighs this.</span>
-</li>
-<li class="flex items-start gap-3">
-<span class="material-symbols-outlined text-on-tertiary-container mt-0.5">account_balance_wallet</span>
-<span class="font-body-md text-body-md text-on-surface">Section 179: You’ve already fully depreciated this asset, so there are no further depreciation changes this fiscal year.</span>
-</li>
-</ul>
-<div class="p-3 bg-secondary-container rounded-lg border border-outline-variant flex items-center justify-between">
-<div>
-<p class="font-label-md text-label-md text-on-secondary-fixed-variant">Recommended Action</p>
-<p class="font-title-lg text-title-lg text-primary">Proceed with $10k Payment</p>
-</div>
-<span class="material-symbols-outlined text-primary text-[32px]">trending_up</span>
-</div>
-<span class="font-label-md text-label-md text-outline mt-3 block">09:15 AM</span>
-</div>
-</div>
-<!-- Dynamic Quick Actions -->
-<div class="flex flex-wrap gap-2 pt-4">
-<button class="bg-surface-container-highest text-primary font-label-md text-label-md px-4 py-2 rounded-full border border-outline-variant hover:bg-surface-container-low transition-colors duration-200">View Loan Schedule</button>
-<button class="bg-surface-container-highest text-primary font-label-md text-label-md px-4 py-2 rounded-full border border-outline-variant hover:bg-surface-container-low transition-colors duration-200">Email Report to CPA</button>
-<button class="bg-surface-container-highest text-primary font-label-md text-label-md px-4 py-2 rounded-full border border-outline-variant hover:bg-surface-container-low transition-colors duration-200">Analyze Q4 Forecast</button>
-</div>
+<!-- No business yet -->
+<section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm max-w-2xl mx-auto" id="chatNoBusiness">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl">storefront</span>
+<h2 class="font-headline-md text-headline-md text-primary">Add your first business</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs">Swipe from the left edge, or tap the header above, to add a business before chatting with Òwò.</p>
+</section>
+<!-- No messages yet: copy depends on whether there's any real data to ground answers in -->
+<section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm max-w-2xl mx-auto" id="chatEmptyState">
+<span class="material-symbols-outlined text-on-surface-variant text-4xl">smart_toy</span>
+<h2 class="font-headline-md text-headline-md text-primary" id="chatEmptyTitle">Ask Òwò anything</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs" id="chatEmptyMessage">I can see your transactions and inventory — ask about cash flow, low stock, or trends.</p>
+</section>
+<div id="message-list" class="hidden relative z-10 space-y-stack-lg max-w-2xl mx-auto">
 <!-- Bottom spacing for keyboard/input -->
 <div class="h-32"></div>
 </div>
@@ -215,16 +111,16 @@
 <button class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-low">
 <span class="material-symbols-outlined">attach_file</span>
 </button>
-<textarea id="user-input" class="flex-grow bg-transparent border-none focus:ring-0 text-body-lg font-body-lg text-on-surface py-2 resize-none max-h-32 placeholder:text-on-surface-variant" oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'" placeholder="Ask a financial question..." rows="1"></textarea>
-<button id="send-btn" class="w-10 h-10 flex items-center justify-center rounded-full bg-primary text-on-primary shadow-sm hover:opacity-90 active:scale-95 transition-all">
+<textarea id="user-input" class="flex-grow bg-transparent border-none focus:ring-0 text-body-lg font-body-lg text-on-surface py-2 resize-none max-h-32 placeholder:text-on-surface-variant disabled:opacity-50" disabled="" oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'" placeholder="Ask a financial question..." rows="1"></textarea>
+<button class="w-10 h-10 flex items-center justify-center rounded-full bg-primary text-on-primary shadow-sm hover:opacity-90 active:scale-95 transition-all disabled:opacity-50" disabled="" id="send-btn">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">send</span>
 </button>
 </div>
 </footer>
-<!-- Bottom Navigation Bar (Active: AI Chat) -->
-<nav class="w-full bg-surface-container-lowest border-t border-outline-variant shadow-sm">
+<!-- Bottom Navigation Bar (Active: AI Chat) (mobile/tablet only) -->
+<nav class="w-full bg-surface-container-lowest border-t border-outline-variant shadow-sm md:hidden">
 <div class="flex justify-around items-center px-4 py-2">
-<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/">
+<a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
 <span class="font-label-md text-label-md mt-1">Dashboard</span>
 </a>
@@ -234,7 +130,7 @@
 </a>
 <a class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-4 py-1 scale-95 transition-transform duration-150" href="/chat">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
-<span class="font-label-md text-label-md mt-1">AI Chat</span>
+<span class="font-label-md text-label-md mt-1">Òwò</span>
 </a>
 <a class="flex flex-col items-center justify-center text-on-surface-variant p-2 scale-95 transition-transform duration-150" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
@@ -246,5 +142,368 @@
 </a>
 </div>
 </nav>
-<script src="/static/ai.js"></script>
+<script>
+(function () {
+    var chatContainer = document.getElementById('chat-container');
+    var messageList = document.getElementById('message-list');
+    var noBusiness = document.getElementById('chatNoBusiness');
+    var emptyState = document.getElementById('chatEmptyState');
+    var emptyTitle = document.getElementById('chatEmptyTitle');
+    var emptyMessage = document.getElementById('chatEmptyMessage');
+    var userInput = document.getElementById('user-input');
+    var sendBtn = document.getElementById('send-btn');
+
+    var currentUserId = null;
+    var currentBusiness = null;
+    var currentTransactions = [];
+    var currentInventory = [];
+    var messages = [];
+    var sending = false; // synchronous re-entrancy guard against double-fired click/Enter events
+
+    var bubbleStyles = {
+        user: {
+            align: 'items-end',
+            bubbleClass: 'user-bubble p-4 rounded-xl rounded-tr-none max-w-[85%] shadow-md',
+            timeClass: 'font-label-md text-label-md text-on-primary-container mt-2 block',
+            textClass: 'font-body-lg text-body-lg whitespace-pre-line',
+        },
+        ai: {
+            align: 'items-start',
+            bubbleClass: 'ai-bubble p-4 rounded-xl rounded-tl-none max-w-[85%] shadow-sm',
+            timeClass: 'font-label-md text-label-md text-outline mt-2 block',
+            textClass: 'font-body-lg text-body-lg text-primary mb-3 whitespace-pre-line',
+        },
+    };
+
+    function showState(state) {
+        // state: 'no-business' | 'empty' | 'messages'
+        noBusiness.classList.toggle('hidden', state !== 'no-business');
+        emptyState.classList.toggle('hidden', state !== 'empty');
+        messageList.classList.toggle('hidden', state !== 'messages');
+    }
+
+    function itemKindLabel(item) {
+        if (item.action === 'create_transaction') return (item.details.type === 'sale' ? 'Sale' : 'Expense');
+        if (item.action === 'adjust_inventory') return 'Inventory Update';
+        return 'New Inventory Item';
+    }
+
+    // A proposal is always a list of one or more items -- everything the
+    // model prepared while handling one user message shows as ONE card with
+    // ONE Confirm/Cancel, whether that's a single sale or five inventory
+    // adjustments at once (see chatlogic.py's build_tools/store_proposal).
+    function renderProposalCard(m) {
+        var wrapper = document.createElement('div');
+        wrapper.dataset.msg = '1';
+        wrapper.dataset.proposalId = m.proposalId;
+        wrapper.className = 'flex flex-col gap-2 items-start';
+
+        var itemsHtml = m.items.map(function (item, idx) {
+            var itemWarnings = (item.warnings || []).map(function (w) {
+                return '<p class="font-label-md text-label-md text-error mt-0.5">⚠ ' + Owo.escapeHtml(w) + '</p>';
+            }).join('');
+            return (
+                '<div class="' + (idx > 0 ? 'pt-2 mt-2 border-t border-outline-variant/40' : '') + '">' +
+                '<p class="font-label-md text-label-md text-on-tertiary-fixed-variant uppercase tracking-widest mb-0.5">' + Owo.escapeHtml(itemKindLabel(item)) + '</p>' +
+                '<p class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(item.summary) + '</p>' +
+                itemWarnings +
+                '</div>'
+            );
+        }).join('');
+
+        var actionsHtml;
+        if (m.resolved === 'confirmed') {
+            actionsHtml = '<p class="font-label-md text-label-md text-on-tertiary-fixed-variant mt-3 flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">check_circle</span> Confirmed and saved</p>';
+        } else if (m.resolved === 'cancelled') {
+            actionsHtml = '<p class="font-label-md text-label-md text-on-surface-variant mt-3">Cancelled</p>';
+        } else if (m.resolved === 'error') {
+            actionsHtml = '<p class="font-label-md text-label-md text-error mt-3">Couldn\'t save this — ' + Owo.escapeHtml(m.resolveError || 'try again') + '</p>';
+        } else {
+            actionsHtml =
+                '<div class="flex gap-2 mt-3">' +
+                '<button class="flex-1 py-2 rounded-lg bg-surface-container-low text-primary font-title-lg text-title-lg" data-cancel type="button">Cancel</button>' +
+                '<button class="flex-[2] py-2 rounded-lg bg-primary text-on-primary font-title-lg text-title-lg" data-confirm type="button">' +
+                (m.items.length > 1 ? 'Confirm all ' + m.items.length : 'Confirm') + '</button>' +
+                '</div>';
+        }
+        wrapper.innerHTML =
+            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%]">' +
+            itemsHtml + actionsHtml +
+            '</div>';
+        return wrapper;
+    }
+
+    function renderReportCard(m) {
+        var wrapper = document.createElement('div');
+        wrapper.dataset.msg = '1';
+        wrapper.className = 'flex flex-col gap-2 items-start';
+        wrapper.innerHTML =
+            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%] flex items-center gap-3">' +
+            '<div class="w-10 h-10 rounded-full bg-secondary-container flex items-center justify-center shrink-0">' +
+            '<span class="material-symbols-outlined text-secondary text-[20px]">assessment</span></div>' +
+            '<div class="flex-1">' +
+            '<p class="font-body-lg text-body-lg text-primary">' + Owo.escapeHtml(m.periodLabel) + ' report is ready</p>' +
+            '<a class="font-label-md text-label-md text-primary underline" href="/reports">View in Reports →</a>' +
+            '</div></div>';
+        return wrapper;
+    }
+
+    function renderMessages() {
+        var nodes = messageList.querySelectorAll('[data-msg]');
+        nodes.forEach(function (n) { n.remove(); });
+        var footer = messageList.lastElementChild; // the h-32 spacer
+        messages.forEach(function (m) {
+            if (m.kind === 'proposal') {
+                messageList.insertBefore(renderProposalCard(m), footer);
+                return;
+            }
+            if (m.kind === 'report') {
+                messageList.insertBefore(renderReportCard(m), footer);
+                return;
+            }
+            var style = bubbleStyles[m.role];
+            var wrapper = document.createElement('div');
+            wrapper.dataset.msg = '1';
+            wrapper.className = 'flex flex-col gap-2 ' + style.align;
+            var bubble = document.createElement('div');
+            bubble.className = style.bubbleClass;
+            // AI replies are rendered as markdown-lite HTML (bold, lists,
+            // headers) since Gemini naturally writes in that style -- a
+            // plain <div>, not <p>, since the rendered markup can include
+            // block-level tags a <p> isn't allowed to contain. The user's
+            // own typed text stays plain -- no markdown parsing needed.
+            var text = document.createElement('div');
+            text.className = style.textClass;
+            if (m.role === 'ai') {
+                text.innerHTML = Owo.renderMarkdown(m.text);
+            } else {
+                text.textContent = m.text;
+            }
+            var time = document.createElement('span');
+            time.className = style.timeClass;
+            time.textContent = new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            bubble.appendChild(text);
+            bubble.appendChild(time);
+            wrapper.appendChild(bubble);
+            messageList.insertBefore(wrapper, footer);
+        });
+        chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+    }
+
+    // Delegated so it keeps working as cards are re-rendered.
+    messageList.addEventListener('click', async function (e) {
+        var btn = e.target.closest('[data-confirm], [data-cancel]');
+        if (!btn) return;
+        var card = btn.closest('[data-proposal-id]');
+        if (!card) return;
+        var proposalId = card.dataset.proposalId;
+        var m = messages.filter(function (x) { return x.proposalId === proposalId; })[0];
+        if (!m || m.resolved) return;
+        var confirming = btn.hasAttribute('data-confirm');
+        btn.closest('.ai-bubble').querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        try {
+            if (confirming) {
+                await Owo.chatApi.confirmProposal(proposalId);
+                m.resolved = 'confirmed';
+            } else {
+                await Owo.chatApi.discardProposal(proposalId);
+                m.resolved = 'cancelled';
+            }
+        } catch (err) {
+            m.resolved = 'error';
+            m.resolveError = err.message;
+        }
+        renderMessages();
+    });
+
+    function showThinking(show) {
+        var existing = document.getElementById('thinkingBubble');
+        if (existing) existing.remove();
+        if (!show) return;
+        var footer = messageList.lastElementChild; // the h-32 spacer
+        var wrapper = document.createElement('div');
+        wrapper.id = 'thinkingBubble';
+        wrapper.className = 'flex flex-col gap-2 items-start';
+        wrapper.innerHTML =
+            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm flex gap-1.5 items-center">' +
+            '<span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span></div>';
+        messageList.insertBefore(wrapper, footer);
+        chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+    }
+
+    // The live in-progress reply -- a separate DOM element from the
+    // `messages` array/renderMessages(), same pattern as showThinking(), so
+    // every incoming token doesn't re-render the whole list. Folded into a
+    // real message once the stream finishes.
+    function updateStreamingBubble(text) {
+        var existing = document.getElementById('streamingBubble');
+        if (!existing) {
+            var footer = messageList.lastElementChild;
+            var wrapper = document.createElement('div');
+            wrapper.id = 'streamingBubble';
+            wrapper.className = 'flex flex-col gap-2 items-start';
+            wrapper.innerHTML = '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[85%] font-body-lg text-body-lg text-primary" id="streamingBubbleText"></div>';
+            messageList.insertBefore(wrapper, footer);
+            existing = wrapper;
+        }
+        document.getElementById('streamingBubbleText').innerHTML = Owo.renderMarkdown(text);
+        chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+    }
+    function clearStreamingBubble() {
+        var existing = document.getElementById('streamingBubble');
+        if (existing) existing.remove();
+    }
+
+    function hasData() {
+        return currentTransactions.length > 0 || currentInventory.length > 0;
+    }
+
+    // The input footer sits outside the <main> state sections (it's visible
+    // in every state, including "no business"), so it needs its own guard --
+    // without this, typing and hitting Send/Enter with no active business
+    // silently no-ops inside handleSend, with the text just sitting there and
+    // no explanation why.
+    function setInputEnabled(enabled) {
+        userInput.disabled = !enabled;
+        sendBtn.disabled = !enabled;
+        userInput.placeholder = enabled ? 'Ask a financial question...' : 'Add a business first...';
+    }
+
+    function updateVisibleState() {
+        if (!currentBusiness) { showState('no-business'); setInputEnabled(false); return; }
+        setInputEnabled(true);
+        if (messages.length === 0) {
+            emptyTitle.textContent = hasData() ? 'Ask Òwò anything' : "There's no transaction data yet";
+            emptyMessage.textContent = hasData()
+                ? 'I can see your transactions and inventory — ask about cash flow, low stock, or trends.'
+                : "I can't give you an overview yet since nothing has been logged. Record a sale or expense first, then come back and ask me about it.";
+            showState('empty');
+            return;
+        }
+        showState('messages');
+        renderMessages();
+    }
+
+    async function handleSend() {
+        if (sending) return; // Òwò can take 10-15s+ to reply; the disabled input below is
+                              // what actually stops a second Enter/click during that wait --
+                              // this guard alone, with no visual feedback, just looked broken.
+        var text = userInput.value.trim();
+        if (!text || !currentBusiness) return;
+        sending = true;
+        userInput.value = '';
+        userInput.style.height = 'auto';
+        setInputEnabled(false);
+
+        // Optimistic -- the server persists the user turn itself on its end;
+        // this just avoids waiting on a round trip to show what was sent.
+        var userMessage = { id: 'local-' + Date.now(), role: 'user', text: text, createdAt: new Date().toISOString() };
+        messages = messages.concat([userMessage]);
+        showState('messages');
+        renderMessages();
+        showThinking(true);
+
+        var streamedText = '';
+        var gotFirstToken = false;
+        var proposalReceived = null;
+        var reportReceived = null;
+
+        await Owo.chatApi.stream(currentBusiness.id, text, {
+            onToken: function (chunk) {
+                if (!gotFirstToken) { gotFirstToken = true; showThinking(false); }
+                streamedText += chunk;
+                updateStreamingBubble(streamedText);
+            },
+            onProposal: function (data) {
+                proposalReceived = data;
+            },
+            onReport: function (data) {
+                reportReceived = data;
+            },
+            onError: function (msg) {
+                showThinking(false);
+                clearStreamingBubble();
+                messages = messages.concat([{
+                    id: 'err-' + Date.now(), role: 'ai',
+                    text: "Sorry, I couldn't reach Òwò's brain just now. Please try again.",
+                    createdAt: new Date().toISOString(),
+                }]);
+                renderMessages();
+            },
+            onDone: function () {
+                showThinking(false);
+                clearStreamingBubble();
+                if (streamedText) {
+                    messages = messages.concat([{ id: 'ai-' + Date.now(), role: 'ai', text: streamedText, createdAt: new Date().toISOString() }]);
+                }
+                if (proposalReceived) {
+                    messages = messages.concat([{
+                        id: proposalReceived.proposal_id,
+                        kind: 'proposal',
+                        proposalId: proposalReceived.proposal_id,
+                        items: proposalReceived.items || [],
+                        resolved: null,
+                    }]);
+                }
+                if (reportReceived) {
+                    messages = messages.concat([{
+                        id: 'report-' + (reportReceived.report_id || Date.now()),
+                        kind: 'report',
+                        periodLabel: reportReceived.period_label,
+                    }]);
+                }
+                renderMessages();
+            },
+        });
+
+        sending = false;
+        setInputEnabled(true);
+        userInput.focus();
+    }
+
+    sendBtn.addEventListener('click', handleSend);
+    userInput.addEventListener('input', function () {
+        userInput.style.height = '';
+        userInput.style.height = userInput.scrollHeight + 'px';
+    });
+    userInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleSend();
+        }
+    });
+
+    async function load(userId, business) {
+        currentUserId = userId;
+        currentBusiness = business;
+        var results = await Promise.all([
+            Owo.chatApi.history(business.id).catch(function () { return []; }),
+            Owo.transactionsApi.list(business.id).catch(function () { return []; }),
+            Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+        ]);
+        // Server-persisted history (chat_messages), replacing the old
+        // per-device localStorage copy -- same conversation now follows the
+        // business across devices/reinstalls instead of staying local.
+        // Any proposal card from a previous session doesn't survive a reload
+        // (proposals are intentionally in-memory-only, not persisted) -- the
+        // AI's own reply describing what it proposed is still in the
+        // history, the user just needs to re-ask for a fresh confirm card.
+        messages = results[0].map(function (row) {
+            return { id: row.id, role: row.role === 'user' ? 'user' : 'ai', text: row.content, createdAt: row.created_at };
+        });
+        currentTransactions = results[1];
+        currentInventory = results[2];
+        updateVisibleState();
+    }
+
+    Owo.onReady(function (ctx) {
+        if (!ctx.business) { showState('no-business'); setInputEnabled(false); return; }
+        load(ctx.userId, ctx.business);
+    });
+    Owo.onBusinessChanged(function (ctx) {
+        if (!ctx.business) { showState('no-business'); setInputEnabled(false); return; }
+        load(ctx.userId, ctx.business);
+    });
+})();
+</script>
 </body></html>

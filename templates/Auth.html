@@ -3,7 +3,8 @@
 <html class="light" lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Bookkeeper Pro - Authentication</title>
+<title>Òwò - Authentication</title>
+<link href="/static/favicon.png" rel="icon" type="image/png"/>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
@@ -128,6 +129,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="flex flex-col min-h-screen">
+{% include "_loading_screen.html" %}
 <!-- Auth Hero Section -->
 <main class="flex-grow flex items-center justify-center px-margin-mobile md:px-margin-desktop py-stack-lg relative overflow-hidden">
 <!-- Subtle Ambient Background Element -->
@@ -138,16 +140,16 @@
 <div class="w-full max-w-md z-10">
 <!-- Brand Logo -->
 <div class="flex flex-col items-center mb-stack-lg text-center">
-<div class="bg-primary text-on-primary w-12 h-12 flex items-center justify-center rounded-xl mb-4 shadow-sm">
-<span class="material-symbols-outlined text-3xl">account_balance_wallet</span>
+<div class="w-12 h-12 rounded-xl overflow-hidden mb-4 shadow-sm">
+<img src="/static/favicon.png" alt="Òwò" class="w-full h-full object-cover"/>
 </div>
-<h1 class="font-headline-md text-headline-md text-primary tracking-tight">Bookkeeper Pro</h1>
+<h1 class="font-headline-md text-headline-md text-primary tracking-tight">Òwò</h1>
 <p class="font-body-md text-body-md text-on-surface-variant mt-2">Fiscal precision for your business journey.</p>
 </div>
 <!-- Auth Card -->
 <div class="glass-panel rounded-xl shadow-sm p-8 bg-surface-container-lowest">
 <!-- Tab Toggle -->
-<div class="flex border-b border-outline-variant mb-stack-lg">
+<div class="flex border-b border-outline-variant mb-stack-lg" id="authTabBar">
 <button class="flex-1 py-3 font-title-lg text-title-lg transition-all duration-200 tab-active" id="loginTab" onclick="switchTab('login')">
                         Login
                     </button>
@@ -167,7 +169,7 @@
 <div class="space-y-2">
 <div class="flex justify-between items-center">
 <label class="font-label-md text-label-md text-on-surface-variant" for="login-password">Password</label>
-<a class="text-xs font-medium text-primary hover:underline" href="#">Forgot password?</a>
+<a class="text-xs font-medium text-primary hover:underline" href="#" id="forgotPasswordLink">Forgot password?</a>
 </div>
 <div class="relative">
 <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">lock</span>
@@ -211,6 +213,26 @@
                         Create Account
                         <span class="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">person_add</span>
 </button>
+</form>
+<!-- Forgot Password Form (Hidden by Default) -->
+<form class="hidden space-y-stack-md" id="forgotPasswordForm">
+<div>
+<p class="font-title-lg text-title-lg text-primary mb-1">Reset your password</p>
+<p class="font-body-md text-body-md text-on-surface-variant">Enter the email on your account — we'll send a link to reset your password.</p>
+</div>
+<div class="space-y-2">
+<label class="font-label-md text-label-md text-on-surface-variant" for="forgot-email">Email Address</label>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">mail</span>
+<input class="w-full pl-10 pr-4 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary focus:border-primary transition-all font-body-md text-body-md text-on-surface outline-none" id="forgot-email" placeholder="name@company.com" type="email"/>
+</div>
+</div>
+<p class="hidden font-body-md text-body-md" id="forgot-message" role="alert"></p>
+<button class="w-full bg-primary text-on-primary py-3 rounded-lg font-title-lg text-title-lg hover:bg-primary-container transition-colors shadow-md mt-4 flex items-center justify-center gap-2 group" type="submit">
+                        Send reset link
+                        <span class="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">send</span>
+</button>
+<button class="w-full text-center font-label-md text-label-md text-primary hover:underline py-1" id="backToLoginLink" type="button">Back to login</button>
 </form>
 <!-- Social Auth Separator -->
 <div class="mt-8 flex items-center gap-4">
@@ -274,6 +296,31 @@
                 signupTab.classList.add('tab-active');
                 signupTab.classList.remove('tab-inactive');
             }
+        }
+
+        function showForgotPassword() {
+            document.getElementById('authTabBar').classList.add('hidden');
+            document.getElementById('loginForm').classList.add('hidden');
+            document.getElementById('signupForm').classList.add('hidden');
+            document.getElementById('forgotPasswordForm').classList.remove('hidden');
+        }
+        function hideForgotPassword() {
+            document.getElementById('authTabBar').classList.remove('hidden');
+            document.getElementById('forgotPasswordForm').classList.add('hidden');
+            switchTab('login');
+        }
+        document.getElementById('forgotPasswordLink').addEventListener('click', function (e) {
+            e.preventDefault();
+            showForgotPassword();
+        });
+        document.getElementById('backToLoginLink').addEventListener('click', hideForgotPassword);
+
+        // If we just came back from a successful password reset, say so.
+        if (new URLSearchParams(window.location.search).get('reset') === 'success') {
+            const msg = document.getElementById('login-message');
+            msg.textContent = 'Your password has been updated — log in with your new password.';
+            msg.classList.remove('hidden', 'text-error');
+            msg.classList.add('text-on-tertiary-container');
         }
 
         // Micro-interaction for input fields
