@@ -12,8 +12,8 @@ Both talk to the same backend and the same Supabase project, so a business creat
 | Layer          | Choice                                                    |
 |----------------|-------------------------------------------------------------|
 | API framework  | FastAPI + Uvicorn                                          |
-| wa frontend    | Jinja2 (server-rendered HTML) + Tailwind (CDN) + vanilla JS |
-| wp frontend    | Expo Router + React Native + TypeScript                    |
+| wa frontend    | Jinja2 (server-rendered HTML) + Tailwind (CDN) + vanilla JS, installable as a PWA |
+| wp frontend    | Expo Router + React Native + TypeScript, built/distributed via EAS |
 | Database       | Supabase (Postgres) via `supabase-py`                      |
 | Auth           | Supabase Auth — JWTs verified locally (ES256, via Supabase's JWKS endpoint) |
 | Cache / rate limit | Redis (Upstash), async via `redis.asyncio`              |
@@ -39,7 +39,15 @@ run_dev.py        # dev server entrypoint -- use this instead of bare `uvicorn -
                    # (reload can hang mid-request when .venv gets written to)
 
 static/           # wa's JS + images, served at /static
+  manifest.json   # PWA manifest -- installable, name/icons/theme color
+  owo-sw.js       # app-shell-only service worker, registered from /owo-sw.js (see main.py)
+                   # so its scope is "/" -- never caches API data, see its own header comment
+  icons/          # PWA icons (192/512)
 templates/        # wa's Jinja2 HTML pages
+  _sidebar.html       # desktop-only chrome: left nav + account avatar/popup
+  _biz_drawer.html    # mobile-only business switcher drawer (wp-palette reskin)
+  _loading_screen.html   # the branded "app just opened" / business-switch overlay
+  _offline_banner.html   # small non-blocking "you're offline" bar
 migrations/       # one-off SQL run directly against Supabase (already applied there --
                    # kept here as history, not re-run automatically)
 tests/            # pytest -- auth-guard coverage (see tests/conftest.py)
@@ -49,6 +57,7 @@ mobile/           # wp -- the Expo/React Native app (its own package.json, own R
                    # docs in mobile/AGENTS.md / mobile/CLAUDE.md)
   app/            # Expo Router screens (file-based routing)
   src/            # components, hooks, lib, store, types
+  eas.json        # EAS build profiles (development/preview/production) + OTA update channels
 ```
 
 ### The pattern for adding a new backend feature
@@ -116,6 +125,12 @@ Set `EXPO_PUBLIC_API_BASE_URL` in `mobile/.env` to your dev machine's **LAN IP**
 npx expo start
 ```
 
+## Deployment
+
+- **Backend + wa**: deployed to [Render](https://render.com) as a persistent web service (not a serverless function) — `/chat/stream` streams tokens over Server-Sent Events, which needs a long-lived connection serverless platforms like Vercel cap or cut short. Render's free tier idles the service down after ~15 min with no requests and cold-starts on the next one (~30-60s); that's also why key-exhaustion tracking lives in Redis rather than process memory (see "The chat agent" below).
+- **wp**: built and distributed via [EAS](https://expo.dev) (`mobile/eas.json`). `eas build --profile preview --platform android` produces an internal-distribution APK for testers (not a Play Store build). `expo-updates` is configured, so a JS-only change afterward ships via `eas update --branch preview` — testers get it on next app open, no new APK needed. A new build is only required again for a native-config or native-dependency change.
+- `mobile/.env`'s `EXPO_PUBLIC_API_BASE_URL` has to point at the deployed backend's real URL for a build testers will actually use — `http://127.0.0.1:8000` (the local-dev default) only works on the machine running it.
+
 ## Routes
 
 **Pages** (`main.py`, server-rendered HTML — wa):
@@ -165,9 +180,15 @@ async def something(user_id: str = Depends(get_current_user)):
 
 `cache.py` is a thin async wrapper (`redis.asyncio`) over Upstash Redis: read-through caching for businesses/transactions/inventory/chat history, invalidated on every write. `rate_limit.py` is a Redis-backed fixed-window limiter (120 req/min/IP by default) applied as middleware — it fails open (lets requests through) if Redis is unreachable, so a cache outage degrades performance, not availability.
 
+## wa as a PWA
+
+`static/manifest.json` + `static/owo-sw.js` make wa installable (Add to Home Screen / desktop install prompt). The service worker is **app-shell only** — it precaches the 5 app pages and wa's own static JS/CSS/images so a repeat load is fast and the install criteria are met, but every FastAPI route (transactions, inventory, businesses, chat, reports, auth) is always a live passthrough `fetch()`, never served from cache. For a financial app, a stale cached balance is worse than no offline support at all, so that line is deliberate — this is "the app shell loads instantly," not "browse your data offline." `_offline_banner.html` (a small non-blocking bar) and `_loading_screen.html`'s cold-start note both key off `navigator.onLine` for the times there genuinely is nothing to show yet.
+
 ## The chat agent
 
 `chatlogic.py` builds a LangGraph ReAct agent per request, scoped to one `business_id` via closure (the model can never choose which business to read/write). Read tools (`get_transactions`, `get_inventory`, `get_report`) execute immediately; write tools (`propose_transaction`, `propose_inventory_item`, `propose_inventory_adjustment`) only ever *prepare* a proposal — every write requested in one message collapses into a single confirmation card the user approves in the app, and the actual database write only happens via a dedicated confirm endpoint, never automatically. `generate_report` is the one exception (it saves immediately — it's read-derived, not a financial write). See the module's own docstring and `_TOOL_PROTOCOL_PROMPT` for the full contract.
+
+**Gemini key failover.** `GEMINI_API_KEY` can hold several comma-separated keys; `_pick_gemini_key` skips whichever are currently marked exhausted (a flag in Redis, ~24h TTL — not in-process memory, since Render's free/starter tier idles the service down and a restart would otherwise forget a key was exhausted long before its quota actually resets). If Gemini rate-limits the key a turn is using and nothing has reached the user yet, `/chat/stream` retries once with a different key before falling back to the same "can't reach Òwò's brain" message both frontends already show for any chat failure.
 
 ## Testing & CI
 
