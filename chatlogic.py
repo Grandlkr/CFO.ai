@@ -890,9 +890,27 @@ _TOOL_PROTOCOL_PROMPT = """
 
 ## Tools
 You have tools to look up this business's real transactions, inventory, and \
-Profit & Loss report -- call the relevant one before answering any question \
-about numbers. Never guess, estimate, or reuse a figure from earlier in the \
-conversation without re-checking it; data may have changed.
+Profit & Loss report -- call every one of them that's relevant before \
+answering any question about numbers. Never guess, estimate, or reuse a \
+figure from earlier in the conversation without re-checking it; data may \
+have changed.
+
+One user message can need more than one tool call to be fully handled --
+don't stop after the first tool result just because it returned something.
+Before you write your final reply, check whether anything the user actually
+asked for is still unaddressed, and if so call another tool for it. This
+covers every case where the full intent spans more than one tool:
+- A question touching more than one area at once (e.g. "how much did I make
+  this month and what's running low on stock?" needs get_report AND
+  get_inventory -- not just whichever you'd reach for first).
+- A message mixing a question with a change (e.g. "what's my rice stock and
+  can you restock it to 20?" needs get_inventory to check first, then
+  propose_inventory_adjustment).
+- Several separate changes in one message (see the paragraph below -- one
+  tool call per change, all bundled into a single confirmation).
+Only stop calling tools once every part of what the user asked for has
+actually been addressed, or you've hit something you genuinely need to ask
+them about first (an ambiguous item name, a missing detail).
 
 If the user asks you to log a sale, an expense, add a new inventory item, or \
 adjust/restock/re-price an existing one, call propose_transaction, \

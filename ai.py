@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from google import genai
 from google.genai import types
 from langchain_core.messages import AIMessageChunk, ToolMessage
+from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel
 
 import chatlogic
@@ -77,6 +78,19 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
             async for chunk, meta in agent.astream(
                 {"messages": history_messages},
                 stream_mode="messages",
+                # Explicit rather than relying on whatever LangGraph's own
+                # default happens to be (it's varied across versions -- some
+                # default as low as 25, which is only ~12 LLM<->tool rounds).
+                # One user message can legitimately need many tool calls --
+                # several separate changes, a question spanning transactions
+                # + inventory + a report, or a read followed by a write --
+                # and the prompt (_TOOL_PROTOCOL_PROMPT) now explicitly tells
+                # the model to keep calling tools until the whole intent is
+                # covered. 60 steps is ~30 LLM<->tool rounds, comfortably
+                # above anything a real chat message would need, while still
+                # bounding a genuine runaway-loop bug rather than leaving it
+                # unbounded.
+                config={"recursion_limit": 60},
             ):
                 # isinstance, not a type(chunk).__name__ string compare --
                 # narrows chunk's type for the .content access below too,
@@ -123,6 +137,12 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
                 yield _sse("proposal", proposal_payload)
 
             yield _sse("done", {"proposal": proposal_payload})
+        except GraphRecursionError:
+            # Hit the recursion_limit above (60 steps, ~30 LLM<->tool
+            # rounds) -- LangGraph's own exception message is a generic
+            # troubleshooting-doc pointer, not something to show a chat user.
+            print(f"Chat agent hit recursion_limit for business {body.business_id} -- message may have needed an unusually large number of tool calls.")
+            yield _sse("error", {"message": "That request needed more steps than I could take in one go -- try breaking it into smaller messages."})
         except Exception as exc:
             # Unlike main.py's global handler, an exception raised inside a
             # StreamingResponse generator never reaches it -- the HTTP status
