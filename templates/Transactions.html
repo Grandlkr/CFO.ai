@@ -482,6 +482,14 @@
                     const proceed = window.confirm('Only ' + match.quantity + ' unit(s) of "' + match.name + '" are in stock, but you are selling ' + qty + '. Continue anyway?');
                     if (!proceed) { submitting = false; return; }
                 }
+                // Selling below what the item cost to stock -- almost
+                // always a mistake (a mistyped price, or the wrong item
+                // picked), so it's worth catching before it's saved rather
+                // than silently accepting a loss-making sale.
+                if (match && type === 'sale' && match.cost_price > 0 && price < match.cost_price) {
+                    const proceed = window.confirm('"' + match.name + '" costs ' + Owo.formatCurrency(match.cost_price, business.currency) + ' per unit, but you\'re selling it for ' + Owo.formatCurrency(price, business.currency) + ' -- that\'s a loss. Continue anyway?');
+                    if (!proceed) { submitting = false; return; }
+                }
             }
 
             const amount = Math.round(qty * price * 100) / 100;

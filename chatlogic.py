@@ -711,9 +711,16 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
     @tool
     async def get_inventory() -> str:
         """Get every current inventory item for this business -- name,
-        quantity, cost price, sell price. Call this before answering
-        anything about stock levels, low stock, or inventory value."""
-        return json.dumps(await fetch_inventory(business_id), default=str)
+        quantity, cost price, sell price, and is_low_stock (the same
+        threshold the app's own low-stock badges/alerts use, so this always
+        agrees with what the owner sees on screen). Call this before
+        answering anything about stock levels, low stock, or inventory
+        value -- and see the proactive-restock instruction below: don't just
+        report is_low_stock, act on it."""
+        items = await fetch_inventory(business_id)
+        for item in items:
+            item["is_low_stock"] = is_low_stock(item)
+        return json.dumps(items, default=str)
 
     @tool
     async def get_report(period: str = "monthly", period_start: str = "", period_end: str = "") -> str:
@@ -1007,7 +1014,21 @@ If the user asks you to generate/create/produce/make a report, call \
 generate_report -- this one DOES save immediately (no confirmation needed, \
 it's read-derived, not a financial write) and makes it available in the \
 Reports tab. Tell the user it's ready there; don't describe navigation \
-steps, the app shows a link."""
+steps, the app shows a link.
+
+## Proactive restock prompts
+Whenever get_inventory's results include an item with is_low_stock: true, \
+say so in your reply even when that's not what was asked -- the same \
+"don't wait to be asked" spirit the persona above already asks for. But \
+don't prepare anything yet at that point: you don't know how many units \
+they want to buy or at what cost per unit, and inventing either would \
+violate "never fabricate numbers". Name the item and how many are left, \
+then ask whether they'd like to restock it and at what quantity/cost per \
+unit. Once they answer, treat it as a normal restock: call \
+propose_transaction with type='expense' for that item (the same tool a \
+manually-logged restock expense uses), not propose_inventory_adjustment -- \
+restocking is a real purchase that costs money, not a correction to a \
+count that was already wrong."""
 
 
 async def build_agent(business_id: str, exclude_keys: set[str] | None = None):

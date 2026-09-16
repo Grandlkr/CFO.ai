@@ -120,6 +120,20 @@ export default function NewTransactionScreen() {
         });
         if (!proceed) return 'skipped';
       }
+
+      // Selling below what the item cost to stock -- almost always a
+      // mistake (a mistyped price, or the wrong item picked), so it's worth
+      // catching before it's saved rather than silently accepting a
+      // loss-making sale.
+      if (match && entry.type === 'sale' && match.cost_price > 0 && priceNum < match.cost_price) {
+        const proceed = await confirm({
+          title: 'Selling below cost',
+          message: `"${match.name}" costs ${formatCurrency(match.cost_price, currency)} per unit, but you're selling it for ${formatCurrency(priceNum, currency)} — that's a loss. Continue anyway?`,
+          confirmLabel: 'Sell Anyway',
+          danger: true,
+        });
+        if (!proceed) return 'skipped';
+      }
     }
 
     await submitTransaction(userId, businessId, {
