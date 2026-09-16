@@ -1,5 +1,6 @@
+import { Image } from 'expo-image';
 import React from 'react';
-import { Image, ImageBackground, StyleSheet, View } from 'react-native';
+import { ImageBackground, StyleSheet, View } from 'react-native';
 import { colors, radius } from '../lib/theme';
 
 // The app's own "just opened" splash -- shown only while app/index.tsx's

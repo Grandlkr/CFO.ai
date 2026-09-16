@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import React, { useEffect, useMemo } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { formatCurrency } from '../lib/format';
 import { findExactMatch, normalizeName } from '../lib/inventoryMatch';
 import { colors, radius, spacing, typography } from '../lib/theme';
@@ -41,6 +41,26 @@ interface Props {
 export function TransactionEntryForm({ value, index, inventory, currency, onChange, onRemove }: Props) {
   const exactMatch = useMemo(() => findExactMatch(inventory, value.itemName), [inventory, value.itemName]);
 
+  // Sliding indicator behind the Sale/Expense labels, same idea as wa's:
+  // one element whose position IS the entire "which one is active" signal,
+  // animated rather than an instant background swap. Measured in real
+  // pixels (not a percentage transform) since that's the reliable way to
+  // animate translateX with the RN Animated API across platforms.
+  const [trackWidth, setTrackWidth] = useState(0);
+  const indicatorX = useRef(new Animated.Value(0)).current;
+  // trackWidth (from onLayout) is the row's OUTER width, including its own
+  // 4px padding on each side -- the indicator's actual slot width is that
+  // minus the padding, halved.
+  const slotWidth = Math.max(0, trackWidth - 8) / 2;
+  useEffect(() => {
+    if (!slotWidth) return;
+    Animated.timing(indicatorX, {
+      toValue: value.type === 'sale' ? 0 : slotWidth,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [value.type, slotWidth, indicatorX]);
+
   const suggestions = useMemo(() => {
     const q = normalizeName(value.itemName);
     if (!q) return [];
@@ -69,9 +89,14 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
         ) : null}
       </View>
 
-      <View style={styles.toggleRow}>
+      <View style={styles.toggleRow} onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
+        {slotWidth > 0 ? (
+          <Animated.View
+            style={[styles.toggleIndicator, { width: slotWidth, transform: [{ translateX: indicatorX }] }]}
+          />
+        ) : null}
         {(['sale', 'expense'] as TransactionType[]).map((t) => (
-          <Pressable key={t} onPress={() => onChange({ type: t })} style={[styles.toggleButton, value.type === t && styles.toggleButtonActive]}>
+          <Pressable key={t} onPress={() => onChange({ type: t })} style={styles.toggleButton}>
             <Text style={[styles.toggleText, value.type === t && styles.toggleTextActive]}>{t === 'sale' ? 'Sale' : 'Expense'}</Text>
           </Pressable>
         ))}
@@ -87,7 +112,19 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
         {suggestions.length > 0 ? (
           <View style={styles.suggestions}>
             {suggestions.map((s) => (
-              <Pressable key={s.id} onPress={() => onChange({ itemName: s.name })} style={styles.suggestionRow}>
+              <Pressable
+                key={s.id}
+                onPress={() => {
+                  // Prefill from the item's own logged price -- a Sale
+                  // suggests its sell price, an Expense (restocking that
+                  // item) suggests its cost price -- staying a plain,
+                  // still-editable value so a one-off different price is
+                  // just a normal edit, not fighting an auto-fill.
+                  const suggestedPrice = value.type === 'sale' ? s.sell_price : s.cost_price;
+                  onChange({ itemName: s.name, ...(suggestedPrice != null ? { unitPrice: String(suggestedPrice) } : {}) });
+                }}
+                style={styles.suggestionRow}
+              >
                 <Text style={styles.suggestionText}>{s.name}</Text>
                 <Text style={styles.suggestionSub}>{s.quantity} in stock</Text>
               </Pressable>
@@ -145,9 +182,19 @@ const styles = StyleSheet.create({
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   entryLabel: { ...typography.label, color: colors.onSurfaceVariant, textTransform: 'uppercase' },
-  toggleRow: { flexDirection: 'row', gap: spacing.xs, backgroundColor: colors.surfaceContainerLowest, borderRadius: radius.full, padding: 4 },
+  // No gap between the two buttons on purpose -- the indicator's width is
+  // exactly half the track, so it lines up perfectly under whichever button
+  // is active with no extra math for a gap to account for.
+  toggleRow: { position: 'relative', flexDirection: 'row', backgroundColor: colors.surfaceContainerLowest, borderRadius: radius.full, padding: 4 },
+  toggleIndicator: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainer,
+  },
   toggleButton: { flex: 1, paddingVertical: spacing.sm + 2, borderRadius: radius.full, alignItems: 'center' },
-  toggleButtonActive: { backgroundColor: colors.surfaceContainer },
   toggleText: { ...typography.title, color: colors.onSurfaceVariant },
   toggleTextActive: { color: colors.primary },
   field: { gap: spacing.xs },

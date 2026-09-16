@@ -1,6 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatCurrency } from '../lib/format';
 import { isLowStock } from '../lib/inventoryMatch';
 import { colors, radius, spacing, typography } from '../lib/theme';
@@ -15,8 +16,12 @@ interface Props {
 
 export function InventoryCard({ item, currency, onPress }: Props) {
   const lowStock = isLowStock(item);
+  const exhausted = item.quantity <= 0;
   return (
-    <Pressable onPress={onPress} disabled={!onPress}>
+    // Grayscale, not disabled -- onPress stays wired either way so a
+    // depleted item is still one tap from being restocked or re-priced;
+    // this is purely a "reads as empty at a glance" visual treatment.
+    <Pressable onPress={onPress} disabled={!onPress} style={exhausted ? styles.exhausted : undefined}>
       <Card style={[styles.card, lowStock && styles.lowStockCard]}>
         <View style={styles.row}>
           <View style={styles.left}>
@@ -28,7 +33,11 @@ export function InventoryCard({ item, currency, onPress }: Props) {
               </View>
             )}
             <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-            {lowStock ? (
+            {exhausted ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>Out of Stock</Text>
+              </View>
+            ) : lowStock ? (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>Low Stock</Text>
               </View>
@@ -54,6 +63,7 @@ export function InventoryCard({ item, currency, onPress }: Props) {
 const styles = StyleSheet.create({
   card: { marginBottom: spacing.sm, gap: spacing.sm },
   lowStockCard: { borderColor: colors.errorContainer },
+  exhausted: { filter: [{ grayscale: 1 }], opacity: 0.75 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   left: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1, minWidth: 0 },
   thumb: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: colors.surfaceContainer },

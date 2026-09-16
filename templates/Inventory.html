@@ -304,11 +304,16 @@
 
             items.forEach(function (item) {
                 const low = Owo.isLowStock(item);
+                const exhausted = item.quantity <= 0;
                 const card = document.createElement('div');
+                // Grayscale, not disabled -- still fully tappable to restock
+                // or re-price; the point is just to read as "empty" at a
+                // glance in a list of otherwise-colorful item photos/badges.
                 card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border ' +
                     (low ? 'border-error-container max-md:border-wp-error-container' : 'border-outline-variant max-md:border-wp-outline-variant') +
+                    (exhausted ? ' grayscale opacity-75' : '') +
                     ' p-stack-md rounded-xl max-md:rounded-wp-lg transition-all hover:shadow-sm cursor-pointer';
-                card.title = 'Tap to edit';
+                card.title = exhausted ? 'Out of stock -- tap to restock' : 'Tap to edit';
                 const thumb = item.image_url
                     ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" src="' + Owo.escapeHtml(item.image_url) + '"/>'
                     : '<div class="w-12 h-12 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[22px]">inventory_2</span></div>';
@@ -316,7 +321,7 @@
                     '<div class="flex justify-between items-start gap-3">' +
                     thumb +
                     '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(item.name) + '</h3>' +
-                    (low ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Low Stock</span>' : '') +
+                    (exhausted ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Out of Stock</span>' : low ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Low Stock</span>' : '') +
                     '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">QTY: ' + String(item.quantity).padStart(2, '0') + '</p></div>' +
                     '</div>' +
                     '<div class="mt-4 pt-4 border-t border-outline-variant max-md:border-wp-outline-variant grid grid-cols-2">' +

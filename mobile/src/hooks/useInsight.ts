@@ -2,14 +2,27 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { chatApi } from '../lib/api';
 import { buildInsightPrompt } from '../lib/chatContext';
+import { isLowStock } from '../lib/inventoryMatch';
 import { insightStorage } from '../lib/storage';
 import type { DashboardInsight, InventoryItem, Transaction } from '../types';
 import { useBusiness } from './useBusiness';
 
+// A cheap proxy for "has anything Òwò would comment on actually changed" --
+// transaction/item counts alone would miss an edited amount with no new row,
+// so the running total is folded in too. This is what makes the insight
+// auto-refresh once there's something new to say, instead of the old
+// behavior of generating exactly once per business ever and then sitting
+// there stale no matter how many sales got logged afterward.
+function computeFingerprint(transactions: Transaction[], inventory: InventoryItem[]): string {
+  const txSum = transactions.reduce((s, t) => s + t.amount, 0);
+  const lowStockCount = inventory.filter(isLowStock).length;
+  return `${transactions.length}:${inventory.length}:${lowStockCount}:${Math.round(txSum * 100)}`;
+}
+
 // Powers the Dashboard's Insights card. Cached per business (not re-generated
 // on every screen visit — a Gemini "thinking" call costs several seconds and
-// real quota) and only regenerated when the user asks, or automatically
-// once the very first time a business has real data to reason about.
+// real quota) and only regenerated when the user asks, or automatically once
+// the data it was generated from is no longer current.
 export function useInsight(transactions: Transaction[], inventory: InventoryItem[]) {
   const { session } = useAuth();
   const { profile } = useBusiness();
@@ -51,7 +64,11 @@ export function useInsight(transactions: Transaction[], inventory: InventoryItem
     try {
       const prompt = buildInsightPrompt(transactions, inventory, profile.name, profile.currency);
       const { reply } = await chatApi.send(prompt);
-      const next: DashboardInsight = { text: reply.trim(), generatedAt: new Date().toISOString() };
+      const next: DashboardInsight = {
+        text: reply.trim(),
+        generatedAt: new Date().toISOString(),
+        fingerprint: computeFingerprint(transactions, inventory),
+      };
       setInsight(next);
       await insightStorage.set(userId, businessId, next);
     } catch (e) {
@@ -61,13 +78,18 @@ export function useInsight(transactions: Transaction[], inventory: InventoryItem
     }
   }, [userId, businessId, profile, hasData, transactions, inventory]);
 
-  // Auto-generate exactly once per business: the first time this business
-  // has data but has never had an insight generated for it before.
+  // Auto-generate whenever this business has data but no insight cached for
+  // it yet, OR the cached one's fingerprint no longer matches the current
+  // transactions/inventory (new sale, new expense, an edited amount, stock
+  // moving in or out of low-stock -- anything Òwò would actually have
+  // something new to say about).
   useEffect(() => {
-    if (loadedFor !== businessId || !userId || !hasData || insight || loading) return;
+    if (loadedFor !== businessId || !userId || !hasData || loading) return;
+    const fingerprint = computeFingerprint(transactions, inventory);
+    if (insight?.fingerprint === fingerprint) return;
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadedFor, businessId, userId, hasData, insight]);
+  }, [loadedFor, businessId, userId, hasData, insight, transactions, inventory]);
 
   return { insight, loading, error, hasData, refresh };
 }

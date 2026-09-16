@@ -19,6 +19,25 @@
 // throughout the templates.
 const CACHE_VERSION = 'owo-shell-v1';
 
+// Separate cache, separate lifetime -- business logos and inventory item
+// photos (Supabase Storage, a different origin entirely, so the app-shell
+// logic below never touches them on its own). Cache-first is safe here in
+// a way it wouldn't be for anything else in this app: every upload gets a
+// fresh UUID filename specifically so a re-upload is never served stale
+// (see businesses.py's upload_business_logo comment) -- so a URL already in
+// this cache can never actually be showing outdated bytes, only ever a
+// picture that's since been replaced by a different URL, which simply
+// isn't requested anymore. This is what makes "switch business, switch
+// back, switch to Stock" not re-fetch the same logo/photo every single
+// time. No eviction policy yet -- fine while this is a handful of images
+// per business, would want one if that stops being true.
+const IMAGE_CACHE = 'owo-images-v1';
+const SUPABASE_STORAGE_HOST = 'twymrdyknhrijlzwpvpt.supabase.co';
+
+function isCacheableStorageImage(url) {
+  return url.hostname === SUPABASE_STORAGE_HOST && url.pathname.startsWith('/storage/v1/object/public/');
+}
+
 const SHELL_URLS = [
   '/dashboard',
   '/transactions',
@@ -47,7 +66,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_VERSION && k !== IMAGE_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -66,9 +85,37 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return; // never intersect a write
 
   const url = new URL(req.url);
+
+  if (isCacheableStorageImage(url)) {
+    // Cache-first, not stale-while-revalidate -- see IMAGE_CACHE's own
+    // comment above for why that's safe here specifically. A cache hit
+    // means never touching the network again for that exact logo/photo,
+    // which is the actual "don't reload every screen" fix.
+    event.respondWith(
+      caches.open(IMAGE_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            // A plain <img src> with no crossorigin attribute -- every
+            // logo/photo <img> in this app -- fetches as mode "no-cors",
+            // so a successful cross-origin response comes back opaque:
+            // status 0, ok always false, unreadable, but still perfectly
+            // real and still exactly what should get cached (that's the
+            // normal, intentional way to cache cross-origin <img> requests
+            // in a service worker). Checking res.ok here would silently
+            // skip caching every single one of these.
+            if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
+
   if (!isAppShellRequest(url)) {
     // Every FastAPI data/auth route (including /chat/stream's SSE) and every
-    // cross-origin request -- untouched passthrough, no caching involved.
+    // other cross-origin request -- untouched passthrough, no caching involved.
     return;
   }
 

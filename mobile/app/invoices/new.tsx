@@ -2,25 +2,27 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../../src/components/Button';
 import { DateField } from '../../src/components/DateField';
 import { TextField } from '../../src/components/TextField';
 import { useBusiness } from '../../src/hooks/useBusiness';
+import { useLedger } from '../../src/hooks/useLedger';
 import { formatCurrency } from '../../src/lib/format';
 import { goBackOrReplace } from '../../src/lib/navigation';
 import { colors, radius, spacing, typography } from '../../src/lib/theme';
 
 interface LineItem {
   id: string;
+  itemId: string;
   description: string;
   quantity: string;
   unitPrice: string;
 }
 
 function newLine(): LineItem {
-  return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, description: '', quantity: '1', unitPrice: '' };
+  return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, itemId: '', description: '', quantity: '1', unitPrice: '' };
 }
 
 // Frontend-only invoice flow: no backend endpoint persists or renders
@@ -28,12 +30,16 @@ function newLine(): LineItem {
 // expo-print and hands it off through the share sheet. Nothing is saved.
 export default function NewInvoiceScreen() {
   const { profile } = useBusiness();
+  const { inventory } = useLedger();
   const [recipient, setRecipient] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<LineItem[]>([newLine()]);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  // Which line's item picker is open, if any -- one shared modal for every
+  // line rather than one per row.
+  const [pickerForLineId, setPickerForLineId] = useState<string | null>(null);
 
   const currency = profile?.currency ?? 'NGN';
 
@@ -90,6 +96,7 @@ export default function NewInvoiceScreen() {
   }
 
   return (
+    <>
     <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>New Invoice</Text>
@@ -111,7 +118,20 @@ export default function NewInvoiceScreen() {
 
       {lines.map((line) => (
         <View key={line.id} style={styles.lineCard}>
-          <TextField label="Description" value={line.description} onChangeText={(v) => updateLine(line.id, { description: v })} placeholder="Item or service" />
+          {/* A picker, not free text -- constrains an invoice to stock the
+              business actually has, instead of letting someone type in
+              anything (including an item that doesn't exist, or no longer
+              does). Mirrors the currency picker pattern already used
+              elsewhere (onboarding.tsx, AddBusinessModal.tsx). */}
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>ITEM</Text>
+            <Pressable style={styles.picker} onPress={() => setPickerForLineId(line.id)}>
+              <Text style={[styles.pickerText, !line.description && styles.pickerPlaceholder]} numberOfLines={1}>
+                {line.description || 'Select an item…'}
+              </Text>
+              <MaterialIcons name="expand-more" size={20} color={colors.onSurfaceVariant} />
+            </Pressable>
+          </View>
           <View style={styles.row}>
             <View style={styles.flexField}>
               <TextField label="Qty" value={line.quantity} onChangeText={(v) => updateLine(line.id, { quantity: v })} keyboardType="numeric" />
@@ -136,6 +156,43 @@ export default function NewInvoiceScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button title="Generate & Share PDF" onPress={handleGenerate} loading={generating} />
     </KeyboardAwareScrollView>
+
+      <Modal visible={pickerForLineId !== null} transparent animationType="fade" onRequestClose={() => setPickerForLineId(null)}>
+        <Pressable style={styles.pickerOverlay} onPress={() => setPickerForLineId(null)}>
+          <View style={styles.pickerCard}>
+            <Text style={styles.pickerCardTitle}>Select an item</Text>
+            <ScrollView>
+              {inventory.length === 0 ? (
+                <Text style={styles.pickerEmpty}>No stock items yet — add some in Stock first.</Text>
+              ) : (
+                inventory.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    style={styles.pickerOption}
+                    onPress={() => {
+                      if (pickerForLineId) {
+                        updateLine(pickerForLineId, {
+                          itemId: item.id,
+                          description: item.name,
+                          // Prefill from the item's sell price -- same
+                          // "logged price, still editable" behavior as the
+                          // Sale form's own autocomplete.
+                          unitPrice: item.sell_price != null ? String(item.sell_price) : lines.find((l) => l.id === pickerForLineId)?.unitPrice ?? '',
+                        });
+                      }
+                      setPickerForLineId(null);
+                    }}
+                  >
+                    <Text style={styles.pickerOptionText}>{item.name}</Text>
+                    <Text style={styles.pickerOptionSub}>{item.quantity} in stock</Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -204,6 +261,28 @@ const styles = StyleSheet.create({
   addLineButton: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   addLineText: { ...typography.label, color: colors.primary },
   lineCard: { gap: spacing.sm, backgroundColor: colors.surfaceContainerLow, borderRadius: radius.md, padding: spacing.md },
+  field: { gap: spacing.xs },
+  fieldLabel: { ...typography.label, color: colors.onSurfaceVariant, textTransform: 'uppercase' },
+  picker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 4,
+  },
+  pickerText: { ...typography.body, color: colors.onSurface, flex: 1, minWidth: 0 },
+  pickerPlaceholder: { color: colors.onSurfaceVariant },
+  pickerOverlay: { flex: 1, backgroundColor: 'rgba(43, 33, 24, 0.4)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+  pickerCard: { width: '100%', maxWidth: 340, maxHeight: '70%', backgroundColor: colors.surfaceContainerLowest, borderRadius: radius.lg, padding: spacing.md },
+  pickerCardTitle: { ...typography.title, color: colors.primary, marginBottom: spacing.sm },
+  pickerEmpty: { ...typography.bodySm, color: colors.onSurfaceVariant, padding: spacing.md, textAlign: 'center' },
+  pickerOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm + 4, paddingHorizontal: spacing.sm, borderRadius: radius.md },
+  pickerOptionText: { ...typography.body, color: colors.onSurface, flex: 1, minWidth: 0 },
+  pickerOptionSub: { ...typography.bodySm, color: colors.onSurfaceVariant },
   row: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' },
   flexField: { flex: 1, minWidth: 0 },
   removeButton: { padding: spacing.sm },

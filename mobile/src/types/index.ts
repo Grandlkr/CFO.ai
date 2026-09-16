@@ -79,6 +79,12 @@ export interface BusinessProfile {
 export interface DashboardInsight {
   text: string;
   generatedAt: string; // ISO timestamp
+  // Cheap proxy for "the data this was generated from" (see useInsight.ts's
+  // computeFingerprint) -- lets a cached insight be recognized as stale once
+  // new transactions/inventory changes actually exist, instead of only ever
+  // regenerating once per business for its whole lifetime. Optional so an
+  // insight cached before this field existed doesn't crash reading it back.
+  fingerprint?: string;
 }
 
 export interface ChatMessage {

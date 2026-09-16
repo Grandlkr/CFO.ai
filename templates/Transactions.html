@@ -182,10 +182,21 @@
 </button>
 </div>
 <div class="space-y-6">
-<!-- Toggle Switch -->
-<div class="bg-surface-container-low max-md:bg-wp-surface-container-low p-1 rounded-full flex gap-1 border border-outline-variant max-md:border-wp-outline-variant">
-<button class="flex-1 py-2 rounded-full font-title-lg bg-surface-container-lowest max-md:bg-wp-surface-container-lowest text-primary max-md:text-wp-primary shadow-sm transition-all" id="toggleSale" type="button">Sale</button>
-<button class="flex-1 py-2 rounded-full font-title-lg text-on-surface-variant max-md:text-wp-on-surface-variant hover:bg-surface-container-highest transition-all" id="toggleExpense" type="button">Expense</button>
+<!-- Toggle Switch -- a real sliding indicator (one element, one class
+     toggled on it) rather than recoloring both buttons' backgrounds, so
+     there's exactly one place that can ever disagree with `type` instead of
+     needing base AND max-md: classes kept in sync by hand on two buttons
+     (that's what silently broke this at mobile width before: the max-md:
+     classes were static HTML, and the old JS only ever toggled the base/
+     desktop ones, so the mobile indicator was frozen on "Sale" regardless
+     of the real selection). No gap between the buttons on purpose -- the
+     indicator's own width is exactly half the track's inner box, so
+     translate-x-full (100% of ITS OWN width) lands it exactly in the other
+     slot no matter the track's actual pixel width. -->
+<div class="relative bg-surface-container-low max-md:bg-wp-surface-container-low p-1 rounded-full flex border border-outline-variant max-md:border-wp-outline-variant">
+<div class="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest shadow-sm transition-transform duration-200 ease-out" id="txTypeIndicator"></div>
+<button class="relative z-10 flex-1 py-2 rounded-full font-title-lg text-primary max-md:text-wp-primary transition-colors duration-200" id="toggleSale" type="button">Sale</button>
+<button class="relative z-10 flex-1 py-2 rounded-full font-title-lg text-on-surface-variant max-md:text-wp-on-surface-variant transition-colors duration-200" id="toggleExpense" type="button">Expense</button>
 </div>
 <!-- Item / Commodity Name -->
 <div class="space-y-2 relative">
@@ -288,6 +299,7 @@
     const formContainer = document.getElementById('formContainer');
     const toggleSale = document.getElementById('toggleSale');
     const toggleExpense = document.getElementById('toggleExpense');
+    const typeIndicator = document.getElementById('txTypeIndicator');
     const itemNameInput = document.getElementById('txItemName');
     const suggestionsBox = document.getElementById('txSuggestions');
     const quantityInput = document.getElementById('txQuantity');
@@ -314,14 +326,19 @@
     function setType(t) {
         type = t;
         const saleActive = t === 'sale';
-        toggleSale.classList.toggle('bg-surface-container-lowest', saleActive);
+        // One class, one element -- the sliding indicator itself is the
+        // entire "which one is active" signal, so there's nothing left for
+        // a base/max-md: pair to fall out of sync on (see the markup's own
+        // comment for what that used to cause at mobile width).
+        typeIndicator.classList.toggle('translate-x-full', !saleActive);
         toggleSale.classList.toggle('text-primary', saleActive);
-        toggleSale.classList.toggle('shadow-sm', saleActive);
+        toggleSale.classList.toggle('max-md:text-wp-primary', saleActive);
         toggleSale.classList.toggle('text-on-surface-variant', !saleActive);
-        toggleExpense.classList.toggle('bg-surface-container-lowest', !saleActive);
+        toggleSale.classList.toggle('max-md:text-wp-on-surface-variant', !saleActive);
         toggleExpense.classList.toggle('text-primary', !saleActive);
-        toggleExpense.classList.toggle('shadow-sm', !saleActive);
+        toggleExpense.classList.toggle('max-md:text-wp-primary', !saleActive);
         toggleExpense.classList.toggle('text-on-surface-variant', saleActive);
+        toggleExpense.classList.toggle('max-md:text-wp-on-surface-variant', saleActive);
         restockRow.classList.toggle('hidden', saleActive);
         if (!saleActive) updateRestockDefault();
     }
@@ -366,6 +383,16 @@
                 row.addEventListener('click', function () {
                     itemNameInput.value = m.name;
                     suggestionsBox.classList.add('hidden');
+                    // Prefill from the item's own logged price -- a Sale
+                    // suggests its sell price, an Expense (restocking that
+                    // item) suggests its cost price -- staying a plain,
+                    // still-editable value so a one-off different price is
+                    // just a normal edit, not fighting an auto-fill.
+                    const suggestedPrice = type === 'sale' ? m.sell_price : m.cost_price;
+                    if (suggestedPrice != null) {
+                        unitPriceInput.value = Owo.formatGroupedNumber(String(suggestedPrice));
+                        updateTotal();
+                    }
                     if (type === 'expense') updateRestockDefault();
                 });
                 suggestionsBox.appendChild(row);
@@ -604,6 +631,16 @@
             }
 
             let lines = [];
+            let inventoryItems = [];
+
+            // Constrains invoice lines to stock the business actually has --
+            // was a free-text description before, which let someone invoice
+            // for an item that isn't (or is no longer) in Inventory at all.
+            async function loadInventoryForInvoice() {
+                const active = Owo.getActiveBusiness();
+                if (!active) { inventoryItems = []; return; }
+                inventoryItems = await Owo.inventoryApi.list(active.id).catch(() => []);
+            }
 
             function currency(n) {
                 var active = Owo.getActiveBusiness();
@@ -614,21 +651,46 @@
             }
 
             function newLine() {
-                return { id: 'line-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), description: '', quantity: '1', unitPrice: '' };
+                return { id: 'line-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), itemId: '', description: '', quantity: '1', unitPrice: '' };
             }
 
             function renderLines() {
                 linesContainer.innerHTML = '';
+                const itemOptionsHtml = inventoryItems.length
+                    ? inventoryItems.map((it) => '<option value="' + Owo.escapeHtml(it.id) + '">' + Owo.escapeHtml(it.name) + ' (' + it.quantity + ' in stock)</option>').join('')
+                    : '<option value="" disabled>No stock items yet -- add some in Stock first</option>';
                 lines.forEach((line) => {
                     const row = document.createElement('div');
                     row.className = 'space-y-2 bg-surface-container-low rounded-xl p-3';
                     row.innerHTML =
-                        '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-body-md" placeholder="Item or service" data-field="description" value="' + escapeHtml(line.description) + '"/>' +
+                        // A dropdown, not free text -- constrains an invoice
+                        // to stock the business actually has, instead of
+                        // letting someone type in anything (including an
+                        // item that doesn't exist, or no longer does).
+                        '<select class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-body-md" data-field="itemId">' +
+                            '<option value="" disabled' + (line.itemId ? '' : ' selected') + '>Select an item…</option>' +
+                            itemOptionsHtml +
+                        '</select>' +
                         '<div class="flex gap-2 items-center">' +
                             '<input class="w-16 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-2 text-body-md [font-variant-numeric:tabular-nums]" placeholder="Qty" type="text" inputmode="decimal" data-field="quantity" value="' + escapeHtml(line.quantity) + '"/>' +
                             '<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-2 text-body-md [font-variant-numeric:tabular-nums]" placeholder="Unit price" type="text" inputmode="decimal" data-field="unitPrice" value="' + escapeHtml(line.unitPrice) + '"/>' +
                             '<button class="text-error p-2" type="button" data-action="remove"><span class="material-symbols-outlined text-[20px]">delete</span></button>' +
                         '</div>';
+                    const select = row.querySelector('select[data-field="itemId"]');
+                    select.value = line.itemId || '';
+                    select.addEventListener('change', () => {
+                        const item = inventoryItems.filter((it) => it.id === select.value)[0];
+                        line.itemId = select.value;
+                        line.description = item ? item.name : '';
+                        // Prefill from the item's sell price -- same "logged
+                        // price, still editable" behavior as the Sale form's
+                        // own autocomplete.
+                        if (item && item.sell_price != null) {
+                            line.unitPrice = Owo.formatGroupedNumber(String(item.sell_price));
+                            row.querySelector('[data-field="unitPrice"]').value = line.unitPrice;
+                        }
+                        updateTotal();
+                    });
                     row.querySelectorAll('input').forEach((input) => {
                         Owo.attachNumberFormatting(input);
                         input.addEventListener('input', () => {
@@ -666,7 +728,8 @@
                 errorEl.classList.add('hidden');
             }
 
-            function openInvoiceModal() {
+            async function openInvoiceModal() {
+                await loadInventoryForInvoice();
                 resetForm();
                 invoiceModal.classList.remove('invisible');
                 invoiceModalBackdrop.classList.add('opacity-100');

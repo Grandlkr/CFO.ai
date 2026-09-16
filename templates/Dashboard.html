@@ -353,13 +353,27 @@
 
         function insightKey(businessId) { return 'owo_wa_insight:' + businessId; }
 
+        // A cheap proxy for "has anything Òwò would comment on actually
+        // changed" -- transaction/item counts alone miss an edited amount
+        // with no new row, so the running total is folded in too. This is
+        // what used to be missing entirely: the cached insight had no
+        // expiry tied to the data at all, so it kept showing the same text
+        // forever until someone tapped refresh, even after a dozen new
+        // sales were logged.
+        function insightFingerprint(transactions, inventory) {
+            var txSum = transactions.reduce(function (s, t) { return s + (Number(t.amount) || 0); }, 0);
+            var lowStockCount = inventory.filter(Owo.isLowStock).length;
+            return transactions.length + ':' + inventory.length + ':' + lowStockCount + ':' + Math.round(txSum * 100);
+        }
+
         async function loadInsight(business, transactions, inventory, force) {
             var textEl = document.getElementById('dashInsightText');
             var timeEl = document.getElementById('dashInsightTime');
+            var fingerprint = insightFingerprint(transactions, inventory);
             if (!force) {
                 try {
                     var cached = JSON.parse(localStorage.getItem(insightKey(business.id)) || 'null');
-                    if (cached) {
+                    if (cached && cached.fingerprint === fingerprint) {
                         textEl.textContent = cached.text;
                         timeEl.textContent = 'Updated ' + new Date(cached.at).toLocaleString();
                         timeEl.classList.remove('hidden');
@@ -379,7 +393,7 @@
             try {
                 var res = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: prompt }) });
                 var data = await res.json();
-                var record = { text: data.reply, at: new Date().toISOString() };
+                var record = { text: data.reply, at: new Date().toISOString(), fingerprint: fingerprint };
                 try { localStorage.setItem(insightKey(business.id), JSON.stringify(record)); } catch (e) {}
                 textEl.textContent = record.text;
                 timeEl.textContent = 'Updated just now';
