@@ -65,8 +65,17 @@
 <script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
 <link href="/static/manifest.json" rel="manifest"/>
 <meta content="#2E3A5C" name="theme-color"/>
-<link href="/static/apple-touch-icon.png" rel="apple-touch-icon"/>
+<link href="/static/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
 <meta content="yes" name="apple-mobile-web-app-capable"/>
+<!-- iOS reads these three instead of the manifest for "Add to Home
+     Screen" -- without apple-mobile-web-app-title it falls back to the
+     <title> tag (e.g. "Òwò - Dashboard"), too long for a home-screen label;
+     status-bar-style "default" keeps the status bar's own light background
+     above the page rather than overlaying it (the "black-translucent"
+     option draws content under the status bar/notch, which needs
+     safe-area-inset padding this app doesn't add yet). -->
+<meta content="Òwò" name="apple-mobile-web-app-title"/>
+<meta content="default" name="apple-mobile-web-app-status-bar-style"/>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
   </head>
 <body class="bg-background text-on-background min-h-screen pb-24 md:pb-0 md:pl-56">
