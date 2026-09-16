@@ -39,15 +39,21 @@ export default function ChatScreen() {
   const businessId = profile?.businessId;
 
   useEffect(() => {
+    // Cleared synchronously up front, same fix as useInsight.ts's -- without
+    // this, the FlatList below renders `items` regardless of `loaded`, so
+    // the PREVIOUS business's whole conversation stayed on screen for
+    // however long chatApi.history() took to resolve for the new one.
+    setItems([]);
     if (!businessId) {
-      setItems([]);
       setLoaded(true);
       return;
     }
     setLoaded(false);
+    let cancelled = false; // guards an out-of-order resolution if businessId changes again before this finishes
     chatApi
       .history(businessId)
       .then((rows) => {
+        if (cancelled) return;
         setItems(
           rows.map((r) => ({
             id: r.id,
@@ -56,8 +62,15 @@ export default function ChatScreen() {
           }))
         );
       })
-      .catch(() => setItems([]))
-      .finally(() => setLoaded(true));
+      .catch(() => {
+        if (!cancelled) setItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [businessId]);
 
   const hasData = transactions.length > 0 || inventory.length > 0;

@@ -24,11 +24,24 @@ export function useInsight(transactions: Transaction[], inventory: InventoryItem
   const hasData = transactions.length > 0 || inventory.length > 0;
 
   useEffect(() => {
+    // Cleared synchronously, before the (async) cached-insight read below
+    // even starts -- otherwise the PREVIOUS business's insight text stays
+    // rendered on screen for however long that read takes, under the
+    // newly-active business. That's what "insight carries over between
+    // businesses" actually was: not a storage-scoping bug (insightStorage
+    // is correctly keyed by businessId), a state-timing one.
+    setInsight(null);
+    setLoadedFor(null);
     if (!userId || !businessId) return;
+    let cancelled = false; // guards against an out-of-order resolution if businessId changes again before this read finishes
     insightStorage.get(userId, businessId).then((cached) => {
+      if (cancelled) return;
       setInsight(cached);
       setLoadedFor(businessId);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [userId, businessId]);
 
   const refresh = useCallback(async () => {
