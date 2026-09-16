@@ -36,6 +36,39 @@ export function formatCurrencyCollapsed(amount: number, currency: string): strin
   return amount < 0 ? `-${glued}` : glued;
 }
 
+// Live thousands-grouping for numeric TextFields (see TextField.tsx) --
+// mirrors static/owo-app.js's formatGroupedNumber exactly, same reasoning:
+// a plain numeric keyboard field showing "1234567" is hard to scan at a
+// glance; "1,234,567" reads instantly. Digits and at most one decimal point
+// only -- anything else typed/pasted is dropped rather than rejected
+// outright, since a numeric-keyboard field has nothing else valid to type.
+export function formatGroupedNumber(raw: string): string {
+  const negative = raw.trim().charAt(0) === '-';
+  let cleaned = raw.replace(/[^\d.]/g, '');
+  const dot = cleaned.indexOf('.');
+  if (dot !== -1) {
+    cleaned = cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+  }
+  const [intPart, decimalPart] = cleaned.split('.');
+  const trimmedInt = intPart.replace(/^0+(?=\d)/, '');
+  const grouped = trimmedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const out = decimalPart !== undefined ? `${grouped}.${decimalPart}` : grouped;
+  return negative && cleaned ? `-${out}` : out;
+}
+
+// The inverse -- what a TextField actually reports back via onChangeText
+// (and what every screen's own state/Number(...) conversions already
+// expect): digits and at most one decimal point, no grouping commas.
+export function cleanNumberString(raw: string): string {
+  const negative = raw.trim().charAt(0) === '-';
+  let cleaned = raw.replace(/[^\d.]/g, '');
+  const dot = cleaned.indexOf('.');
+  if (dot !== -1) {
+    cleaned = cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+  }
+  return negative && cleaned ? `-${cleaned}` : cleaned;
+}
+
 export function formatDate(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });

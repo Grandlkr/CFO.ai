@@ -1,5 +1,7 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { cleanNumberString, formatGroupedNumber } from '../lib/format';
 import { colors, radius, spacing, typography } from '../lib/theme';
 
 interface Props extends TextInputProps {
@@ -8,7 +10,28 @@ interface Props extends TextInputProps {
   error?: string;
 }
 
-export function TextField({ label, prefix, error, style, ...props }: Props) {
+export function TextField({ label, prefix, error, style, secureTextEntry, keyboardType, value, onChangeText, ...props }: Props) {
+  // Any caller passing secureTextEntry (login/signup's password fields) gets
+  // a functional show/hide toggle for free -- masked by default, same as
+  // before, but no longer permanently masked with no way to check what you
+  // typed.
+  const isPasswordField = secureTextEntry !== undefined;
+  const [visible, setVisible] = useState(false);
+
+  // Every quantity/price/amount field in the app already passes
+  // keyboardType="numeric" or "decimal-pad" -- piggyback on that instead of
+  // a separate prop, so every existing call site (TransactionEntryForm,
+  // inventory/new.tsx, onboarding.tsx, AddBusinessModal.tsx, ...) gets
+  // "1,234,567"-style grouping with zero changes on their end. The value
+  // this reports back via onChangeText stays the plain digit string
+  // (cleanNumberString) -- exactly what those screens' own Number(...)
+  // conversions already expect -- only the on-screen display is grouped.
+  const isNumeric = keyboardType === 'numeric' || keyboardType === 'decimal-pad';
+  const displayValue = isNumeric && typeof value === 'string' ? formatGroupedNumber(value) : value;
+  function handleChangeText(text: string) {
+    onChangeText?.(isNumeric ? cleanNumberString(text) : text);
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
@@ -17,8 +40,23 @@ export function TextField({ label, prefix, error, style, ...props }: Props) {
         <TextInput
           style={[styles.input, prefix ? styles.inputWithPrefix : null, style]}
           placeholderTextColor={colors.onSurfaceVariant}
+          secureTextEntry={isPasswordField ? !visible : undefined}
+          keyboardType={keyboardType}
+          value={displayValue}
+          onChangeText={handleChangeText}
           {...props}
         />
+        {isPasswordField ? (
+          <Pressable
+            onPress={() => setVisible((v) => !v)}
+            hitSlop={8}
+            style={styles.eyeButton}
+            accessibilityRole="button"
+            accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+          >
+            <MaterialIcons name={visible ? 'visibility-off' : 'visibility'} size={20} color={colors.onSurfaceVariant} />
+          </Pressable>
+        ) : null}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -54,5 +92,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 4,
   },
   inputWithPrefix: { paddingLeft: spacing.xs },
+  eyeButton: { paddingHorizontal: spacing.sm, alignSelf: 'stretch', justifyContent: 'center' },
   error: { ...typography.bodySm, color: colors.error },
 });

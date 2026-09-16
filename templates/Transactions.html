@@ -195,13 +195,13 @@
 <div class="grid grid-cols-2 gap-4">
 <div class="space-y-2">
 <label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Quantity</label>
-<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txQuantity" placeholder="0" type="number"/>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txQuantity" inputmode="decimal" placeholder="0" type="text"/>
 </div>
 <div class="space-y-2">
 <label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Unit Price</label>
 <div class="relative">
 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary max-md:text-wp-primary" id="txCurrencyPrefix">₦</span>
-<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txUnitPrice" placeholder="0.00" step="0.01" type="number"/>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txUnitPrice" inputmode="decimal" placeholder="0.00" type="text"/>
 </div>
 </div>
 </div>
@@ -306,6 +306,9 @@
     let currentTransactions = [];
     let submitting = false;
 
+    Owo.attachNumberFormatting(quantityInput);
+    Owo.attachNumberFormatting(unitPriceInput);
+
     function setType(t) {
         type = t;
         const saleActive = t === 'sale';
@@ -332,8 +335,8 @@
     }
 
     function updateTotal() {
-        const q = Number(quantityInput.value) || 0;
-        const p = Number(unitPriceInput.value) || 0;
+        const q = Owo.numericValue(quantityInput);
+        const p = Owo.numericValue(unitPriceInput);
         const active = Owo.getActiveBusiness();
         totalEl.textContent = Owo.formatCurrency(q * p, active ? active.currency : 'NGN');
     }
@@ -415,8 +418,8 @@
         if (submitting) return;
         errorEl.classList.add('hidden');
         const name = itemNameInput.value.trim();
-        const qty = Number(quantityInput.value);
-        const price = Number(unitPriceInput.value);
+        const qty = Owo.numericValue(quantityInput);
+        const price = Owo.numericValue(unitPriceInput);
         if (!name) { showError('Please enter an item or expense name.'); return; }
         if (!quantityInput.value || qty <= 0) { showError('Quantity must be greater than zero.'); return; }
         if (!unitPriceInput.value || price < 0) { showError('Please enter a unit price.'); return; }
@@ -620,11 +623,12 @@
                     row.innerHTML =
                         '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-body-md" placeholder="Item or service" data-field="description" value="' + escapeHtml(line.description) + '"/>' +
                         '<div class="flex gap-2 items-center">' +
-                            '<input class="w-16 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-2 text-body-md" placeholder="Qty" type="number" data-field="quantity" value="' + escapeHtml(line.quantity) + '"/>' +
-                            '<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-2 text-body-md" placeholder="Unit price" type="number" step="0.01" data-field="unitPrice" value="' + escapeHtml(line.unitPrice) + '"/>' +
+                            '<input class="w-16 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-2 text-body-md" placeholder="Qty" type="text" inputmode="decimal" data-field="quantity" value="' + escapeHtml(line.quantity) + '"/>' +
+                            '<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-2 text-body-md" placeholder="Unit price" type="text" inputmode="decimal" data-field="unitPrice" value="' + escapeHtml(line.unitPrice) + '"/>' +
                             '<button class="text-error p-2" type="button" data-action="remove"><span class="material-symbols-outlined text-[20px]">delete</span></button>' +
                         '</div>';
                     row.querySelectorAll('input').forEach((input) => {
+                        Owo.attachNumberFormatting(input);
                         input.addEventListener('input', () => {
                             line[input.dataset.field] = input.value;
                             updateTotal();
@@ -640,8 +644,12 @@
                 });
             }
 
+            function num(v) {
+                return Number(String(v || '').replace(/,/g, '')) || 0;
+            }
+
             function updateTotal() {
-                const total = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
+                const total = lines.reduce((sum, l) => sum + num(l.quantity) * num(l.unitPrice), 0);
                 totalEl.textContent = currency(total);
                 return total;
             }
@@ -700,8 +708,8 @@
 
                 const total = updateTotal();
                 const rows = validLines.map((l) => {
-                    const qty = Number(l.quantity) || 0;
-                    const price = Number(l.unitPrice) || 0;
+                    const qty = num(l.quantity);
+                    const price = num(l.unitPrice);
                     return '<tr>' +
                         '<td style="padding:8px 0;border-bottom:1px solid #eee;">' + escapeHtml(l.description) + '</td>' +
                         '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:center;">' + qty + '</td>' +

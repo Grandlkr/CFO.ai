@@ -329,6 +329,61 @@
     inputEl.style.paddingLeft = (prefixEl.offsetLeft + prefixEl.offsetWidth + (gapPx || 8)) + 'px';
   }
 
+  // -- Thousands-grouped number inputs --------------------------------------
+  // Native <input type="number"> can't display "1,234,567" while typing --
+  // browsers reject a comma outright, since the spec requires a plain
+  // floating-point-syntax string. Every quantity/price/amount field is
+  // switched to type="text" inputmode="decimal" (numeric keyboard on
+  // mobile, no native validation) and reformatted on every keystroke
+  // instead; numericValue() below is how call sites read the real number
+  // back out for math/submission.
+  function formatGroupedNumber(raw) {
+    var str = String(raw == null ? '' : raw);
+    var negative = str.trim().charAt(0) === '-';
+    var cleaned = str.replace(/[^\d.]/g, '');
+    var dot = cleaned.indexOf('.');
+    if (dot !== -1) {
+      // Only the first '.' counts as a decimal point; drop any further ones
+      // a paste or fast typing might have produced.
+      cleaned = cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+    }
+    var parts = cleaned.split('.');
+    var intPart = parts[0].replace(/^0+(?=\d)/, '');
+    var grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var out = grouped;
+    if (parts.length > 1) out += '.' + parts[1];
+    return (negative && cleaned ? '-' : '') + out;
+  }
+
+  function numericValue(input) {
+    var n = Number(String((input && input.value) || '').replace(/,/g, ''));
+    return Number.isNaN(n) ? 0 : n;
+  }
+
+  // Wires live grouping onto one input. Idempotent-ish (safe to call once
+  // per element at setup time); does nothing further unless the element
+  // still exists when the user types.
+  function attachNumberFormatting(input) {
+    if (!input || input.dataset.groupedNumber) return;
+    input.dataset.groupedNumber = '1';
+    input.addEventListener('input', function () {
+      var before = input.value;
+      var caret = input.selectionStart == null ? before.length : input.selectionStart;
+      // Reformatting shifts every comma after the caret -- count digits
+      // typed so far instead of raw character position, then walk the
+      // freshly-formatted string back out to the equivalent spot, so typing
+      // in the middle of "1,234" doesn't bounce the caret to the end.
+      var digitsBeforeCaret = before.slice(0, caret).replace(/[^\d]/g, '').length;
+      input.value = formatGroupedNumber(before);
+      var pos = 0, seen = 0;
+      while (pos < input.value.length && seen < digitsBeforeCaret) {
+        if (/\d/.test(input.value[pos])) seen++;
+        pos++;
+      }
+      try { input.setSelectionRange(pos, pos); } catch (e) {} // some input states (e.g. mid-IME) can't set a range
+    });
+  }
+
   // -- Markdown-lite rendering for AI replies -------------------------------
   // Gemini (via /chat) naturally writes **bold**, bullet/numbered lists, and
   // the odd header -- the chat/insight surfaces used to dump that raw text
@@ -469,5 +524,8 @@
     escapeHtml: escapeHtml,
     renderMarkdown: renderMarkdown,
     syncPrefixPadding: syncPrefixPadding,
+    formatGroupedNumber: formatGroupedNumber,
+    numericValue: numericValue,
+    attachNumberFormatting: attachNumberFormatting,
   });
 })();
