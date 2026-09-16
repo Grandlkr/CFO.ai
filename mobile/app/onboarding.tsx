@@ -3,6 +3,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Image, ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
 import { GeometricBadge } from '../src/components/GeometricBadge';
@@ -32,6 +34,7 @@ function newItem(): StartingItem {
 // screen instead of a popup (there's no "drawer" to pop it over yet).
 export default function OnboardingScreen() {
   const { addBusiness, updateBusinessLogo } = useBusiness();
+  const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('NGN');
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
@@ -138,7 +141,23 @@ export default function OnboardingScreen() {
         style={[StyleSheet.absoluteFill, styles.bgPattern]}
         imageStyle={styles.bgPatternImage}
       />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      {/* A real row in normal flow, not a chip floating over the content --
+          this is what let the old version's title need an artificial
+          paddingRight just to avoid the button. Modern onboarding flows
+          (Linear, Notion, Stripe's own onboarding, ...) put the close
+          control alone in its own slim top bar, then let the heading breathe
+          on its own line below with nothing to dodge. */}
+      <View style={[styles.topBar, { paddingTop: insets.top + spacing.xs }]}>
+        <Pressable
+          onPress={() => router.replace('/(drawer)/(tabs)/dashboard')}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+        >
+          <MaterialIcons name="close" size={24} color={colors.onSurfaceVariant} />
+        </Pressable>
+      </View>
+      <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
         <View style={styles.header}>
           <Text style={styles.title}>Set up your business</Text>
           <Text style={styles.subtitle}>Takes less than a minute — this shapes everything else in the app.</Text>
@@ -245,7 +264,7 @@ export default function OnboardingScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {warning ? <Text style={styles.warning}>{warning}</Text> : null}
         <Button title="Get Started" onPress={handleSave} loading={saving} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <Modal visible={currencyPickerOpen} transparent animationType="fade" onRequestClose={() => setCurrencyPickerOpen(false)}>
         <Pressable style={styles.currencyOverlay} onPress={() => setCurrencyPickerOpen(false)}>
@@ -281,9 +300,13 @@ const styles = StyleSheet.create({
   // No backgroundColor here (unlike before) -- that would paint over and
   // fully hide the pattern image sitting behind it. `flex` above now
   // carries the solid background instead.
-  container: { padding: spacing.lg, gap: spacing.lg, flexGrow: 1 },
+  container: { padding: spacing.lg, paddingTop: spacing.md, gap: spacing.lg, flexGrow: 1 },
+  // A real row above the ScrollView, not an overlay -- nothing for the
+  // heading below to dodge, so it no longer needs artificial padding to
+  // avoid overlapping a floating button.
+  topBar: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs, alignItems: 'flex-end' },
   header: { gap: spacing.xs },
-  title: { ...typography.headline, color: colors.primary },
+  title: { ...typography.headline, fontWeight: '800', color: colors.primary },
   subtitle: { ...typography.body, color: colors.onSurfaceVariant },
   form: { gap: spacing.md },
   logoPicker: { alignSelf: 'center' },

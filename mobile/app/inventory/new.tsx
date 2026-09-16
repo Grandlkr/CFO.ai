@@ -2,7 +2,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
 import { useBusiness } from '../../src/hooks/useBusiness';
@@ -110,7 +111,7 @@ export default function NewInventoryItemScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>{isEditing ? 'Edit Item' : 'Add New Item'}</Text>
         <Pressable onPress={() => goBackOrReplace('/inventory')}>
@@ -142,7 +143,7 @@ export default function NewInventoryItemScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button title={isEditing ? 'Update Item' : 'Save Item'} onPress={handleSubmit} loading={saving} />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

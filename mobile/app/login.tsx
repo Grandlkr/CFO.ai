@@ -1,6 +1,7 @@
 import { Link, router } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageBackground, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../src/components/Button';
 import { TextField } from '../src/components/TextField';
 import { useAuth } from '../src/context/AuthContext';
@@ -27,7 +28,7 @@ export default function LoginScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.flex}>
       {/* A single large illustration, not a seamless tile -- unlike
           pattern.png (dashboard/insight cards), 'repeat' here just stacked
           multiple copies of the whole plant+bird graphic down the screen,
@@ -39,7 +40,13 @@ export default function LoginScreen() {
         style={[StyleSheet.absoluteFill, styles.bgPattern]}
         imageStyle={styles.bgPatternImage}
       />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      {/* Replaces the old KeyboardAvoidingView+ScrollView pair -- that only
+          ever pushed the whole screen up on iOS (Android got no keyboard
+          handling at all) and never scrolled to whichever field was
+          actually focused. This scrolls the focused input into view above
+          the keyboard on both platforms, so switching fields never requires
+          dismissing the keyboard first. */}
+      <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
         <View style={styles.brand}>
           <Image source={require('../assets/icon.png')} style={styles.logo} />
           <Text style={styles.title}>Òwò</Text>
@@ -75,8 +82,8 @@ export default function LoginScreen() {
             Sign up
           </Link>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 

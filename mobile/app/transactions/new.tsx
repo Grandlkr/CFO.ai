@@ -1,6 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../../src/components/Button';
 import { emptyTransactionEntry, TransactionEntryForm, type TransactionEntryValue } from '../../src/components/TransactionEntryForm';
 import { useAuth } from '../../src/context/AuthContext';
@@ -186,7 +187,7 @@ export default function NewTransactionScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>New Transaction{entries.length > 1 ? `s (${entries.length})` : ''}</Text>
         <Pressable onPress={() => goBackOrReplace('/transactions')}>
@@ -221,7 +222,7 @@ export default function NewTransactionScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button title={entries.length > 1 ? 'Save All Transactions' : 'Save Transaction'} onPress={handleSaveAll} loading={submitting} />
       {ConfirmComponent}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

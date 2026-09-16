@@ -1,7 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../src/components/Button';
 import { TextField } from '../src/components/TextField';
 import { useAuth } from '../src/context/AuthContext';
@@ -34,8 +35,7 @@ export default function ForgotPasswordScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView style={styles.flex} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
         <Pressable style={styles.back} onPress={() => goBackOrReplace('/login')}>
           <MaterialIcons name="arrow-back" size={22} color={colors.primary} />
         </Pressable>
@@ -69,8 +69,7 @@ export default function ForgotPasswordScreen() {
             <Button title="Send reset link" onPress={handleSend} loading={loading} />
           </View>
         )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAwareScrollView>
   );
 }
 

@@ -1,6 +1,7 @@
 import { Link, router } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageBackground, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../src/components/Button';
 import { TextField } from '../src/components/TextField';
 import { useAuth } from '../src/context/AuthContext';
@@ -41,7 +42,7 @@ export default function SignupScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.flex}>
       {/* A single large illustration, not a seamless tile -- unlike
           pattern.png (dashboard/insight cards), 'repeat' here just stacked
           multiple copies of the whole plant+bird graphic down the screen,
@@ -53,7 +54,7 @@ export default function SignupScreen() {
         style={[StyleSheet.absoluteFill, styles.bgPattern]}
         imageStyle={styles.bgPatternImage}
       />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
         <View style={styles.brand}>
           <Image source={require('../assets/icon.png')} style={styles.logo} />
           <Text style={styles.title}>Create your account</Text>
@@ -88,8 +89,8 @@ export default function SignupScreen() {
             Log in
           </Link>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 

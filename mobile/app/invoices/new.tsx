@@ -2,7 +2,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Button } from '../../src/components/Button';
 import { DateField } from '../../src/components/DateField';
 import { TextField } from '../../src/components/TextField';
@@ -89,7 +90,7 @@ export default function NewInvoiceScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>New Invoice</Text>
         <Pressable onPress={() => goBackOrReplace('/transactions')}>
@@ -134,7 +135,7 @@ export default function NewInvoiceScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button title="Generate & Share PDF" onPress={handleGenerate} loading={generating} />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

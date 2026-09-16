@@ -2,6 +2,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { inventoryApi } from '../lib/api';
 import { CURRENCIES } from '../lib/currencies';
 import { colors, radius, spacing, typography } from '../lib/theme';
@@ -154,7 +155,7 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bottomOffset={spacing.lg}>
             <Pressable style={styles.logoPicker} onPress={handlePickLogo}>
               {logo ? <Image source={{ uri: logo.uri }} style={styles.logoImage} /> : <GeometricBadge icon="storefront" size={72} />}
               <View style={styles.logoEditBadge}>
@@ -218,7 +219,7 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {warning ? <Text style={styles.warning}>{warning}</Text> : null}
-          </ScrollView>
+          </KeyboardAwareScrollView>
 
           <View style={styles.footer}>
             <View style={styles.flexField}>
