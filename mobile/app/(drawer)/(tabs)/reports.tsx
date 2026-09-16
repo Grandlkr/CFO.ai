@@ -264,11 +264,15 @@ export default function ReportsScreen() {
             <Section title="Sales" tint={colors.onTertiaryContainer} rows={report.income} currency={currency} total={report.totalIncome} totalLabel="Total Sales" />
             <Section title="Expenses" tint={colors.error} rows={report.expenses} currency={currency} total={report.totalExpenses} totalLabel="Total Expenses" />
             <View style={styles.netBox}>
-              <View>
+              {/* flex: 1 is load-bearing -- RN's default flexShrink is 0
+                  (unlike web CSS's 1), so without this a large net-profit
+                  figure at `display` size would push straight past the icon
+                  and clip off the edge of the card instead of wrapping. */}
+              <View style={styles.netTextWrap}>
                 <Text style={styles.netLabel}>NET PROFIT</Text>
                 <Text style={styles.netValue}>{formatCurrency(report.net, currency)}</Text>
               </View>
-              <MaterialIcons name={report.net >= 0 ? 'trending-up' : 'trending-down'} size={28} color={colors.onPrimary} />
+              <MaterialIcons name={report.net >= 0 ? 'trending-up' : 'trending-down'} size={28} color={colors.onPrimary} style={styles.netIcon} />
             </View>
           </Card>
 
@@ -452,6 +456,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.lg,
   },
+  netTextWrap: { flex: 1, minWidth: 0 },
+  netIcon: { flexShrink: 0, marginLeft: spacing.sm },
   netLabel: { ...typography.label, color: colors.onPrimaryContainer, textTransform: 'uppercase' },
   netValue: { ...typography.display, color: colors.onPrimary },
   exportButton: {

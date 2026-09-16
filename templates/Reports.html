@@ -138,9 +138,9 @@
 <div class="space-y-4">
 <div class="space-y-4" id="repIncomeRows"></div>
 <p class="hidden font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant" id="repIncomeEmpty">No sales this period.</p>
-<div class="flex justify-between items-center pt-2">
-<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">Total Sales</span>
-<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="repTotalIncome">₦0.00</span>
+<div class="flex justify-between items-center pt-2 gap-2">
+<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary shrink-0">Total Sales</span>
+<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary min-w-0 break-words text-right" id="repTotalIncome">₦0.00</span>
 </div>
 </div>
 </div>
@@ -153,20 +153,24 @@
 <div class="space-y-4">
 <div class="space-y-4" id="repExpenseRows"></div>
 <p class="hidden font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant" id="repExpenseEmpty">No expenses this period.</p>
-<div class="flex justify-between items-center pt-2">
-<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary">Total Expenses</span>
-<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="repTotalExpenses">₦0.00</span>
+<div class="flex justify-between items-center pt-2 gap-2">
+<span class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary shrink-0">Total Expenses</span>
+<span class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary min-w-0 break-words text-right" id="repTotalExpenses">₦0.00</span>
 </div>
 </div>
 </div>
 <!-- Net Profit Section -->
 <div class="mt-stack-lg bg-primary max-md:bg-wp-primary rounded-xl max-md:rounded-wp-lg p-stack-lg text-on-primary max-md:text-wp-on-primary">
-<div class="flex justify-between items-center">
-<div>
+<div class="flex justify-between items-center gap-3">
+<!-- min-w-0 is load-bearing: a flex item's default min-width is its
+     content's unwrapped size, which lets a big net-profit figure at this
+     font size push past the icon circle (or off the card) instead of
+     wrapping -- see TextField.tsx's own note on the identical gotcha. -->
+<div class="min-w-0 flex-1">
 <p class="font-label-md text-label-md max-md:text-wp-label text-on-primary-container max-md:text-wp-on-primary opacity-80 mb-1">NET PROFIT</p>
-<span class="font-display-lg text-display-lg max-md:text-wp-display block leading-none" id="repNet">₦0.00</span>
+<span class="font-display-lg text-display-lg max-md:text-wp-display block leading-none break-words" id="repNet">₦0.00</span>
 </div>
-<div class="w-12 h-12 rounded-full bg-on-tertiary-container/20 max-md:bg-white/15 flex items-center justify-center">
+<div class="w-12 h-12 rounded-full bg-on-tertiary-container/20 max-md:bg-white/15 flex items-center justify-center shrink-0">
 <span class="material-symbols-outlined text-on-tertiary-container max-md:text-wp-gold" id="repNetIcon" style="font-variation-settings: 'FILL' 1;">trending_up</span>
 </div>
 </div>
@@ -338,10 +342,15 @@
         emptyEl.classList.toggle('hidden', rows.length > 0);
         rows.forEach(function (row) {
             var el = document.createElement('div');
-            el.className = 'flex justify-between items-center pb-2 border-b border-outline-variant/30 max-md:border-wp-outline-variant/30';
+            el.className = 'flex justify-between items-center gap-2 pb-2 border-b border-outline-variant/30 max-md:border-wp-outline-variant/30';
+            // Category name is arbitrary user-typed text (unlike every other
+            // label on this page) -- min-w-0 + truncate lets IT give way to
+            // an ellipsis if it's ever the long one; the amount side keeps
+            // shrink-0 + tabular-nums so a real figure is never the thing
+            // that gets clipped.
             el.innerHTML =
-                '<span class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant">' + Owo.escapeHtml(row[0]) + '</span>' +
-                '<span class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">' + Owo.formatCurrency(row[1], currency) + '</span>';
+                '<span class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant min-w-0 truncate">' + Owo.escapeHtml(row[0]) + '</span>' +
+                '<span class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary [font-variant-numeric:tabular-nums] shrink-0">' + Owo.formatCurrency(row[1], currency) + '</span>';
             container.appendChild(el);
         });
     }

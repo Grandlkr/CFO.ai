@@ -434,7 +434,7 @@
                 deltaChip.classList.remove('flex');
             }
 
-            lastBalanceText = Owo.formatCurrency(balance, business.currency);
+            lastBalanceText = Owo.formatCurrencyCollapsed(balance, business.currency);
             renderBalanceText();
             document.getElementById('dashSaying').textContent = pickOwoSaying();
             document.getElementById('dashIncome').textContent = Owo.formatCurrency(monthIncome, business.currency);

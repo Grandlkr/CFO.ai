@@ -254,9 +254,9 @@
         '<div class="flex-1 space-y-1.5">' +
           '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Item name" data-field="name" type="text"/>' +
           '<div class="flex gap-1.5">' +
-            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Qty" data-field="quantity" type="text" inputmode="numeric"/>' +
-            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Cost/unit" data-field="cost_price" type="text" inputmode="decimal"/>' +
-            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Sell/unit" data-field="sell_price" type="text" inputmode="decimal"/>' +
+            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md [font-variant-numeric:tabular-nums]" placeholder="Qty" data-field="quantity" type="text" inputmode="numeric"/>' +
+            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md [font-variant-numeric:tabular-nums]" placeholder="Cost/unit" data-field="cost_price" type="text" inputmode="decimal"/>' +
+            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md [font-variant-numeric:tabular-nums]" placeholder="Sell/unit" data-field="sell_price" type="text" inputmode="decimal"/>' +
           '</div>' +
         '</div>' +
         '<button type="button" class="p-2 text-error shrink-0" data-remove-row aria-label="Remove item">' +
@@ -336,7 +336,7 @@
           '</div>' +
           '<div class="space-y-1">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">OPENING BALANCE (OPTIONAL)</label>' +
-            '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="addBizBalance" inputmode="decimal" placeholder="0.00" type="text"/>' +
+            '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg [font-variant-numeric:tabular-nums]" id="addBizBalance" inputmode="decimal" placeholder="0.00" type="text"/>' +
           '</div>' +
           '<div class="space-y-2 pt-3 border-t border-outline-variant">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">STARTING INVENTORY (OPTIONAL)</label>' +

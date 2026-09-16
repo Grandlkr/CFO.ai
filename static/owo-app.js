@@ -310,6 +310,29 @@
       return (currency || 'NGN') + ' ' + (Number(amount) || 0).toFixed(2);
     }
   }
+
+  // Collapses a figure once it's more than 6 digits (1,000,000+) to
+  // "1.2M"/"3.4B" -- mirrors mobile/src/lib/format.ts's
+  // formatCurrencyCollapsed exactly (same threshold, same one-decimal
+  // rounding, same symbol-splicing). Used ONLY for the Dashboard's single
+  // hero balance figure, same as wp -- every itemized/structured amount
+  // (transaction rows, inventory stat cards, P&L reports, invoices) always
+  // stays full precision via plain formatCurrency; abbreviating an exact
+  // financial record is never correct, only a big scannable headline number
+  // earns it. Below the threshold this is identical to formatCurrency.
+  function formatCurrencyCollapsed(amount, currency) {
+    var abs = Math.abs(amount || 0);
+    if (abs < 1000000) return formatCurrency(amount, currency);
+    var billions = abs >= 1000000000;
+    var suffix = billions ? 'B' : 'M';
+    var divisor = billions ? 1000000000 : 1000000;
+    var scaled = abs / divisor;
+    var rounded = Math.round(scaled * 10) / 10;
+    var numberPart = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    var symbolProbe = formatCurrency(0, currency).replace(/[\d.,]/g, '').trim();
+    var glued = symbolProbe.length > 1 ? (symbolProbe + ' ' + numberPart + suffix) : (symbolProbe + numberPart + suffix);
+    return (amount || 0) < 0 ? '-' + glued : glued;
+  }
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
@@ -521,6 +544,7 @@
     findExactMatch: findExactMatch,
     findNearDuplicate: findNearDuplicate,
     formatCurrency: formatCurrency,
+    formatCurrencyCollapsed: formatCurrencyCollapsed,
     escapeHtml: escapeHtml,
     renderMarkdown: renderMarkdown,
     syncPrefixPadding: syncPrefixPadding,

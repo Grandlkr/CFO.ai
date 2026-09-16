@@ -38,7 +38,7 @@ export function TextField({ label, prefix, error, style, secureTextEntry, keyboa
       <View style={styles.inputRow}>
         {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
         <TextInput
-          style={[styles.input, prefix ? styles.inputWithPrefix : null, style]}
+          style={[styles.input, prefix ? styles.inputWithPrefix : null, isNumeric && styles.tabularNums, style]}
           placeholderTextColor={colors.onSurfaceVariant}
           secureTextEntry={isPasswordField ? !visible : undefined}
           keyboardType={keyboardType}
@@ -92,6 +92,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 4,
   },
   inputWithPrefix: { paddingLeft: spacing.xs },
+  // Fixed-width digits (the same industry-standard technique wa uses via
+  // the `[font-variant-numeric:tabular-nums]` Tailwind arbitrary class) --
+  // keeps the figure from visually jittering as commas/digits are added
+  // while typing, and lines up cleanly when several amount fields sit in a
+  // row (see e.g. TransactionEntryForm's Qty/Cost/Sell trio).
+  tabularNums: { fontVariant: ['tabular-nums'] },
   eyeButton: { paddingHorizontal: spacing.sm, alignSelf: 'stretch', justifyContent: 'center' },
   error: { ...typography.bodySm, color: colors.error },
 });
