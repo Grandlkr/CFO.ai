@@ -198,8 +198,41 @@
     else closePopup();
   }
 
+  // A couple of quick retries before accepting failure -- without this, a
+  // transient blip on this ONE request (first load on a new device/browser,
+  // a cold serverless function, a flaky connection) used to be silently
+  // swallowed into an empty list, indistinguishable from "this account
+  // genuinely has zero businesses", which then showed every page's "Add
+  // your first business" prompt to a returning user who already has real
+  // businesses on the server.
+  async function listBusinessesWithRetry(attempts) {
+    attempts = attempts || 3;
+    var lastError;
+    for (var i = 0; i < attempts; i++) {
+      try {
+        return await Owo.businessApi.list(userId);
+      } catch (e) {
+        lastError = e;
+        if (i < attempts - 1) await new Promise(function (resolve) { setTimeout(resolve, 500 * (i + 1)); });
+      }
+    }
+    throw lastError;
+  }
+
   async function loadBusinesses() {
-    businesses = await Owo.businessApi.list(userId).catch(function () { return []; });
+    try {
+      businesses = await listBusinessesWithRetry();
+    } catch (e) {
+      // Deliberately NOT treating this as "zero businesses" -- leave
+      // `businesses` as whatever it was (empty on a first-ever load) and
+      // say so plainly instead of quietly implying the account has none.
+      if (window.Owo && Owo.showToast) {
+        Owo.showToast("Couldn't load your businesses — check your connection and reload.", 'error');
+      }
+      renderList();
+      updateHeaderLabel();
+      return;
+    }
     let storedId = null;
     try { storedId = localStorage.getItem(activeKey(userId)); } catch (e) {}
     activeBusiness = businesses.filter(function (b) { return b.id === storedId; })[0] || businesses[0] || null;
@@ -221,9 +254,9 @@
         '<div class="flex-1 space-y-1.5">' +
           '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Item name" data-field="name" type="text"/>' +
           '<div class="flex gap-1.5">' +
-            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Qty" data-field="quantity" type="number" inputmode="numeric" min="0" step="1"/>' +
-            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Cost/unit" data-field="cost_price" type="number" inputmode="decimal" min="0"/>' +
-            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Sell/unit" data-field="sell_price" type="number" inputmode="decimal" min="0"/>' +
+            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Qty" data-field="quantity" type="text" inputmode="numeric"/>' +
+            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Cost/unit" data-field="cost_price" type="text" inputmode="decimal"/>' +
+            '<input class="w-1/3 bg-surface-container-lowest border border-outline-variant rounded-lg p-2 font-body-md text-body-md" placeholder="Sell/unit" data-field="sell_price" type="text" inputmode="decimal"/>' +
           '</div>' +
         '</div>' +
         '<button type="button" class="p-2 text-error shrink-0" data-remove-row aria-label="Remove item">' +
@@ -243,6 +276,9 @@
     rowEl.querySelector('[data-remove-row]').addEventListener('click', function () {
       rowEl.remove();
     });
+    Owo.attachNumberFormatting(rowEl.querySelector('[data-field="quantity"]'));
+    Owo.attachNumberFormatting(rowEl.querySelector('[data-field="cost_price"]'));
+    Owo.attachNumberFormatting(rowEl.querySelector('[data-field="sell_price"]'));
     rows.appendChild(rowEl);
   }
 
@@ -254,9 +290,12 @@
       if (!name) return; // an unfilled row is just left blank, not an error
       items.push({
         name: name,
-        quantity: parseInt(rowEl.querySelector('[data-field="quantity"]').value, 10) || 0,
-        cost_price: parseFloat(rowEl.querySelector('[data-field="cost_price"]').value) || 0,
-        sell_price: parseFloat(rowEl.querySelector('[data-field="sell_price"]').value) || 0,
+        // Owo.numericValue, not parseInt/parseFloat directly -- those stop
+        // at the first non-numeric character, so "1,234" (this field's own
+        // live-grouped display value) would silently truncate to 1.
+        quantity: Math.round(Owo.numericValue(rowEl.querySelector('[data-field="quantity"]'))),
+        cost_price: Owo.numericValue(rowEl.querySelector('[data-field="cost_price"]')),
+        sell_price: Owo.numericValue(rowEl.querySelector('[data-field="sell_price"]')),
       });
     });
     return items;
@@ -297,7 +336,7 @@
           '</div>' +
           '<div class="space-y-1">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">OPENING BALANCE (OPTIONAL)</label>' +
-            '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="addBizBalance" inputmode="decimal" placeholder="0.00" type="number" min="0"/>' +
+            '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="addBizBalance" inputmode="decimal" placeholder="0.00" type="text"/>' +
           '</div>' +
           '<div class="space-y-2 pt-3 border-t border-outline-variant">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">STARTING INVENTORY (OPTIONAL)</label>' +
@@ -349,6 +388,7 @@
 
   let creatingBusiness = false;
   function wireModal() {
+    Owo.attachNumberFormatting(document.getElementById('addBizBalance'));
     document.getElementById('addBizModalClose').addEventListener('click', closeAddBusinessModal);
     document.getElementById('addBizCancel').addEventListener('click', closeAddBusinessModal);
     modalOverlay.addEventListener('click', function (e) {
@@ -386,7 +426,7 @@
         return;
       }
       const currency = document.getElementById('addBizCurrency').value;
-      const openingBalance = parseFloat(document.getElementById('addBizBalance').value) || 0;
+      const openingBalance = Owo.numericValue(document.getElementById('addBizBalance'));
       const inventoryItems = readInventoryRows();
 
       creatingBusiness = true;

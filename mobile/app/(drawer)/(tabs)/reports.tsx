@@ -216,7 +216,9 @@ export default function ReportsScreen() {
 
       {!isOnline ? <OfflineBanner lastSyncedAt={lastSyncedAt} /> : null}
 
-      {isEmpty ? (
+      {!profile ? (
+        <EmptyState icon="storefront" title="Add your first business" message="Switch or add a business to see its Profit & Loss report." />
+      ) : isEmpty ? (
         <EmptyState icon="assessment" title="No data to report yet" message="Log a sale or expense and your Profit & Loss summary will appear here." />
       ) : (
         <>

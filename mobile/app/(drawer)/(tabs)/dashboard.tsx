@@ -116,7 +116,13 @@ export default function DashboardScreen() {
 
         {!isOnline ? <OfflineBanner lastSyncedAt={lastSyncedAt} /> : null}
 
-        {isEmpty ? (
+        {!profile ? (
+          <EmptyState
+            icon="storefront"
+            title="Add your first business"
+            message="Swipe from the left edge, or tap your name above, to add a business and start tracking it."
+          />
+        ) : isEmpty ? (
           <EmptyState
             icon="storefront"
             title="Let's log your first entry"

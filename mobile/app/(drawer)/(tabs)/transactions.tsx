@@ -88,7 +88,9 @@ export default function TransactionsScreen() {
         </View>
       ) : null}
 
-      {transactions.length === 0 ? (
+      {!profile ? (
+        <EmptyState icon="storefront" title="Add your first business" message="Switch or add a business to start logging sales and expenses." />
+      ) : transactions.length === 0 ? (
         <EmptyState
           icon="receipt-long"
           title="No transactions yet"

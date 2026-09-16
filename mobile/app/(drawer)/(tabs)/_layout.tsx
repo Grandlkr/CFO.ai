@@ -1,16 +1,17 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader } from '../../../src/components/AppHeader';
+import { Button } from '../../../src/components/Button';
 import { useAuth } from '../../../src/context/AuthContext';
 import { useBusiness } from '../../../src/hooks/useBusiness';
-import { colors, typography } from '../../../src/lib/theme';
+import { colors, spacing, typography } from '../../../src/lib/theme';
 
 export default function TabsLayout() {
-  const { session, loading: authLoading } = useAuth();
-  const { profile, loading: businessLoading } = useBusiness();
+  const { session, loading: authLoading, signOut } = useAuth();
+  const { loading: businessLoading, loadError, retry } = useBusiness();
   const insets = useSafeAreaInsets();
 
   // A fresh/hard load landing directly on a tabs route (refresh, typed URL,
@@ -26,7 +27,31 @@ export default function TabsLayout() {
   }
 
   if (!session) return <Redirect href="/login" />;
-  if (!profile) return <Redirect href="/onboarding" />;
+
+  // loadError means the businesses fetch itself failed (network blip, cold
+  // start, ...) -- checked BEFORE `!profile` on purpose. Conflating the two
+  // used to send a returning user (real businesses already on the server)
+  // straight into onboarding whenever this one request had a hiccup, which
+  // both hid the real error and risked them creating a genuine duplicate
+  // business. A real "zero businesses" result only reaches the check below.
+  if (loadError) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, padding: spacing.lg, gap: spacing.md }}>
+        <MaterialIcons name="cloud-off" size={40} color={colors.onSurfaceVariant} />
+        <Text style={{ ...typography.title, color: colors.primary, textAlign: 'center' }}>Couldn't load your businesses</Text>
+        <Text style={{ ...typography.body, color: colors.onSurfaceVariant, textAlign: 'center' }}>{loadError}</Text>
+        <Button title="Try Again" onPress={retry} fullWidth={false} />
+        <Button title="Sign Out" onPress={() => signOut()} variant="secondary" fullWidth={false} />
+      </View>
+    );
+  }
+
+  // No hard redirect to onboarding here (only app/index.tsx does that, once,
+  // on cold start) -- every tab screen already knows how to show its own
+  // "Add your first business" empty state (see dashboard.tsx et al.), which
+  // is exactly what onboarding's Cancel button relies on: it sends the user
+  // straight to the dashboard, and this must not immediately bounce them
+  // back to the screen they just canceled out of.
 
   return (
     <Tabs

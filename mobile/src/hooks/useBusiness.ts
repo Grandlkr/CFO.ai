@@ -11,6 +11,12 @@ import type { Business, BusinessProfile } from '../types';
 export function useBusiness(): {
   profile: BusinessProfile | null;
   loading: boolean;
+  // Set when the last attempt to load this account's businesses failed
+  // outright (after retries) -- distinct from a genuine "zero businesses"
+  // result. Screens must check this BEFORE treating a null profile as "this
+  // account needs onboarding" (see (tabs)/_layout.tsx).
+  loadError: string | null;
+  retry: () => void;
   businesses: Business[];
   activeBusinessId: string | null;
   switchBusiness: (businessId: string) => Promise<void>;
@@ -44,6 +50,8 @@ export function useBusiness(): {
   return {
     profile,
     loading: store.loading,
+    loadError: store.loadError,
+    retry: () => { if (userId) store.loadForUser(userId); },
     businesses: store.businesses,
     activeBusinessId: store.activeBusinessId,
     switchBusiness: (businessId) => {

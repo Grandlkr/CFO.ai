@@ -39,7 +39,9 @@ export default function InventoryScreen() {
         </View>
       ) : null}
 
-      {inventory.length === 0 ? (
+      {!profile ? (
+        <EmptyState icon="storefront" title="Add your first business" message="Switch or add a business to start tracking inventory." />
+      ) : inventory.length === 0 ? (
         <EmptyState
           icon="inventory-2"
           title="No inventory yet"

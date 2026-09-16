@@ -9,6 +9,17 @@ interface BusinessStoreState {
   metaById: Record<string, BusinessMeta>;
   loading: boolean;
   loadedForUserId: string | null;
+  // Set only when loadForUser's businessApi.list() call itself failed (after
+  // retries) -- distinct from `businesses: []`, which is what a genuinely
+  // new account with zero businesses also looks like. Conflating the two
+  // used to send a returning user straight to onboarding (and risk them
+  // creating a real duplicate business) whenever the very first API call on
+  // a new device/session hit a transient network blip, since the failure
+  // was swallowed into an empty array indistinguishable from "confirmed no
+  // businesses". loadedForUserId is deliberately NOT set on failure, so a
+  // subsequent retry (or just remounting) tries loadForUser again instead of
+  // being treated as already-resolved.
+  loadError: string | null;
   // True for the brief window a business switch is in flight -- drives the
   // same full-screen LoadingScreen the cold-start bootstrap uses (see
   // app/_layout.tsx), so switching businesses gets the same branded
@@ -30,22 +41,51 @@ const MIN_SWITCH_SCREEN_MS = 800; // matches app/index.tsx's MIN_LOADING_SCREEN_
 // screens mounting at once) so they share one in-flight fetch.
 let inFlight: { userId: string; promise: Promise<void> } | null = null;
 
+// businessApi.list() is the one call that decides "does this account have
+// any businesses" -- worth a couple of quick retries before giving up,
+// since a transient blip here (the very first request on a fresh device,
+// a cold serverless function, a flaky connection) used to be indistinguishable
+// from "confirmed zero businesses" and silently routed into onboarding.
+async function listBusinessesWithRetry(userId: string, attempts = 3): Promise<Business[]> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await businessApi.list(userId);
+    } catch (e) {
+      lastError = e;
+      if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 500 * (i + 1)));
+    }
+  }
+  throw lastError;
+}
+
 export const useBusinessStore = create<BusinessStoreState>((set, get) => ({
   businesses: [],
   activeBusinessId: null,
   metaById: {},
   loading: true,
   loadedForUserId: null,
+  loadError: null,
   switching: false,
 
   async loadForUser(userId) {
     if (inFlight && inFlight.userId === userId) return inFlight.promise;
     const promise = (async () => {
-    set({ loading: true });
-    const [businesses, storedActiveId] = await Promise.all([
-      businessApi.list(userId).catch(() => [] as Business[]),
-      activeBusinessStorage.get(userId),
-    ]);
+    set({ loading: true, loadError: null });
+    let businesses: Business[];
+    let storedActiveId: string | null;
+    try {
+      [businesses, storedActiveId] = await Promise.all([
+        listBusinessesWithRetry(userId),
+        activeBusinessStorage.get(userId),
+      ]);
+    } catch (e) {
+      // Deliberately NOT clearing `businesses`/setting `loadedForUserId` here
+      // -- a real fetch failure must never present as "this account has zero
+      // businesses" (see the loadError field's own comment above).
+      set({ loading: false, loadError: e instanceof Error ? e.message : 'Could not load your businesses.' });
+      return;
+    }
 
     // Prefer the real backend row's currency/opening_balance -- falls back
     // to a locally-stored meta only for a business created before the
@@ -141,6 +181,6 @@ export const useBusinessStore = create<BusinessStoreState>((set, get) => ({
   },
 
   reset() {
-    set({ businesses: [], activeBusinessId: null, metaById: {}, loading: true, loadedForUserId: null, switching: false });
+    set({ businesses: [], activeBusinessId: null, metaById: {}, loading: true, loadedForUserId: null, loadError: null, switching: false });
   },
 }));
