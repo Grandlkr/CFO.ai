@@ -58,14 +58,20 @@
   // priced/reported in this currency for the business's whole lifetime.
   // XOF/XAF are shared regional currencies (West/Central African CFA Franc),
   // not country-specific -- labeled by currency, not by a single country.
+  // `symbol` is the single source of truth for currencySymbol() below --
+  // explicit rather than relying on Intl.NumberFormat's own `style:
+  // 'currency'` symbol resolution, since ICU currency-symbol data is
+  // inconsistent across the JS engines this app runs on (a spot-check
+  // found several of these come back as the bare ISO code in at least one
+  // engine). Mirrors mobile/src/lib/currencies.ts exactly.
   const CURRENCIES = [
-    { code: 'NGN', label: 'Nigerian Naira' },
-    { code: 'GHS', label: 'Ghanaian Cedi' },
-    { code: 'KES', label: 'Kenyan Shilling' },
-    { code: 'ZAR', label: 'South African Rand' },
-    { code: 'XOF', label: 'West African CFA Franc' },
-    { code: 'XAF', label: 'Central African CFA Franc' },
-    { code: 'RWF', label: 'Rwandan Franc' },
+    { code: 'NGN', label: 'Nigerian Naira', symbol: '₦' },
+    { code: 'GHS', label: 'Ghanaian Cedi', symbol: '₵' },
+    { code: 'KES', label: 'Kenyan Shilling', symbol: 'KSh' },
+    { code: 'ZAR', label: 'South African Rand', symbol: 'R' },
+    { code: 'XOF', label: 'West African CFA Franc', symbol: 'CFA' },
+    { code: 'XAF', label: 'Central African CFA Franc', symbol: 'FCFA' },
+    { code: 'RWF', label: 'Rwandan Franc', symbol: 'RF' },
   ];
 
   const businessApi = {
@@ -321,12 +327,22 @@
   }
 
   // -- Formatting ----------------------------------------------------------
+  // The actual currency SYMBOL, not the 3-letter ISO code -- for any place
+  // a currency-tagged amount is shown outside of the currency-selection UI
+  // itself (which shows the code, e.g. "Nigerian Naira (NGN)", so the owner
+  // can tell currencies apart when picking one). Looked up from CURRENCIES
+  // above, not Intl.NumberFormat's own symbol resolution (see that list's
+  // comment for why). Falls back to the code for an unlisted currency.
+  function currencySymbol(currency) {
+    var match = CURRENCIES.filter(function (c) { return c.code === currency; })[0];
+    return match ? match.symbol : (currency || '₦');
+  }
+
   function formatCurrency(amount, currency) {
-    try {
-      return new Intl.NumberFormat('en-NG', { style: 'currency', currency: currency || 'NGN', maximumFractionDigits: 2 }).format(amount || 0);
-    } catch (e) {
-      return (currency || 'NGN') + ' ' + (Number(amount) || 0).toFixed(2);
-    }
+    var symbol = currencySymbol(currency || 'NGN');
+    var number = new Intl.NumberFormat('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(amount || 0));
+    var glued = symbol.length > 1 ? (symbol + ' ' + number) : (symbol + number);
+    return (amount || 0) < 0 ? '-' + glued : glued;
   }
 
   // Collapses a figure once it's more than 6 digits (1,000,000+) to
@@ -347,8 +363,8 @@
     var scaled = abs / divisor;
     var rounded = Math.round(scaled * 10) / 10;
     var numberPart = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-    var symbolProbe = formatCurrency(0, currency).replace(/[\d.,]/g, '').trim();
-    var glued = symbolProbe.length > 1 ? (symbolProbe + ' ' + numberPart + suffix) : (symbolProbe + numberPart + suffix);
+    var symbol = currencySymbol(currency || 'NGN');
+    var glued = symbol.length > 1 ? (symbol + ' ' + numberPart + suffix) : (symbol + numberPart + suffix);
     return (amount || 0) < 0 ? '-' + glued : glued;
   }
   function escapeHtml(s) {
@@ -632,6 +648,7 @@
     findNearDuplicate: findNearDuplicate,
     formatCurrency: formatCurrency,
     formatCurrencyCollapsed: formatCurrencyCollapsed,
+    currencySymbol: currencySymbol,
     escapeHtml: escapeHtml,
     renderMarkdown: renderMarkdown,
     syncPrefixPadding: syncPrefixPadding,

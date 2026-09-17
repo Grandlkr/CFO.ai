@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { formatCurrency } from '../lib/format';
+import { currencySymbol, formatCurrency } from '../lib/format';
 import { findExactMatch, normalizeName } from '../lib/inventoryMatch';
 import { colors, radius, spacing, typography } from '../lib/theme';
 import type { InventoryItem, TransactionType } from '../types';
@@ -143,7 +143,7 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
             value={value.unitPrice}
             onChangeText={(v) => onChange({ unitPrice: v })}
             keyboardType="decimal-pad"
-            prefix={currency}
+            prefix={currencySymbol(currency)}
             placeholder="0.00"
           />
         </View>

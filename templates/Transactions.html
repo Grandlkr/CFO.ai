@@ -410,7 +410,7 @@
         suggestionsBox.classList.add('hidden');
         errorEl.classList.add('hidden');
         const active = Owo.getActiveBusiness();
-        currencyPrefix.textContent = active ? active.currency : 'NGN';
+        currencyPrefix.textContent = Owo.currencySymbol(active ? active.currency : 'NGN');
         // Reflow before measuring -- offsetWidth right after a textContent
         // change is unreliable otherwise.
         requestAnimationFrame(function () {

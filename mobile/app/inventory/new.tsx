@@ -10,6 +10,7 @@ import { TextField } from '../../src/components/TextField';
 import { useBusiness } from '../../src/hooks/useBusiness';
 import { useLedger } from '../../src/hooks/useLedger';
 import { inventoryApi } from '../../src/lib/api';
+import { currencySymbol } from '../../src/lib/format';
 import { goBackOrReplace } from '../../src/lib/navigation';
 import { colors, radius, spacing, typography } from '../../src/lib/theme';
 
@@ -135,10 +136,10 @@ export default function NewInventoryItemScreen() {
       <TextField label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="numeric" />
       <View style={styles.row}>
         <View style={styles.flexField}>
-          <TextField label="Cost Price (per unit)" value={costPrice} onChangeText={setCostPrice} keyboardType="decimal-pad" prefix={currency} placeholder="0.00" />
+          <TextField label="Cost Price (per unit)" value={costPrice} onChangeText={setCostPrice} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
         </View>
         <View style={styles.flexField}>
-          <TextField label="Sell Price (per unit)" value={sellPrice} onChangeText={setSellPrice} keyboardType="decimal-pad" prefix={currency} placeholder="0.00" />
+          <TextField label="Sell Price (per unit)" value={sellPrice} onChangeText={setSellPrice} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
         </View>
       </View>
 

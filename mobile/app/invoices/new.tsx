@@ -7,7 +7,7 @@ import { DateField } from '../../src/components/DateField';
 import { TextField } from '../../src/components/TextField';
 import { useBusiness } from '../../src/hooks/useBusiness';
 import { useLedger } from '../../src/hooks/useLedger';
-import { formatCurrency } from '../../src/lib/format';
+import { currencySymbol, formatCurrency } from '../../src/lib/format';
 import { shareInvoicePdf } from '../../src/lib/invoicePdf';
 import { goBackOrReplace } from '../../src/lib/navigation';
 import { colors, radius, spacing, typography } from '../../src/lib/theme';
@@ -132,7 +132,7 @@ export default function NewInvoiceScreen() {
               <TextField label="Qty" value={line.quantity} onChangeText={(v) => updateLine(line.id, { quantity: v })} keyboardType="numeric" />
             </View>
             <View style={styles.flexField}>
-              <TextField label="Unit Price" value={line.unitPrice} onChangeText={(v) => updateLine(line.id, { unitPrice: v })} keyboardType="decimal-pad" prefix={currency} />
+              <TextField label="Unit Price" value={line.unitPrice} onChangeText={(v) => updateLine(line.id, { unitPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} />
             </View>
             <Pressable onPress={() => removeLine(line.id)} style={styles.removeButton}>
               <MaterialIcons name="delete-outline" size={20} color={colors.error} />

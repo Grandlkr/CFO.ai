@@ -14,6 +14,7 @@ import { TextField } from '../src/components/TextField';
 import { useBusiness } from '../src/hooks/useBusiness';
 import { inventoryApi } from '../src/lib/api';
 import { CURRENCIES } from '../src/lib/currencies';
+import { currencySymbol } from '../src/lib/format';
 import { colors, radius, spacing, typography } from '../src/lib/theme';
 
 interface StartingItem {
@@ -195,7 +196,7 @@ export default function OnboardingScreen() {
                 value={openingBalance}
                 onChangeText={setOpeningBalance}
                 keyboardType="decimal-pad"
-                prefix={currency}
+                prefix={currencySymbol(currency)}
                 placeholder="0.00"
               />
             </View>
@@ -223,10 +224,10 @@ export default function OnboardingScreen() {
                   <TextField label="Qty" value={it.quantity} onChangeText={(v) => updateItem(it.id, { quantity: v })} keyboardType="numeric" placeholder="0" />
                 </View>
                 <View style={styles.flexField}>
-                  <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currency} placeholder="0.00" />
+                  <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
                 </View>
                 <View style={styles.flexField}>
-                  <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currency} placeholder="0.00" />
+                  <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
                 </View>
               </View>
             </View>

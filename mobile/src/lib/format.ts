@@ -1,13 +1,29 @@
+import { CURRENCIES } from './currencies';
+
+// The actual currency SYMBOL, not the 3-letter ISO code -- for any place a
+// currency-tagged amount is shown outside of the currency-selection UI
+// itself (which shows the code, e.g. "Nigerian Naira (NGN)", so the owner
+// can tell currencies apart when picking one). Looked up from CURRENCIES
+// (lib/currencies.ts), not Intl.NumberFormat's own `style: 'currency'`
+// symbol resolution -- ICU currency-symbol data is inconsistent across the
+// JS engines this app runs on (a spot-check found several of these come
+// back as the bare ISO code in at least one engine). Falls back to the code
+// for a currency not in the list, rather than showing nothing. A
+// multi-letter symbol (KSh, CFA, FCFA, RF -- currencies with no dedicated
+// single glyph) gets a space before the number; a single glyph (₦, ₵, R)
+// doesn't -- see formatCurrency below.
+export function currencySymbol(currency: string): string {
+  return CURRENCIES.find((c) => c.code === currency)?.symbol ?? currency;
+}
+
 export function formatCurrency(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
-  }
+  const symbol = currencySymbol(currency);
+  const number = new Intl.NumberFormat('en-NG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(amount));
+  const glued = symbol.length > 1 ? `${symbol} ${number}` : `${symbol}${number}`;
+  return amount < 0 ? `-${glued}` : glued;
 }
 
 // Collapses a figure once it's more than 6 digits (i.e. 1,000,000+) to
@@ -27,12 +43,8 @@ export function formatCurrencyCollapsed(amount: number, currency: string): strin
   const rounded = Math.round(scaled * 10) / 10;
   const numberPart = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 
-  // Reuse formatCurrency just to get the right currency symbol/sign
-  // placement for this locale, then splice the collapsed number in. A
-  // multi-letter code (GHS, ZAR -- currencies with no dedicated symbol in
-  // this locale) reads better with a space than a single glyph (₦) does.
-  const symbolProbe = formatCurrency(0, currency).replace(/[\d.,]/g, '').trim();
-  const glued = symbolProbe.length > 1 ? `${symbolProbe} ${numberPart}${suffix}` : `${symbolProbe}${numberPart}${suffix}`;
+  const symbol = currencySymbol(currency);
+  const glued = symbol.length > 1 ? `${symbol} ${numberPart}${suffix}` : `${symbol}${numberPart}${suffix}`;
   return amount < 0 ? `-${glued}` : glued;
 }
 

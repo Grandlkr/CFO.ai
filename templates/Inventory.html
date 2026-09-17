@@ -203,7 +203,7 @@
             if (overlay.classList.contains('pointer-events-none')) {
                 document.getElementById('invItemError').classList.add('hidden');
                 const active = Owo.getActiveBusiness();
-                const prefix = active ? active.currency : 'NGN';
+                const prefix = Owo.currencySymbol(active ? active.currency : 'NGN');
                 const costPrefixEl = document.getElementById('invItemCostPrefix');
                 const sellPrefixEl = document.getElementById('invItemSellPrefix');
                 costPrefixEl.textContent = prefix;

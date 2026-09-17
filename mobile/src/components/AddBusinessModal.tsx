@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { inventoryApi } from '../lib/api';
 import { CURRENCIES } from '../lib/currencies';
+import { currencySymbol } from '../lib/format';
 import { colors, radius, spacing, typography } from '../lib/theme';
 import type { Business } from '../types';
 import { Button } from './Button';
@@ -181,7 +182,7 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
               value={openingBalance}
               onChangeText={setOpeningBalance}
               keyboardType="decimal-pad"
-              prefix={currency}
+              prefix={currencySymbol(currency)}
               placeholder="0.00"
             />
 
@@ -204,10 +205,10 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
                     <TextField label="Qty" value={it.quantity} onChangeText={(v) => updateItem(it.id, { quantity: v })} keyboardType="numeric" placeholder="0" />
                   </View>
                   <View style={styles.flexField}>
-                    <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currency} placeholder="0.00" />
+                    <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
                   </View>
                   <View style={styles.flexField}>
-                    <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currency} placeholder="0.00" />
+                    <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
                   </View>
                 </View>
               </View>
