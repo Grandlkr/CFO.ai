@@ -43,6 +43,15 @@
         .thinking-dot:nth-child(2) { animation-delay: 0.15s; }
         .thinking-dot:nth-child(3) { animation-delay: 0.3s; }
         @keyframes thinking-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+        /* Invoice PDF export (a chat-generated invoice, via Owo.printInvoice)
+           -- browser print-to-PDF, scoped to just the invoice layout so
+           nothing else on the page prints alongside it. Same mechanism as
+           the manual "New Invoice" flow on Transactions.html. */
+        #invoicePrintArea { display: none; }
+        @media print {
+            body > *:not(#invoicePrintArea) { display: none !important; }
+            #invoicePrintArea { display: block !important; position: static; }
+        }
     </style>
 <link href="/static/manifest.json" rel="manifest"/>
 <meta content="#2E3A5C" name="theme-color"/>
@@ -146,6 +155,8 @@
 </a>
 </div>
 </nav>
+<!-- Printable invoice layout (hidden on screen, shown only for window.print()) -->
+<div id="invoicePrintArea"></div>
 <script>
 (function () {
     var chatContainer = document.getElementById('chat-container');
@@ -252,6 +263,43 @@
         return wrapper;
     }
 
+    // The agent generated an invoice (generate_invoice) -- nothing is
+    // persisted server-side, so the whole document travels in the SSE
+    // payload itself (m.invoice) and this card is the only place it can be
+    // turned into a PDF, via the same Owo.printInvoice the manual "New
+    // Invoice" flow on Transactions.html uses.
+    function renderInvoiceCard(m) {
+        var wrapper = document.createElement('div');
+        wrapper.dataset.msg = '1';
+        wrapper.className = 'flex flex-col gap-2 items-start';
+        wrapper.innerHTML =
+            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%] flex flex-col gap-3">' +
+            '<div class="flex items-center gap-3">' +
+            '<div class="w-10 h-10 rounded-full bg-wp-secondary-container flex items-center justify-center shrink-0">' +
+            '<span class="material-symbols-outlined text-wp-secondary text-[20px]">request_quote</span></div>' +
+            '<div class="flex-1 min-w-0">' +
+            '<p class="font-body-lg text-body-lg text-wp-primary truncate">Invoice for ' + Owo.escapeHtml(m.invoice.recipient) + '</p>' +
+            '<p class="font-label-md text-wp-label text-wp-on-surface-variant">' + Owo.escapeHtml(Owo.formatCurrency(m.invoice.total, m.invoice.currency)) + '</p>' +
+            '</div></div>' +
+            '<button class="py-2 rounded-lg bg-wp-primary text-wp-on-primary font-title-lg text-wp-title flex items-center justify-center gap-2" data-print-invoice type="button">' +
+            '<span class="material-symbols-outlined text-[18px]">ios_share</span>Download / Print Invoice</button>' +
+            '</div>';
+        wrapper.querySelector('[data-print-invoice]').addEventListener('click', function () {
+            Owo.printInvoice({
+                businessName: m.invoice.business_name,
+                currency: m.invoice.currency,
+                recipient: m.invoice.recipient,
+                dueDate: m.invoice.due_date,
+                note: m.invoice.note,
+                lines: m.invoice.lines.map(function (l) {
+                    return { description: l.description, quantity: l.quantity, unitPrice: l.unit_price, amount: l.amount };
+                }),
+                total: m.invoice.total,
+            });
+        });
+        return wrapper;
+    }
+
     function renderMessages() {
         var nodes = messageList.querySelectorAll('[data-msg]');
         nodes.forEach(function (n) { n.remove(); });
@@ -263,6 +311,10 @@
             }
             if (m.kind === 'report') {
                 messageList.insertBefore(renderReportCard(m), footer);
+                return;
+            }
+            if (m.kind === 'invoice') {
+                messageList.insertBefore(renderInvoiceCard(m), footer);
                 return;
             }
             var style = bubbleStyles[m.role];
@@ -411,6 +463,7 @@
         var gotFirstToken = false;
         var proposalReceived = null;
         var reportReceived = null;
+        var invoiceReceived = null;
 
         await Owo.chatApi.stream(currentBusiness.id, text, {
             onToken: function (chunk) {
@@ -423,6 +476,9 @@
             },
             onReport: function (data) {
                 reportReceived = data;
+            },
+            onInvoice: function (data) {
+                invoiceReceived = data;
             },
             onError: function (msg) {
                 showThinking(false);
@@ -454,6 +510,13 @@
                         id: 'report-' + (reportReceived.report_id || Date.now()),
                         kind: 'report',
                         periodLabel: reportReceived.period_label,
+                    }]);
+                }
+                if (invoiceReceived) {
+                    messages = messages.concat([{
+                        id: 'invoice-' + Date.now(),
+                        kind: 'invoice',
+                        invoice: invoiceReceived,
                     }]);
                 }
                 renderMessages();

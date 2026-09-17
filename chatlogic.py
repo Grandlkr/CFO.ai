@@ -739,7 +739,7 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
         )
 
     @tool
-    async def propose_transaction(type: str, item_name: str, quantity: float, unit_price: float, note: str = "") -> str:
+    async def propose_transaction(type: str, item_name: str, quantity: float, unit_price: float | None = None, note: str = "") -> str:
         """Prepare a Sale or Expense for the user to review and confirm in
         the app -- this does NOT save anything. type must be exactly 'sale'
         or 'expense'. unit_price is the price for ONE unit, not the total --
@@ -748,14 +748,20 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
         instead of a per-unit price, divide it by quantity first, and
         mention in your reply that you've done that so they can correct you
         if the total (not the unit price) was actually what they meant.
-        Always use this instead of claiming you've logged, saved, or
-        recorded something -- say you've prepared it for their approval.
-        This tool identifies the inventory item itself (fuzzy-matches a
-        short name like "rice" to "Rice (50kg bag)" when unambiguous) -- if
-        the result includes an "ambiguous" list, STOP and ask the user which
-        item they meant instead of guessing or calling this again blindly.
-        If it includes warnings (selling more than is in stock), surface
-        those to the user plainly."""
+        If the user did NOT mention a price at all, OMIT unit_price entirely
+        (leave it unset) rather than guessing or defaulting to 0 -- this tool
+        will then use that item's own sell_price (sale) or cost_price
+        (expense) already on file, and tell you which price it used so you
+        can pass that along to the user. Always use this instead of
+        claiming you've logged, saved, or recorded something -- say you've
+        prepared it for their approval. This tool identifies the inventory
+        item itself (fuzzy-matches a short name like "rice" to "Rice (50kg
+        bag)" when unambiguous) -- if the result includes an "ambiguous"
+        list, STOP and ask the user which item they meant instead of
+        guessing or calling this again blindly. If it returns a
+        "type": "error" for insufficient stock, that sale is BLOCKED, not
+        just a warning -- tell the user plainly and ask them to adjust the
+        quantity or cancel, don't retry with the same numbers."""
         type = (type or "").strip().lower()
         if type not in ("sale", "expense"):
             return json.dumps({"type": "error", "message": "type must be 'sale' or 'expense'"})
@@ -769,14 +775,40 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
                 "ambiguous": [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous],
             })
 
+        # Overselling beyond what's actually on the shelf is a data-integrity
+        # error, not a judgment call (unlike selling below cost, which stays
+        # a soft warning in propose_transaction's manual-entry mirrors on wa/
+        # wp) -- block it outright rather than queuing an impossible sale.
+        if type == "sale" and match and quantity > (match.get("quantity") or 0):
+            return json.dumps({
+                "type": "error",
+                "message": f"Only {match['quantity']} of '{match['name']}' is in stock, but this would sell {quantity} -- ask the user to adjust the quantity or cancel.",
+                "available_quantity": match["quantity"],
+            })
+
+        price_source = "given"
+        if unit_price is None:
+            if match:
+                unit_price = (match.get("sell_price") if type == "sale" else match.get("cost_price")) or 0
+                price_source = "inventory_default"
+                if not unit_price:
+                    field = "sell price" if type == "sale" else "cost price"
+                    return json.dumps({
+                        "type": "error",
+                        "message": f"No price was given and '{match['name']}' has no {field} on file -- ask the user what price to use.",
+                    })
+            else:
+                field = "sell price" if type == "sale" else "cost price"
+                return json.dumps({
+                    "type": "error",
+                    "message": f"No price was given for new item '{item_name}' -- ask the user for a {field} per unit before calling this again.",
+                })
+
         amount = round(quantity * unit_price, 2)
-        warnings: list[str] = []
         inventory_effect: dict | None = None
 
         if type == "sale":
             if match:
-                if quantity > (match.get("quantity") or 0):
-                    warnings.append(f"Only {match['quantity']} of '{match['name']}' in stock, but this would sell {quantity}.")
                 inventory_effect = {"action": "decrement", "item_id": match["id"], "current_qty": match["quantity"]}
             else:
                 inventory_effect = {"action": "create"}
@@ -802,9 +834,9 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
             "payload": payload,
             "summary": summary,
             "details": {"type": type, "item_name": resolved_name, "quantity": quantity, "unit_price": unit_price, "amount": amount},
-            "warnings": warnings,
+            "warnings": [],
         })
-        return json.dumps({"type": "queued", "summary": summary, "warnings": warnings})
+        return json.dumps({"type": "queued", "summary": summary, "warnings": [], "unit_price": unit_price, "price_source": price_source})
 
     @tool
     async def propose_inventory_item(name: str, quantity: int, cost_price: float, sell_price: float, note: str = "") -> str:
@@ -936,10 +968,73 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
             "net": report["net"],
         })
 
+    @tool
+    async def generate_invoice(recipient: str, line_items: list[dict], due_date: str = "", note: str = "") -> str:
+        """Prepare an invoice the user can download/share as a PDF right in
+        this chat -- this does NOT save anything and does NOT touch
+        inventory or transactions (an invoice is a bill you're proposing to
+        send, not a completed sale, so no confirmation step is needed
+        either). recipient is who it's for (a customer/company name).
+        line_items is a list of objects like
+        {"item_name": "rice", "quantity": 3, "unit_price": 2500} --
+        unit_price is optional per line; omit it to use that item's own
+        sell_price on file. item_name must match something in this
+        business's inventory (short/partial names are fuzzy-matched, same
+        as propose_transaction) -- an invoice can only bill for stock this
+        business actually has. due_date is an optional 'YYYY-MM-DD' string.
+        If any item_name doesn't match anything in inventory, or matches
+        more than one item, STOP and ask the user to clarify instead of
+        guessing. After calling this, tell the user the invoice is ready to
+        download here in the chat -- don't describe navigating anywhere
+        else, the app renders a download button directly under your reply."""
+        if not line_items:
+            return json.dumps({"type": "error", "message": "At least one line item is required."})
+        if not recipient or not recipient.strip():
+            return json.dumps({"type": "error", "message": "An invoice needs a recipient -- ask the user who it's for."})
+
+        inventory = await fetch_inventory(business_id)
+        resolved_lines = []
+        for raw in line_items:
+            name = str(raw.get("item_name") or "").strip()
+            quantity = raw.get("quantity")
+            if not name or quantity is None:
+                return json.dumps({"type": "error", "message": "Each line item needs an item_name and quantity."})
+            match, ambiguous = find_item_match(inventory, name)
+            if not match:
+                message = f"'{name}' doesn't match anything in inventory -- an invoice can only bill for stock this business has."
+                error_payload: dict = {"type": "error", "message": message}
+                if ambiguous:
+                    error_payload["ambiguous"] = [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous]
+                    error_payload["message"] += " Did the user mean one of these? Ask before proceeding."
+                return json.dumps(error_payload)
+            unit_price = raw.get("unit_price")
+            if unit_price is None:
+                unit_price = match.get("sell_price") or 0
+            line_amount = round(float(quantity) * float(unit_price), 2)
+            resolved_lines.append({
+                "description": match["name"],
+                "quantity": quantity,
+                "unit_price": unit_price,
+                "amount": line_amount,
+            })
+
+        total = round(sum(l["amount"] for l in resolved_lines), 2)
+        business = await fetch_business(business_id)
+        return json.dumps({
+            "type": "invoice_ready",
+            "business_name": business["name"] if business else "",
+            "currency": business["currency"] if business else "NGN",
+            "recipient": recipient.strip(),
+            "due_date": due_date or None,
+            "note": note or None,
+            "lines": resolved_lines,
+            "total": total,
+        })
+
     tools = [
         get_transactions, get_inventory, get_report,
         propose_transaction, propose_inventory_item, propose_inventory_adjustment,
-        generate_report,
+        generate_report, generate_invoice,
     ]
     return tools, pending_actions
 
@@ -1000,21 +1095,37 @@ quantity yourself before calling the tool, and say in your reply that you \
 converted it to a per-unit price (e.g. "5000/bag") so they can correct you \
 if that math or assumption was wrong. Always state prices as per-unit in \
 your own replies too, so the user is never unsure whether a number is a \
-unit price or a total.
+unit price or a total. If the user never mentioned a price at all for a \
+sale/expense, don't invent one and don't pass 0 -- leave unit_price unset \
+when calling propose_transaction and it'll use that item's price already \
+on file instead; mention which price it used in your reply.
 
-propose_transaction and propose_inventory_adjustment resolve the inventory \
-item name themselves, including short/partial names ("rice" for an item \
-actually named "Rice (50kg bag)") -- you don't need an exact match. If a \
-tool result includes an "ambiguous" list, it means more than one item could \
-be meant (or a close-but-not-certain match) -- STOP and ask the user which \
-one, listing the candidates, instead of guessing or calling the tool again \
-with the same name.
+propose_transaction, propose_inventory_adjustment, and generate_invoice \
+resolve the inventory item name themselves, including short/partial names \
+("rice" for an item actually named "Rice (50kg bag)") -- you don't need an \
+exact match. If a tool result includes an "ambiguous" list, it means more \
+than one item could be meant (or a close-but-not-certain match) -- STOP and \
+ask the user which one, listing the candidates, instead of guessing or \
+calling the tool again with the same name.
+
+Selling more than is currently in stock is BLOCKED, not just a warning --
+propose_transaction returns a "type": "error" for it instead of queuing the
+sale. When that happens, tell the user plainly how much is actually in
+stock and ask them to either sell that amount instead or cancel; don't
+retry the same call expecting it to go through.
 
 If the user asks you to generate/create/produce/make a report, call \
 generate_report -- this one DOES save immediately (no confirmation needed, \
 it's read-derived, not a financial write) and makes it available in the \
 Reports tab. Tell the user it's ready there; don't describe navigation \
 steps, the app shows a link.
+
+If the user asks you to create/generate/draft an invoice for a customer, \
+call generate_invoice with the recipient and line items (item name + \
+quantity, and a per-unit price only if they actually gave one). Like \
+generate_report, this doesn't need confirmation -- it's a document, not a \
+financial write, and doesn't touch inventory or transactions at all. After \
+calling it, tell the user it's ready to download right there in the chat.
 
 ## Proactive restock prompts
 Whenever get_inventory's results include an item with is_low_stock: true, \

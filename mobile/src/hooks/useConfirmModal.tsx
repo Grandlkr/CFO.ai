@@ -7,6 +7,13 @@ interface ConfirmOptions {
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
+  hideCancel?: boolean;
+}
+
+interface AlertOptions {
+  title: string;
+  message: string;
+  okLabel?: string;
 }
 
 // Promise-based confirm() so the transaction entry form's multi-step
@@ -20,6 +27,15 @@ export function useConfirmModal() {
     setOptions(opts);
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
+    });
+  }, []);
+
+  // A single-button variant for a hard block with no real decision to make
+  // (e.g. "not enough stock") -- just an acknowledgment, not a choice.
+  const alert = useCallback((opts: AlertOptions): Promise<void> => {
+    setOptions({ title: opts.title, message: opts.message, confirmLabel: opts.okLabel ?? 'OK', hideCancel: true });
+    return new Promise<void>((resolve) => {
+      resolver.current = () => resolve();
     });
   }, []);
 
@@ -37,10 +53,11 @@ export function useConfirmModal() {
       confirmLabel={options?.confirmLabel ?? 'Confirm'}
       cancelLabel={options?.cancelLabel}
       danger={options?.danger}
+      hideCancel={options?.hideCancel}
       onConfirm={() => handle(true)}
       onCancel={() => handle(false)}
     />
   );
 
-  return { confirm, ConfirmComponent };
+  return { confirm, alert, ConfirmComponent };
 }

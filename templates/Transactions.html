@@ -478,9 +478,15 @@
                         if (type === 'sale') newSell = price; else newCost = price;
                     }
                 }
+                // Overselling beyond what's physically in stock is blocked
+                // outright, not just a warning -- unlike selling below cost
+                // below (a legitimate business call, e.g. clearing stock),
+                // there's no real-world way to sell more of an item than
+                // exists, so no "continue anyway" is offered.
                 if (match && type === 'sale' && qty > match.quantity) {
-                    const proceed = window.confirm('Only ' + match.quantity + ' unit(s) of "' + match.name + '" are in stock, but you are selling ' + qty + '. Continue anyway?');
-                    if (!proceed) { submitting = false; return; }
+                    window.alert('Only ' + match.quantity + ' unit(s) of "' + match.name + '" are in stock -- reduce the quantity to continue.');
+                    submitting = false;
+                    return;
                 }
                 // Selling below what the item cost to stock -- almost
                 // always a mistake (a mistyped price, or the wrong item
@@ -780,39 +786,20 @@
                 errorEl.classList.add('hidden');
 
                 const total = updateTotal();
-                const rows = validLines.map((l) => {
-                    const qty = num(l.quantity);
-                    const price = num(l.unitPrice);
-                    return '<tr>' +
-                        '<td style="padding:8px 0;border-bottom:1px solid #eee;">' + escapeHtml(l.description) + '</td>' +
-                        '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:center;">' + qty + '</td>' +
-                        '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;">' + currency(price) + '</td>' +
-                        '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;">' + currency(qty * price) + '</td>' +
-                        '</tr>';
-                }).join('');
-
-                document.getElementById('invoicePrintArea').innerHTML =
-                    '<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1b1b1d;padding:32px;max-width:720px;margin:0 auto;">' +
-                        '<h1 style="color:#091426;font-size:22px;margin-bottom:4px;">Invoice</h1>' +
-                        '<div style="color:#45474c;font-size:13px;margin-bottom:24px;">' +
-                            'From: ' + escapeHtml(getActiveBusinessName()) + '<br/>' +
-                            'To: ' + escapeHtml(recipient) + '<br/>' +
-                            (dueDate ? 'Due: ' + escapeHtml(dueDate) + '<br/>' : '') +
-                        '</div>' +
-                        '<table style="width:100%;border-collapse:collapse;margin-top:16px;">' +
-                            '<thead><tr>' +
-                                '<th style="text-align:left;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Description</th>' +
-                                '<th style="text-align:center;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Qty</th>' +
-                                '<th style="text-align:right;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Unit Price</th>' +
-                                '<th style="text-align:right;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Amount</th>' +
-                            '</tr></thead>' +
-                            '<tbody>' + rows + '</tbody>' +
-                        '</table>' +
-                        '<div style="text-align:right;margin-top:16px;font-size:18px;color:#091426;font-weight:600;">Total: ' + currency(total) + '</div>' +
-                        (note ? '<div style="margin-top:24px;font-size:12px;color:#45474c;">' + escapeHtml(note) + '</div>' : '') +
-                    '</div>';
-
-                window.print();
+                const active = Owo.getActiveBusiness();
+                Owo.printInvoice({
+                    businessName: getActiveBusinessName(),
+                    currency: active ? active.currency : 'NGN',
+                    recipient: recipient,
+                    dueDate: dueDate,
+                    note: note,
+                    lines: validLines.map((l) => {
+                        const qty = num(l.quantity);
+                        const price = num(l.unitPrice);
+                        return { description: l.description, quantity: qty, unitPrice: price, amount: qty * price };
+                    }),
+                    total: total,
+                });
             });
 
             renderLines();

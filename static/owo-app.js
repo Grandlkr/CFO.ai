@@ -175,6 +175,7 @@
         if (eventName === 'token' && handlers.onToken) handlers.onToken(data.text);
         else if (eventName === 'proposal' && handlers.onProposal) handlers.onProposal(data);
         else if (eventName === 'report' && handlers.onReport) handlers.onReport(data);
+        else if (eventName === 'invoice' && handlers.onInvoice) handlers.onInvoice(data);
         else if (eventName === 'error' && handlers.onError) handlers.onError(data.message);
         else if (eventName === 'done' && handlers.onDone) handlers.onDone(data);
       }
@@ -335,6 +336,55 @@
   }
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+
+  // -- Invoice PDF (print-to-PDF) -------------------------------------------
+  // One shared builder for the printable invoice layout, used by both the
+  // manual "New Invoice" flow (Transactions.html) and a chat-generated
+  // invoice (AI.html, via the agent's generate_invoice tool) -- same visual
+  // template either way, so the two never drift. `data.lines` items are
+  // {description, quantity, unitPrice, amount}; amount is pre-computed by
+  // the caller (manual form: qty*price as typed; chat: resolved server-side)
+  // rather than recomputed here, since a chat-resolved line already carries
+  // its own rounded amount.
+  function buildInvoicePrintHtml(data) {
+    var rows = (data.lines || []).map(function (l) {
+      return '<tr>' +
+        '<td style="padding:8px 0;border-bottom:1px solid #eee;">' + escapeHtml(l.description) + '</td>' +
+        '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:center;">' + l.quantity + '</td>' +
+        '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;">' + formatCurrency(l.unitPrice, data.currency) + '</td>' +
+        '<td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;">' + formatCurrency(l.amount, data.currency) + '</td>' +
+        '</tr>';
+    }).join('');
+    return '<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1b1b1d;padding:32px;max-width:720px;margin:0 auto;">' +
+      '<h1 style="color:#091426;font-size:22px;margin-bottom:4px;">Invoice</h1>' +
+      '<div style="color:#45474c;font-size:13px;margin-bottom:24px;">' +
+        'From: ' + escapeHtml(data.businessName || '') + '<br/>' +
+        'To: ' + escapeHtml(data.recipient || '') + '<br/>' +
+        (data.dueDate ? 'Due: ' + escapeHtml(data.dueDate) + '<br/>' : '') +
+      '</div>' +
+      '<table style="width:100%;border-collapse:collapse;margin-top:16px;">' +
+        '<thead><tr>' +
+          '<th style="text-align:left;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Description</th>' +
+          '<th style="text-align:center;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Qty</th>' +
+          '<th style="text-align:right;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Unit Price</th>' +
+          '<th style="text-align:right;font-size:12px;text-transform:uppercase;color:#75777d;border-bottom:2px solid #091426;padding-bottom:6px;">Amount</th>' +
+        '</tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+      '</table>' +
+      '<div style="text-align:right;margin-top:16px;font-size:18px;color:#091426;font-weight:600;">Total: ' + formatCurrency(data.total, data.currency) + '</div>' +
+      (data.note ? '<div style="margin-top:24px;font-size:12px;color:#45474c;">' + escapeHtml(data.note) + '</div>' : '') +
+      '</div>';
+  }
+
+  // Requires the page to have a hidden #invoicePrintArea element plus the
+  // @media print CSS that hides everything else -- both already on
+  // Transactions.html and AI.html.
+  function printInvoice(data) {
+    var area = document.getElementById('invoicePrintArea');
+    if (!area) return;
+    area.innerHTML = buildInvoicePrintHtml(data);
+    window.print();
   }
 
   // A currency prefix (₦, or a 3-letter code like NGN/GHS/XOF for
@@ -551,5 +601,7 @@
     formatGroupedNumber: formatGroupedNumber,
     numericValue: numericValue,
     attachNumberFormatting: attachNumberFormatting,
+    buildInvoicePrintHtml: buildInvoicePrintHtml,
+    printInvoice: printInvoice,
   });
 })();

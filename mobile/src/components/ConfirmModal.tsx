@@ -10,6 +10,10 @@ interface Props {
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
+  // A single-button "acknowledge and move on" mode -- for a hard block
+  // (e.g. overselling beyond what's in stock) where there's no real choice
+  // to offer, unlike the usual confirm/cancel decision this modal backs.
+  hideCancel?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -23,6 +27,7 @@ export function ConfirmModal({
   confirmLabel,
   cancelLabel = 'Cancel',
   danger,
+  hideCancel,
   onConfirm,
   onCancel,
 }: Props) {
@@ -33,9 +38,11 @@ export function ConfirmModal({
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
           <View style={styles.actions}>
-            <View style={styles.actionButton}>
-              <Button title={cancelLabel} variant="secondary" onPress={onCancel} />
-            </View>
+            {hideCancel ? null : (
+              <View style={styles.actionButton}>
+                <Button title={cancelLabel} variant="secondary" onPress={onCancel} />
+              </View>
+            )}
             <View style={styles.actionButton}>
               <Button title={confirmLabel} variant={danger ? 'danger' : 'primary'} onPress={onConfirm} />
             </View>

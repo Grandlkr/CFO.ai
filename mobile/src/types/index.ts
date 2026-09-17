@@ -122,6 +122,28 @@ export interface ChatReportReady {
   periodLabel: string;
 }
 
+// The agent generated an invoice (generate_invoice) -- nothing is persisted
+// server-side (matches invoices/new.tsx's own frontend-only invoice flow),
+// so the full document comes back in the SSE payload itself and is
+// rendered as a card with a download/share button (see InvoiceCard,
+// src/lib/invoicePdf.ts).
+export interface ChatInvoiceLine {
+  description: string;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+}
+
+export interface ChatInvoiceReady {
+  businessName: string;
+  currency: string;
+  recipient: string;
+  dueDate: string | null;
+  note: string | null;
+  lines: ChatInvoiceLine[];
+  total: number;
+}
+
 // A transaction entry plus its optional paired inventory side-effect,
 // queued together so both apply atomically-on-the-client when synced.
 export interface QueuedTransactionAction {

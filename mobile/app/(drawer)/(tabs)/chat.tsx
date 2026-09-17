@@ -4,6 +4,7 @@ import { Animated, ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, 
 import { BusinessSwitcherButton } from '../../../src/components/BusinessSwitcherButton';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { GeometricBadge } from '../../../src/components/GeometricBadge';
+import { InvoiceCard } from '../../../src/components/InvoiceCard';
 import { MessageBubble } from '../../../src/components/MessageBubble';
 import { OfflineBanner } from '../../../src/components/OfflineBanner';
 import { ProposalCard } from '../../../src/components/ProposalCard';
@@ -13,7 +14,7 @@ import { useBusiness } from '../../../src/hooks/useBusiness';
 import { useLedger } from '../../../src/hooks/useLedger';
 import { chatApi } from '../../../src/lib/api';
 import { colors, radius, spacing, typography } from '../../../src/lib/theme';
-import type { ChatMessage, ChatProposal, ChatReportReady } from '../../../src/types';
+import type { ChatInvoiceReady, ChatMessage, ChatProposal, ChatReportReady } from '../../../src/types';
 
 // Server-side memory (chat_messages, via chatApi.history/stream) replaces
 // the old per-device chatHistoryStorage -- a conversation now follows the
@@ -23,7 +24,8 @@ import type { ChatMessage, ChatProposal, ChatReportReady } from '../../../src/ty
 type ChatItem =
   | { id: string; kind: 'text'; message: ChatMessage }
   | { id: string; kind: 'proposal'; proposal: ChatProposal }
-  | { id: string; kind: 'report'; report: ChatReportReady };
+  | { id: string; kind: 'report'; report: ChatReportReady }
+  | { id: string; kind: 'invoice'; invoice: ChatInvoiceReady };
 
 export default function ChatScreen() {
   const { session } = useAuth();
@@ -99,6 +101,7 @@ export default function ChatScreen() {
     let streamed = '';
     let proposalReceived: ChatProposal | null = null;
     let reportReceived: ChatReportReady | null = null;
+    let invoiceReceived: ChatInvoiceReady | null = null;
 
     await chatApi.stream(businessId, text, {
       onToken: (chunk) => {
@@ -114,6 +117,17 @@ export default function ChatScreen() {
       },
       onReport: (data) => {
         reportReceived = { reportId: data.report_id, periodLabel: data.period_label };
+      },
+      onInvoice: (data) => {
+        invoiceReceived = {
+          businessName: data.business_name,
+          currency: data.currency,
+          recipient: data.recipient,
+          dueDate: data.due_date,
+          note: data.note,
+          lines: data.lines,
+          total: data.total,
+        };
       },
       onError: () => {
         setStreamingText(null);
@@ -145,6 +159,9 @@ export default function ChatScreen() {
           }
           if (reportReceived) {
             next.push({ id: `report-${reportReceived.reportId ?? Date.now()}`, kind: 'report', report: reportReceived });
+          }
+          if (invoiceReceived) {
+            next.push({ id: `invoice-${Date.now()}`, kind: 'invoice', invoice: invoiceReceived });
           }
           return next;
         });
@@ -203,6 +220,7 @@ export default function ChatScreen() {
               return <ProposalCard proposal={item.proposal} onResolved={(updated) => updateProposal(item.proposal.proposalId, updated)} />;
             }
             if (item.kind === 'report') return <ReportCard report={item.report} />;
+            if (item.kind === 'invoice') return <InvoiceCard invoice={item.invoice} />;
             return <MessageBubble message={item.message} />;
           }}
           ListFooterComponent={

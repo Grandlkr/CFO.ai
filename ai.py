@@ -135,6 +135,13 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
                             if isinstance(parsed, dict) and parsed.get("type") == "report_ready":
                                 any_output_emitted = True
                                 yield _sse("report", parsed)
+                            elif isinstance(parsed, dict) and parsed.get("type") == "invoice_ready":
+                                # Same reasoning as report_ready -- an invoice
+                                # is a document, not a financial write, so it
+                                # streams straight to the frontend with no
+                                # confirmation step of its own.
+                                any_output_emitted = True
+                                yield _sse("invoice", parsed)
                     break  # this attempt's astream ran to completion -- done, don't try another key
                 except ModelRateLimitError:
                     await chatlogic.mark_key_exhausted(key)

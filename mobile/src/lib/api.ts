@@ -238,6 +238,15 @@ export const chatApi = {
         warnings: string[];
       }) => void;
       onReport?: (data: { report_id: string | null; period_label: string }) => void;
+      onInvoice?: (data: {
+        business_name: string;
+        currency: string;
+        recipient: string;
+        due_date: string | null;
+        note: string | null;
+        lines: { description: string; quantity: number; unit_price: number; amount: number }[];
+        total: number;
+      }) => void;
       onError?: (message: string) => void;
       onDone?: () => void;
     }
@@ -286,6 +295,7 @@ export const chatApi = {
         if (eventName === 'token') handlers.onToken?.(data.text);
         else if (eventName === 'proposal') handlers.onProposal?.(data);
         else if (eventName === 'report') handlers.onReport?.(data);
+        else if (eventName === 'invoice') handlers.onInvoice?.(data);
         else if (eventName === 'error') handlers.onError?.(data.message);
         else if (eventName === 'done') handlers.onDone?.();
       }

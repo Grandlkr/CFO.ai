@@ -25,7 +25,7 @@ export default function NewTransactionScreen() {
   const { session } = useAuth();
   const { profile } = useBusiness();
   const { inventory } = useLedger();
-  const { confirm, ConfirmComponent } = useConfirmModal();
+  const { confirm, alert, ConfirmComponent } = useConfirmModal();
 
   const [date] = useState(todayIso());
   const [entries, setEntries] = useState<TransactionEntryValue[]>([emptyTransactionEntry()]);
@@ -111,14 +111,16 @@ export default function NewTransactionScreen() {
         }
       }
 
+      // Overselling beyond what's physically in stock is blocked outright,
+      // not just a warning -- unlike selling below cost below (a legitimate
+      // business call, e.g. clearing stock), there's no real-world way to
+      // sell more of an item than exists, so no "continue anyway" is offered.
       if (match && entry.type === 'sale' && qtyNum > match.quantity) {
-        const proceed = await confirm({
+        await alert({
           title: 'Not enough stock',
-          message: `Only ${match.quantity} unit(s) of "${match.name}" are in stock, but you're selling ${qtyNum}. Continue anyway?`,
-          confirmLabel: 'Sell Anyway',
-          danger: true,
+          message: `Only ${match.quantity} unit(s) of "${match.name}" are in stock -- reduce the quantity to continue.`,
         });
-        if (!proceed) return 'skipped';
+        return 'skipped';
       }
 
       // Selling below what the item cost to stock -- almost always a
