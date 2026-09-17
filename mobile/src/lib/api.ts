@@ -206,12 +206,89 @@ export const accountApi = {
   deleteAccount: () => request<{ ok: boolean }>('/account', { method: 'DELETE' }, 30000),
 };
 
-export const chatApi = {
-  // WORKAROUND-era endpoint (client-built context blob, no memory, no
-  // tools). Kept alive while chat.tsx still calls it -- superseded by
-  // chatApi.stream below, which is what the chat screen actually uses now.
-  send: (notes: string) => request<{ reply: string }>('/chat', { method: 'POST', body: JSON.stringify({ notes }) }, 60000),
+interface ChatStreamHandlers {
+  onToken?: (text: string) => void;
+  onProposal?: (data: {
+    proposal_id: string;
+    action: 'batch';
+    summary: string;
+    items: { action: string; summary: string; details: Record<string, unknown>; warnings: string[] }[];
+    warnings: string[];
+  }) => void;
+  onReport?: (data: { report_id: string | null; period_label: string }) => void;
+  onInvoice?: (data: {
+    business_name: string;
+    currency: string;
+    recipient: string;
+    due_date: string | null;
+    note: string | null;
+    lines: { description: string; quantity: number; unit_price: number; amount: number }[];
+    total: number;
+  }) => void;
+  onError?: (message: string) => void;
+  onDone?: () => void;
+}
 
+// Shared by chatApi.stream (a normal typed message) and chatApi.streamInsight
+// (the Dashboard's fixed insight question, insight: true) -- same SSE
+// parsing either way. Mirrors static/owo-app.js's streamChatRequest, since
+// EventSource isn't available in React Native and doesn't support POST +
+// custom headers anyway. expo/fetch (SDK 56+, the global fetch on
+// Android/iOS) is what makes response.body.getReader() actually work here --
+// RN's older fetch didn't support streaming response bodies.
+async function runChatStream(body: { business_id: string; message?: string; insight?: boolean }, handlers: ChatStreamHandlers): Promise<void> {
+  const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) };
+  let res: Response;
+  try {
+    res = await expoFetch(`${API_BASE_URL}/chat/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    handlers.onError?.(e instanceof Error ? e.message : 'Network error');
+    return;
+  }
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => '');
+    handlers.onError?.(text || `Request failed (${res.status})`);
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sepIndex: number;
+    while ((sepIndex = buffer.indexOf('\n\n')) !== -1) {
+      const rawEvent = buffer.slice(0, sepIndex);
+      buffer = buffer.slice(sepIndex + 2);
+      let eventName = 'message';
+      let dataStr = '';
+      for (const line of rawEvent.split('\n')) {
+        if (line.startsWith('event: ')) eventName = line.slice(7).trim();
+        else if (line.startsWith('data: ')) dataStr += line.slice(6);
+      }
+      if (!dataStr) continue;
+      let data: any;
+      try {
+        data = JSON.parse(dataStr);
+      } catch {
+        continue;
+      }
+      if (eventName === 'token') handlers.onToken?.(data.text);
+      else if (eventName === 'proposal') handlers.onProposal?.(data);
+      else if (eventName === 'report') handlers.onReport?.(data);
+      else if (eventName === 'invoice') handlers.onInvoice?.(data);
+      else if (eventName === 'error') handlers.onError?.(data.message);
+      else if (eventName === 'done') handlers.onDone?.();
+    }
+  }
+}
+
+export const chatApi = {
   history: (businessId: string) => request<{ id: string; role: string; content: string; created_at: string }[]>(`/chat/history/${businessId}`),
 
   confirmProposal: (proposalId: string) =>
@@ -219,86 +296,17 @@ export const chatApi = {
 
   discardProposal: (proposalId: string) => request<{ ok: boolean }>(`/chat/actions/${proposalId}/discard`, { method: 'POST' }),
 
-  // The new LangGraph-backed agent: authenticated, business-scoped, streamed
-  // over SSE. Mirrors static/owo-app.js's streamChat -- same hand-rolled SSE
-  // parsing, since EventSource isn't available in React Native and doesn't
-  // support POST + custom headers anyway. expo/fetch (SDK 56+, the global
-  // fetch on Android/iOS) is what makes response.body.getReader() actually
-  // work here -- RN's older fetch didn't support streaming response bodies.
-  async stream(
-    businessId: string,
-    message: string,
-    handlers: {
-      onToken?: (text: string) => void;
-      onProposal?: (data: {
-        proposal_id: string;
-        action: 'batch';
-        summary: string;
-        items: { action: string; summary: string; details: Record<string, unknown>; warnings: string[] }[];
-        warnings: string[];
-      }) => void;
-      onReport?: (data: { report_id: string | null; period_label: string }) => void;
-      onInvoice?: (data: {
-        business_name: string;
-        currency: string;
-        recipient: string;
-        due_date: string | null;
-        note: string | null;
-        lines: { description: string; quantity: number; unit_price: number; amount: number }[];
-        total: number;
-      }) => void;
-      onError?: (message: string) => void;
-      onDone?: () => void;
-    }
-  ): Promise<void> {
-    const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) };
-    let res: Response;
-    try {
-      res = await expoFetch(`${API_BASE_URL}/chat/stream`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ business_id: businessId, message }),
-      });
-    } catch (e) {
-      handlers.onError?.(e instanceof Error ? e.message : 'Network error');
-      return;
-    }
-    if (!res.ok || !res.body) {
-      const text = await res.text().catch(() => '');
-      handlers.onError?.(text || `Request failed (${res.status})`);
-      return;
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sepIndex: number;
-      while ((sepIndex = buffer.indexOf('\n\n')) !== -1) {
-        const rawEvent = buffer.slice(0, sepIndex);
-        buffer = buffer.slice(sepIndex + 2);
-        let eventName = 'message';
-        let dataStr = '';
-        for (const line of rawEvent.split('\n')) {
-          if (line.startsWith('event: ')) eventName = line.slice(7).trim();
-          else if (line.startsWith('data: ')) dataStr += line.slice(6);
-        }
-        if (!dataStr) continue;
-        let data: any;
-        try {
-          data = JSON.parse(dataStr);
-        } catch {
-          continue;
-        }
-        if (eventName === 'token') handlers.onToken?.(data.text);
-        else if (eventName === 'proposal') handlers.onProposal?.(data);
-        else if (eventName === 'report') handlers.onReport?.(data);
-        else if (eventName === 'invoice') handlers.onInvoice?.(data);
-        else if (eventName === 'error') handlers.onError?.(data.message);
-        else if (eventName === 'done') handlers.onDone?.();
-      }
-    }
+  // The LangGraph agent: authenticated, business-scoped, streamed over SSE.
+  stream(businessId: string, message: string, handlers: ChatStreamHandlers): Promise<void> {
+    return runChatStream({ business_id: businessId, message }, handlers);
+  },
+
+  // Same agent/tools/model as stream() above, but with a fixed
+  // server-defined question (chatlogic.INSIGHT_PROMPT) instead of a typed
+  // message, and not persisted to chat_messages -- powers the Dashboard
+  // Insight card. Only onToken/onError/onDone are meaningful here; an
+  // insight ask never produces a proposal/report/invoice.
+  streamInsight(businessId: string, handlers: Pick<ChatStreamHandlers, 'onToken' | 'onError' | 'onDone'>): Promise<void> {
+    return runChatStream({ business_id: businessId, insight: true }, handlers);
   },
 };

@@ -1,12 +1,9 @@
 import json
-import os
 import traceback
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from google import genai
-from google.genai import types
 from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.messages import AIMessageChunk, ToolMessage
 from langgraph.errors import GraphRecursionError
@@ -17,32 +14,7 @@ from auth import get_current_user
 
 load_dotenv()
 
-
-class UserInput(BaseModel):
-    notes: str
-
-
 router = APIRouter()
-with open('prompt.txt', 'r') as f:
-    system_instruction = f.read()
-
-
-@router.post("/chat")
-async def ai_response(user_input: UserInput):
-    # WORKAROUND-era endpoint (client-built context blob, no memory, no
-    # tools). Both wp and wa's actual chat screens have moved to
-    # /chat/stream below -- this only still backs the Dashboard "Insights"
-    # card on each frontend. A fresh client per call, picking a random key
-    # from chatlogic's pool each time (GEMINI_API_KEY can hold several,
-    # comma-separated) -- same rotation as the main agent, rather than one
-    # key baked in at import time that a single quota-out would take down.
-    client = genai.Client(api_key=await chatlogic._pick_gemini_key())
-    gemini_result = client.models.generate_content(
-       model="gemini-3.5-flash",
-       config=types.GenerateContentConfig(system_instruction=system_instruction),
-        contents=user_input.notes
-    )
-    return {"reply": gemini_result.text}
 
 
 # ---------------------------------------------------------------------------
@@ -52,7 +24,17 @@ async def ai_response(user_input: UserInput):
 # ---------------------------------------------------------------------------
 class ChatStreamInput(BaseModel):
     business_id: str
-    message: str
+    message: str = ""
+    # The Dashboard Insight card used to build its own client-side context
+    # blob and call the old no-memory/no-tools /chat endpoint -- a weaker,
+    # duplicated path that could drift from what the real chat agent would
+    # actually say about the same data. insight=True runs the SAME agent,
+    # tools, and model as a normal chat turn, just with a fixed
+    # server-defined question (message is ignored) and NOT persisted to
+    # chat_messages -- an auto-refreshing background insight showing up as
+    # a user turn in the visible conversation every time the Dashboard
+    # loads would be spam, not history.
+    insight: bool = False
 
 
 def _sse(event: str, data: dict) -> str:
@@ -63,15 +45,23 @@ def _sse(event: str, data: dict) -> str:
 async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_user)):
     if not await chatlogic.user_owns_business(user_id, body.business_id):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
+    if not body.insight and not body.message.strip():
+        raise HTTPException(status_code=400, detail="message is required")
 
     async def event_generator():
         try:
-            # Persisted before the agent runs -- the user's own message is
-            # durably saved even if the model call itself fails below.
-            await chatlogic.append_chat_message(body.business_id, "user", body.message)
-
-            history_rows = chatlogic.fetch_chat_history(body.business_id)
-            history_messages = chatlogic.history_to_messages(history_rows)
+            if body.insight:
+                # No persistence, no prior history -- a fresh, isolated ask
+                # each time, grounded only in whatever the tools return right
+                # now. See build_agent's docstring reasoning for why this
+                # still shares every bit of reasoning the real chat uses.
+                history_messages = [chatlogic.HumanMessage(content=chatlogic.INSIGHT_PROMPT)]
+            else:
+                # Persisted before the agent runs -- the user's own message is
+                # durably saved even if the model call itself fails below.
+                await chatlogic.append_chat_message(body.business_id, "user", body.message)
+                history_rows = chatlogic.fetch_chat_history(body.business_id)
+                history_messages = chatlogic.history_to_messages(history_rows)
 
             reply_text = ""
             pending_actions: list[dict] = []
@@ -157,11 +147,16 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
                     print(f"Gemini key exhausted for business {body.business_id} (attempt {attempt}/{max_attempts}) -- retrying with a different key.")
                     continue
 
-            if reply_text:
+            if reply_text and not body.insight:
                 await chatlogic.append_chat_message(body.business_id, "assistant", reply_text)
 
             proposal_payload = None
-            if pending_actions:
+            # An insight ask is a fixed, read-only question -- it shouldn't
+            # ever produce a write proposal, but if a future prompt change
+            # somehow made it call a write tool anyway, silently dropping it
+            # here (rather than surfacing a confirmation card for something
+            # the user never asked for) is the safe default.
+            if pending_actions and not body.insight:
                 proposal_id = chatlogic.store_proposal(body.business_id, pending_actions)
                 all_warnings = [w for item in pending_actions for w in item["warnings"]]
                 summary = pending_actions[0]["summary"] if len(pending_actions) == 1 else f"{len(pending_actions)} changes ready to review"

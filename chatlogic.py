@@ -1142,6 +1142,26 @@ restocking is a real purchase that costs money, not a correction to a \
 count that was already wrong."""
 
 
+# ---------------------------------------------------------------------------
+# Dashboard Insight -- a fixed instruction sent through the exact same agent
+# as a normal chat turn (see ai.py's chat_stream, insight=True), rather than
+# the old per-frontend client-built context blob + no-tools /chat endpoint.
+# One wording, defined once, so wa/wp/PWA can never drift into asking a
+# subtly different question and getting a subtly different answer for what's
+# supposed to be "the same insight" everywhere it's shown.
+# ---------------------------------------------------------------------------
+INSIGHT_PROMPT = (
+    "Give me ONE proactive insight or piece of advice about this business "
+    "right now, like a manager scanning the numbers and flagging what "
+    "matters most -- a risk, a win, a pattern worth noting. Call "
+    "get_transactions, get_inventory, and/or get_report as needed to ground "
+    "this in the real current data, never a stale or guessed figure. 2-3 "
+    "short sentences, no headers, no bullet points, no preamble like "
+    "\"Here is an insight\". If nothing stands out, give a brief, honest "
+    "status line instead of manufacturing drama."
+)
+
+
 async def build_agent(business_id: str, exclude_keys: set[str] | None = None):
     """Returns (agent, pending_actions, key) -- pending_actions is the SAME
     list object the write tools append to, so the caller can inspect it once

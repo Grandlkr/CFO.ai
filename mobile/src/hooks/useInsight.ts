@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { chatApi } from '../lib/api';
-import { buildInsightPrompt } from '../lib/chatContext';
+import { buildFallbackInsight } from '../lib/insightFallback';
 import { isLowStock } from '../lib/inventoryMatch';
 import { insightStorage } from '../lib/storage';
 import type { DashboardInsight, InventoryItem, Transaction } from '../types';
@@ -57,25 +57,38 @@ export function useInsight(transactions: Transaction[], inventory: InventoryItem
     };
   }, [userId, businessId]);
 
+  // Runs the exact same agent/tools/model as the real chat (chatApi.
+  // streamInsight -- see ai.py's chat_stream with insight=True), instead of
+  // the old client-built context blob sent to the no-memory/no-tools /chat
+  // endpoint. Grounded in live server-side data (get_transactions/
+  // get_inventory/get_report), not a capped, hand-assembled snapshot.
   const refresh = useCallback(async () => {
     if (!userId || !businessId || !profile || !hasData) return;
     setLoading(true);
     setError(null);
-    try {
-      const prompt = buildInsightPrompt(transactions, inventory, profile.name, profile.currency);
-      const { reply } = await chatApi.send(prompt);
-      const next: DashboardInsight = {
-        text: reply.trim(),
-        generatedAt: new Date().toISOString(),
-        fingerprint: computeFingerprint(transactions, inventory),
-      };
-      setInsight(next);
-      await insightStorage.set(userId, businessId, next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't generate an insight right now.");
-    } finally {
-      setLoading(false);
-    }
+    let streamed = '';
+    let streamError: string | null = null;
+    await chatApi.streamInsight(businessId, {
+      onToken: (chunk) => {
+        streamed += chunk;
+      },
+      onError: (message) => {
+        streamError = message;
+      },
+    });
+    // Always populated: if the agent call failed outright or came back
+    // empty, fall back to a deterministic, locally-computed line instead of
+    // leaving the card on a bare error -- less sharp, but never blank.
+    const text = streamed.trim() || buildFallbackInsight(transactions, inventory, profile.currency);
+    const next: DashboardInsight = {
+      text,
+      generatedAt: new Date().toISOString(),
+      fingerprint: computeFingerprint(transactions, inventory),
+    };
+    setInsight(next);
+    setError(streamed.trim() ? null : streamError);
+    await insightStorage.set(userId, businessId, next);
+    setLoading(false);
   }, [userId, businessId, profile, hasData, transactions, inventory]);
 
   // Auto-generate whenever this business has data but no insight cached for

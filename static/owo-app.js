@@ -132,8 +132,11 @@
   // can't do POST + custom Authorization headers, so this parses the SSE
   // framing by hand off a streamed fetch() body. Events: token (partial
   // reply text), proposal (a write action prepared for the user to confirm
-  // -- never auto-applied), error, done.
-  async function streamChat(businessId, message, handlers) {
+  // -- never auto-applied), report, invoice, error, done. Shared by
+  // chatApi.stream (a typed message) and chatApi.streamInsight (the
+  // Dashboard's fixed insight question, body.insight = true) -- same
+  // parsing either way, just a different request body.
+  async function streamChatRequest(body, handlers) {
     handlers = handlers || {};
     const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeaders());
     let res;
@@ -141,7 +144,7 @@
       res = await fetch('/chat/stream', {
         method: 'POST',
         headers: headers,
-        body: JSON.stringify({ business_id: businessId, message: message }),
+        body: JSON.stringify(body),
       });
     } catch (e) {
       if (handlers.onError) handlers.onError(e.message || 'Network error');
@@ -182,11 +185,25 @@
     }
   }
 
+  function streamChat(businessId, message, handlers) {
+    return streamChatRequest({ business_id: businessId, message: message }, handlers);
+  }
+
+  // Same agent/tools/model as streamChat, but with a fixed server-defined
+  // question (chatlogic.INSIGHT_PROMPT) instead of a typed message, and not
+  // persisted to chat_messages -- powers the Dashboard Insight card. Only
+  // onToken/onError/onDone are meaningful here; an insight ask never
+  // produces a proposal/report/invoice.
+  function streamInsight(businessId, handlers) {
+    return streamChatRequest({ business_id: businessId, insight: true }, handlers);
+  }
+
   const chatApi = {
     history: function (businessId) {
       return request('/chat/history/' + businessId);
     },
     stream: streamChat,
+    streamInsight: streamInsight,
     confirmProposal: function (proposalId) {
       return request('/chat/actions/' + proposalId + '/confirm', { method: 'POST' });
     },
@@ -336,6 +353,26 @@
   }
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+
+  // A deterministic, no-AI insight -- used only when the real agent-backed
+  // insight (chatApi.streamInsight) fails or comes back empty, so the
+  // Dashboard's Insight card is never left showing a bare error. Mirrors
+  // mobile/src/lib/insightFallback.ts exactly.
+  function buildFallbackInsight(transactions, inventory, currency) {
+    var income = transactions.filter(function (t) { return t.type === 'sale'; }).reduce(function (s, t) { return s + t.amount; }, 0);
+    var expense = transactions.filter(function (t) { return t.type === 'expense'; }).reduce(function (s, t) { return s + t.amount; }, 0);
+    var net = income - expense;
+    var lowStock = inventory.filter(isLowStock);
+
+    var moneyLine = transactions.length === 0
+      ? 'No sales or expenses logged yet.'
+      : "You've brought in " + formatCurrency(income, currency) + ' and spent ' + formatCurrency(expense, currency) + ', netting ' + formatCurrency(net, currency) + '.';
+    var stockLine = lowStock.length === 0
+      ? ''
+      : ' ' + lowStock.length + (lowStock.length === 1 ? ' item is' : ' items are') + ' running low on stock.';
+
+    return moneyLine + stockLine;
   }
 
   // -- Invoice PDF (print-to-PDF) -------------------------------------------
@@ -603,5 +640,6 @@
     attachNumberFormatting: attachNumberFormatting,
     buildInvoicePrintHtml: buildInvoicePrintHtml,
     printInvoice: printInvoice,
+    buildFallbackInsight: buildFallbackInsight,
   });
 })();

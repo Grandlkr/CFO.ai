@@ -366,6 +366,14 @@
             return transactions.length + ':' + inventory.length + ':' + lowStockCount + ':' + Math.round(txSum * 100);
         }
 
+        // Runs the exact same agent/tools/model as the real chat
+        // (Owo.chatApi.streamInsight -- see ai.py's chat_stream with
+        // insight=true), instead of the old client-built context blob sent
+        // to the no-memory/no-tools /chat endpoint. Grounded in live
+        // server-side data (get_transactions/get_inventory/get_report), not
+        // a capped, hand-assembled snapshot -- and always populated: if the
+        // agent call fails or comes back empty, Owo.buildFallbackInsight
+        // fills in a deterministic line instead of a bare error.
         async function loadInsight(business, transactions, inventory, force) {
             var textEl = document.getElementById('dashInsightText');
             var timeEl = document.getElementById('dashInsightTime');
@@ -383,24 +391,16 @@
             }
             textEl.textContent = 'Looking at your numbers…';
             timeEl.classList.add('hidden');
-            var recent = transactions.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 20)
-                .map(function (t) { return '- ' + t.date + ' | ' + t.type + ' | ' + t.category + ' | ' + t.amount; }).join('\n');
-            var lowStock = inventory.filter(Owo.isLowStock).map(function (i) { return '- ' + i.name + ': ' + i.quantity + ' left'; }).join('\n');
-            var prompt = 'Business: ' + business.name + ' (currency: ' + business.currency + ').\n\n' +
-                (recent ? 'Recent transactions:\n' + recent + '\n\n' : '') +
-                (lowStock ? 'Low stock items:\n' + lowStock + '\n\n' : '') +
-                'Give me ONE proactive insight or piece of advice, like a manager scanning the numbers and flagging what matters most right now. 2-3 short sentences, no headers, no preamble. Ground it only in the data above.';
-            try {
-                var res = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: prompt }) });
-                var data = await res.json();
-                var record = { text: data.reply, at: new Date().toISOString(), fingerprint: fingerprint };
-                try { localStorage.setItem(insightKey(business.id), JSON.stringify(record)); } catch (e) {}
-                textEl.textContent = record.text;
-                timeEl.textContent = 'Updated just now';
-                timeEl.classList.remove('hidden');
-            } catch (e) {
-                textEl.textContent = "Couldn't reach Òwò for an insight just now.";
-            }
+            var streamed = '';
+            await Owo.chatApi.streamInsight(business.id, {
+                onToken: function (chunk) { streamed += chunk; },
+            });
+            var text = streamed.trim() || Owo.buildFallbackInsight(transactions, inventory, business.currency);
+            var record = { text: text, at: new Date().toISOString(), fingerprint: fingerprint };
+            try { localStorage.setItem(insightKey(business.id), JSON.stringify(record)); } catch (e) {}
+            textEl.textContent = record.text;
+            timeEl.textContent = 'Updated just now';
+            timeEl.classList.remove('hidden');
         }
 
         async function render(business) {
