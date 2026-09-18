@@ -14,6 +14,15 @@ export function useIsOnline(): boolean {
   return isOnline;
 }
 
+// Imperative one-shot check for callers that aren't components (can't use
+// the useIsOnline hook) -- businessStore.ts and app/index.tsx's ledger
+// prefetch, which need a connectivity read before deciding whether to hit
+// the network or just serve cache.
+export async function getIsOnline(): Promise<boolean> {
+  const state = await NetInfo.fetch();
+  return Boolean(state.isConnected && state.isInternetReachable !== false);
+}
+
 export function onReconnect(callback: () => void): () => void {
   let wasOnline = true;
   return NetInfo.addEventListener((state) => {

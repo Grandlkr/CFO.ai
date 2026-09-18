@@ -11,6 +11,10 @@ export interface Transaction {
   category: string; // used as the item/commodity name
   date: string; // ISO yyyy-mm-dd
   note: string | null;
+  // Who recorded this -- only ever present when the business has more than
+  // one member (see chatlogic.attach_logged_by on the backend); absent
+  // entirely on a solo business, never a bare uuid.
+  logged_by?: string | null;
 }
 
 export interface TransactionCreate {
@@ -31,6 +35,8 @@ export interface InventoryItem {
   sell_price: number;
   note: string | null;
   image_url?: string | null;
+  // Same conditional-attribution field as Transaction.logged_by above.
+  logged_by?: string | null;
 }
 
 export interface InventoryCreate {
@@ -74,6 +80,109 @@ export interface BusinessProfile {
   name: string;
   currency: string;
   openingBalance: number;
+}
+
+// The caller's own profiles row (see profile.py) -- account-level, not tied
+// to any one business.
+export interface Profile {
+  id: string;
+  full_name: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+// A business_members row (see businesses.py) -- full_name is resolved
+// server-side from profiles, not a separate join the client has to do.
+export type BusinessRole = 'owner' | 'staff';
+
+// The fixed, owner-editable set of extra grants a staff member can hold --
+// must match chatlogic.MEMBER_PERMISSIONS exactly. can_manage_business
+// deliberately never covers deleting the business -- that stays strictly
+// owner-only, non-delegable, in the backend.
+export interface MemberPermissions {
+  can_edit_records: boolean;
+  can_manage_members: boolean;
+  can_manage_business: boolean;
+}
+
+export interface BusinessMember {
+  id: string;
+  business_id: string;
+  user_id: string;
+  role: BusinessRole;
+  created_at: string;
+  full_name: string | null;
+  // Always the fully-resolved effective set from the backend (owner ->
+  // everything true) -- never the raw stored column. See
+  // businesses.py's _attach_effective_permissions.
+  permissions: MemberPermissions;
+}
+
+// Credit sales/purchases and loans -- see debts.py's own header comment for
+// the full design. Trade credit records a transaction immediately and
+// defers cash; a loan defers nothing at disbursement but each repayment
+// creates a real expense transaction. No interest amortization --
+// total_repayable_amount on a loan is a flat number the user provides.
+export type DebtDirection = 'receivable' | 'payable';
+export type DebtOrigin = 'trade' | 'loan' | 'other';
+export type DebtStatus = 'open' | 'partially_paid' | 'settled';
+
+export interface Counterparty {
+  id: string;
+  business_id: string;
+  name: string;
+  kind: 'customer' | 'supplier' | 'lender' | 'other';
+  created_at: string;
+}
+
+export interface Debt {
+  id: string;
+  business_id: string;
+  counterparty_id: string;
+  counterparty_name: string | null;
+  direction: DebtDirection;
+  origin: DebtOrigin;
+  principal_amount: number;
+  total_repayable_amount: number;
+  // Always computed server-side from debt_payments, never stored.
+  amount_paid: number;
+  outstanding: number;
+  status: DebtStatus;
+  linked_transaction_id: string | null;
+  due_date: string | null; // ISO yyyy-mm-dd
+  description: string | null;
+  created_at: string;
+  logged_by?: string | null;
+}
+
+export interface DebtPayment {
+  id: string;
+  debt_id: string;
+  amount: number;
+  date: string;
+  note: string | null;
+  linked_transaction_id: string | null;
+  created_at: string;
+  logged_by?: string | null;
+}
+
+export type RecurringFrequency = 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom_days';
+
+export interface RecurringSchedule {
+  id: string;
+  business_id: string;
+  // Set when this schedule repays a loan (see Debt.origin === 'loan');
+  // null for a plain recurring expense/income with no associated debt.
+  debt_id: string | null;
+  kind: 'expense' | 'income';
+  category: string;
+  amount_per_period: number;
+  frequency: RecurringFrequency;
+  custom_interval_days: number | null;
+  next_due_date: string; // ISO yyyy-mm-dd
+  end_date: string | null;
+  active: boolean;
+  created_at: string;
 }
 
 export interface DashboardInsight {

@@ -1,7 +1,26 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
-import type { Business, InventoryCreate, InventoryItem, ReportHistoryEntry, Transaction, TransactionCreate, TransactionType } from '../types';
+import type {
+  Business,
+  BusinessMember,
+  BusinessRole,
+  Counterparty,
+  Debt,
+  DebtDirection,
+  DebtOrigin,
+  DebtPayment,
+  InventoryCreate,
+  InventoryItem,
+  MemberPermissions,
+  Profile,
+  RecurringFrequency,
+  RecurringSchedule,
+  ReportHistoryEntry,
+  Transaction,
+  TransactionCreate,
+  TransactionType,
+} from '../types';
 
 // Mobile can't reach "localhost" of the machine running FastAPI — this must
 // be the dev machine's LAN IP (e.g. http://192.168.1.20:8000) or a deployed
@@ -127,6 +146,87 @@ export const transactionsApi = {
     request<Transaction[]>(`/transactions/${businessId}/${id}`, { method: 'DELETE' }).then((rows) => rows.map(txFromApi)),
 };
 
+// See debts.py's own header comment for the full design this mirrors:
+// trade credit records a transaction immediately and defers cash; a loan
+// defers nothing at disbursement (no transaction) but each repayment
+// creates a real expense transaction at the moment it's paid.
+export const counterpartiesApi = {
+  list: (businessId: string) => request<Counterparty[]>(`/counterparties/${businessId}`),
+  create: (businessId: string, name: string, kind: Counterparty['kind'] = 'other') =>
+    request<Counterparty[]>('/counterparties', {
+      method: 'POST',
+      body: JSON.stringify({ business_id: businessId, name, kind }),
+    }),
+};
+
+export const debtsApi = {
+  list: (businessId: string) => request<Debt[]>(`/debts/${businessId}`),
+  create: (payload: {
+    business_id: string;
+    counterparty_id: string;
+    direction: DebtDirection;
+    origin?: DebtOrigin;
+    principal_amount: number;
+    // Omit for trade (defaults to principal_amount server-side) -- a loan
+    // should always set this explicitly to what was actually agreed to be
+    // paid back. Never computed from a rate -- see the type's own comment.
+    total_repayable_amount?: number;
+    linked_transaction_id?: string;
+    due_date?: string;
+    description?: string;
+  }) => request<Debt[]>('/debts', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (businessId: string, debtId: string, payload: Partial<{ total_repayable_amount: number; due_date: string; description: string }>) =>
+    request<Debt>(`/debts/${businessId}/${debtId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  remove: (businessId: string, debtId: string) => request<{ ok: boolean }>(`/debts/${businessId}/${debtId}`, { method: 'DELETE' }),
+  listPayments: (businessId: string, debtId: string) => request<DebtPayment[]>(`/debts/${businessId}/${debtId}/payments`),
+  // transaction is non-null only for a loan-origin debt (the repayment IS
+  // the cash event) -- null for trade (the original sale/purchase
+  // transaction already covers it, nothing new to record).
+  addPayment: (businessId: string, debtId: string, amount: number, date?: string, note?: string) =>
+    request<{ payment: DebtPayment; transaction: Transaction | null }>(`/debts/${businessId}/${debtId}/payments`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, payment_date: date ?? null, note: note ?? null }),
+    }),
+  removePayment: (businessId: string, debtId: string, paymentId: string) =>
+    request<{ ok: boolean }>(`/debts/${businessId}/${debtId}/payments/${paymentId}`, { method: 'DELETE' }),
+};
+
+export const recurringSchedulesApi = {
+  list: (businessId: string) => request<RecurringSchedule[]>(`/recurring-schedules/${businessId}`),
+  create: (payload: {
+    business_id: string;
+    debt_id?: string;
+    kind?: 'expense' | 'income';
+    category: string;
+    amount_per_period: number;
+    frequency: RecurringFrequency;
+    custom_interval_days?: number;
+    next_due_date: string;
+    end_date?: string;
+  }) => request<RecurringSchedule[]>('/recurring-schedules', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (
+    businessId: string,
+    scheduleId: string,
+    payload: Partial<{
+      category: string;
+      amount_per_period: number;
+      frequency: RecurringFrequency;
+      custom_interval_days: number;
+      next_due_date: string;
+      end_date: string;
+      active: boolean;
+    }>
+  ) => request<RecurringSchedule>(`/recurring-schedules/${businessId}/${scheduleId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  remove: (businessId: string, scheduleId: string) =>
+    request<{ ok: boolean }>(`/recurring-schedules/${businessId}/${scheduleId}`, { method: 'DELETE' }),
+  // payment is only present when this schedule repays a loan (debt_id set).
+  fulfill: (businessId: string, scheduleId: string, amount?: number, date?: string, note?: string) =>
+    request<{ payment?: DebtPayment; transaction: Transaction | null; next_due_date: string }>(
+      `/recurring-schedules/${businessId}/${scheduleId}/fulfill`,
+      { method: 'POST', body: JSON.stringify({ amount: amount ?? null, occurrence_date: date ?? null, note: note ?? null }) }
+    ),
+};
+
 export const reportsApi = {
   history: (businessId: string) => request<ReportHistoryEntry[]>(`/reports/history/${businessId}`),
   log: (payload: {
@@ -204,6 +304,54 @@ export const accountApi = {
   // businesses.py's /account route. Irreversible; the caller is responsible
   // for confirming with the user first (see BusinessSwitcherDrawer).
   deleteAccount: () => request<{ ok: boolean }>('/account', { method: 'DELETE' }, 30000),
+};
+
+export const profileApi = {
+  get: () => request<Profile>('/profile'),
+  update: (fullName: string) =>
+    request<Profile>('/profile', { method: 'PATCH', body: JSON.stringify({ full_name: fullName }) }),
+};
+
+export const pushApi = {
+  // See push.ts -- registers this device's Expo push token so push.py's
+  // send_push_to_user() can reach it (e.g. member-added notifications).
+  subscribeExpo: (token: string) =>
+    request<{ ok: boolean }>('/push/subscribe/expo', { method: 'POST', body: JSON.stringify({ token }) }),
+};
+
+// The fixed, owner-editable set of extra grants a staff member can hold --
+// must match chatlogic.MEMBER_PERMISSIONS exactly. An owner always has
+// every one of these true regardless of what's stored (see
+// chatlogic.effective_permissions) -- meaningful only when editing a STAFF
+// member's permissions.
+export const MEMBER_PERMISSIONS: (keyof MemberPermissions)[] = ['can_edit_records', 'can_manage_members', 'can_manage_business'];
+
+export const membersApi = {
+  list: (businessId: string) => request<BusinessMember[]>(`/businesses/${businessId}/members`),
+  // The caller's own membership row on this business -- lighter than list()
+  // when a screen only needs its own role/permissions (role pill, gating
+  // permission-restricted UI).
+  getMine: (businessId: string) => request<BusinessMember>(`/businesses/${businessId}/members/me`),
+  invite: (businessId: string, email: string, role: BusinessRole = 'staff') =>
+    request<BusinessMember>(`/businesses/${businessId}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ email, role }),
+    }),
+  updateRole: (businessId: string, memberUserId: string, role: BusinessRole) =>
+    request<BusinessMember>(`/businesses/${businessId}/members/${memberUserId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+  // permissions must be the COMPLETE object (a wholesale overwrite
+  // server-side, not a partial merge) -- always send every key in
+  // MEMBER_PERMISSIONS, not just the one(s) that changed.
+  updatePermissions: (businessId: string, memberUserId: string, permissions: MemberPermissions) =>
+    request<BusinessMember>(`/businesses/${businessId}/members/${memberUserId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ permissions }),
+    }),
+  remove: (businessId: string, memberUserId: string) =>
+    request<{ ok: boolean }>(`/businesses/${businessId}/members/${memberUserId}`, { method: 'DELETE' }),
 };
 
 interface ChatStreamHandlers {

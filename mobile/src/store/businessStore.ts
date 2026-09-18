@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { businessApi } from '../lib/api';
+import { prefetchLedger } from '../lib/ledgerQuery';
+import { queryClient } from '../lib/queryClient';
 import { activeBusinessStorage, businessMetaStorage } from '../lib/storage';
 import type { Business, BusinessMeta } from '../types';
 
@@ -20,10 +22,13 @@ interface BusinessStoreState {
   // subsequent retry (or just remounting) tries loadForUser again instead of
   // being treated as already-resolved.
   loadError: string | null;
-  // True for the brief window a business switch is in flight -- drives the
-  // same full-screen LoadingScreen the cold-start bootstrap uses (see
+  // True for the window a business switch is in flight -- drives the same
+  // full-screen LoadingScreen the cold-start bootstrap uses (see
   // app/_layout.tsx), so switching businesses gets the same branded
-  // transition as opening the app, not a silent/jarring content swap.
+  // transition as opening the app, not a silent/jarring content swap. Stays
+  // true until the new business's ledger is actually cached AND at least
+  // MIN_SWITCH_SCREEN_MS has passed, whichever is longer -- see
+  // switchActive below.
   switching: boolean;
   loadForUser: (userId: string) => Promise<void>;
   switchActive: (userId: string, businessId: string) => Promise<void>;
@@ -129,7 +134,21 @@ export const useBusinessStore = create<BusinessStoreState>((set, get) => ({
     try {
       await activeBusinessStorage.set(userId, businessId);
       set({ activeBusinessId: businessId });
+      // Waits for the real data, not just a timer -- populates the exact
+      // React Query cache entry Dashboard/Transactions/Inventory's own
+      // useLedger() reads, so by the time this resolves and `switching`
+      // clears, those screens mount straight into real data instead of
+      // showing their own brief loading state right after the overlay
+      // disappears. Never throws (prefetchLedger swallows its own errors),
+      // so a failed fetch still lets the switch complete -- the screen just
+      // does its normal fetch-on-mount instead, same as before this existed.
+      await prefetchLedger(queryClient, userId, businessId);
     } finally {
+      // Still enforced even though the prefetch above already took real
+      // time -- a warm cache (nothing actually changed since last visit)
+      // can resolve in a few ms, and a sub-200ms flash of the overlay reads
+      // as a glitch, not a splash. Whichever of "real data ready" or
+      // "800ms elapsed" takes longer is what `switching` actually waits out.
       const elapsed = Date.now() - start;
       if (elapsed < MIN_SWITCH_SCREEN_MS) {
         await new Promise((resolve) => setTimeout(resolve, MIN_SWITCH_SCREEN_MS - elapsed));

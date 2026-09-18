@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -9,12 +9,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../src/context/AuthContext';
 import { LoadingScreen } from '../src/components/LoadingScreen';
 import { Toast } from '../src/components/Toast';
+import { queryClient } from '../src/lib/queryClient';
 import { useBusinessStore } from '../src/store/businessStore';
 import { colors } from '../src/lib/theme';
-
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1 } },
-});
 
 // Rendered on top of the whole navigator (not per-screen) so a business
 // switch triggered from anywhere -- the drawer, Chat's own header, etc. --

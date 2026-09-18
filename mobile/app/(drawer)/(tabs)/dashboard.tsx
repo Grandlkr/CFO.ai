@@ -16,6 +16,9 @@ import { pickOwoSaying } from '../../../src/lib/sayings';
 import { colors, radius, spacing, typography } from '../../../src/lib/theme';
 import { useLedger } from '../../../src/hooks/useLedger';
 import { useInsight } from '../../../src/hooks/useInsight';
+import { useProfile } from '../../../src/hooks/useProfile';
+import { useDebts } from '../../../src/hooks/useDebts';
+import { buildDueSoonItems } from '../../../src/lib/dueSoon';
 
 function isSameMonth(d: Date, ref: Date): boolean {
   return d.getMonth() === ref.getMonth() && d.getFullYear() === ref.getFullYear();
@@ -35,7 +38,9 @@ function monthDelta(thisMonth: number, lastMonth: number, hadLastMonthActivity: 
 
 export default function DashboardScreen() {
   const { profile } = useBusiness();
+  const { firstName } = useProfile();
   const { transactions, inventory, refreshing, isOnline, lastSyncedAt, refresh } = useLedger();
+  const { debts, schedules } = useDebts();
   const insight = useInsight(transactions, inventory);
   const { width } = useWindowDimensions();
   // Picked once per mount (not per render/refresh) -- same "one at random
@@ -48,7 +53,33 @@ export default function DashboardScreen() {
   const stats = useMemo(() => {
     const totalSales = transactions.filter((t) => t.type === 'sale').reduce((s, t) => s + t.amount, 0);
     const totalExpenses = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const balance = (profile?.openingBalance ?? 0) + totalSales - totalExpenses;
+
+    // Trade credit defers cash until collected/paid; a loan's principal
+    // lands in cash immediately at disbursement (no transaction created for
+    // it, so it's not in totalSales/totalExpenses above) -- see debts.py's
+    // own header comment for the full reasoning this mirrors.
+    const outstandingReceivables = debts
+      .filter((d) => d.direction === 'receivable' && d.status !== 'settled')
+      .reduce((s, d) => s + d.outstanding, 0);
+    const outstandingTradePayables = debts
+      .filter((d) => d.direction === 'payable' && d.origin !== 'loan' && d.status !== 'settled')
+      .reduce((s, d) => s + d.outstanding, 0);
+    const outstandingLoanPayables = debts
+      .filter((d) => d.origin === 'loan' && d.status !== 'settled')
+      .reduce((s, d) => s + d.outstanding, 0);
+    const loanPrincipalReceived = debts.filter((d) => d.origin === 'loan').reduce((s, d) => s + d.principal_amount, 0);
+    // "You Owe" combines trade payables and loans -- both are money this
+    // business owes, regardless of origin; Due Soon and the Credit Book
+    // screen are where the origin distinction actually matters.
+    const totalOutstandingPayable = outstandingTradePayables + outstandingLoanPayables;
+
+    const balance =
+      (profile?.openingBalance ?? 0) +
+      totalSales -
+      totalExpenses -
+      outstandingReceivables +
+      outstandingTradePayables +
+      loanPrincipalReceived;
 
     const now = new Date();
     const lastMonthRef = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -78,24 +109,30 @@ export default function DashboardScreen() {
     );
 
     const lowStock = inventory.filter(isLowStock);
+    const dueSoon = buildDueSoonItems(debts, schedules);
 
     return {
       balance,
       monthIncome,
       monthExpense,
       lowStock,
+      outstandingReceivables,
+      totalOutstandingPayable,
+      dueSoon,
       balanceDelta: monthDelta(thisMonthNet, lastMonthNet, lastMonthTx.length > 0),
       salesDelta: monthDelta(monthIncome, lastMonthIncome, lastMonthTx.length > 0),
       expenseDelta: monthDelta(monthExpense, lastMonthExpense, lastMonthTx.length > 0),
       salesTrend,
       expenseTrend,
     };
-  }, [transactions, inventory, profile]);
+  }, [transactions, inventory, profile, debts, schedules]);
 
   // Mirrors wa's Dashboard.html: an opening balance alone (no transactions/
   // inventory yet) still counts as "something to show" -- the balance card
-  // renders with that figure -- rather than falling into the empty state.
-  const isEmpty = transactions.length === 0 && inventory.length === 0 && !profile?.openingBalance;
+  // renders with that figure -- rather than falling into the empty state. A
+  // loan with no repayments yet is the same case for debts -- disbursal
+  // alone never creates a transaction (see debts.py).
+  const isEmpty = transactions.length === 0 && inventory.length === 0 && debts.length === 0 && !profile?.openingBalance;
 
   // Side-by-side (balance figure + quote, divided by a rule) once there's
   // genuinely enough width for both without cramping -- stacked below it
@@ -111,7 +148,7 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh()} />}
       >
-        <Text style={styles.welcome}>Welcome back,</Text>
+        <Text style={styles.welcome}>{firstName ? `Welcome back, ${firstName}` : 'Welcome back'}</Text>
         <Text style={styles.subtitle}>Here's how your business is performing this month.</Text>
 
         {!isOnline ? <OfflineBanner lastSyncedAt={lastSyncedAt} /> : null}
@@ -195,6 +232,23 @@ export default function DashboardScreen() {
               />
             </View>
 
+            {stats.outstandingReceivables > 0 || stats.totalOutstandingPayable > 0 ? (
+              <View style={styles.statsRow}>
+                <StatCard
+                  label="Owed to You"
+                  value={formatCurrency(stats.outstandingReceivables, currency)}
+                  icon="call-received"
+                  tone="positive"
+                />
+                <StatCard
+                  label="You Owe"
+                  value={formatCurrency(stats.totalOutstandingPayable, currency)}
+                  icon="call-made"
+                  tone="negative"
+                />
+              </View>
+            ) : null}
+
             <InsightCard
               insight={insight.insight}
               loading={insight.loading}
@@ -202,6 +256,26 @@ export default function DashboardScreen() {
               hasData={insight.hasData}
               onRefresh={insight.refresh}
             />
+
+            {stats.dueSoon.length > 0 ? (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <MaterialIcons name="schedule" size={18} color={colors.primary} />
+                  <Text style={styles.sectionTitle}>Due Soon</Text>
+                </View>
+                {stats.dueSoon.slice(0, 4).map((item) => (
+                  <Card key={item.key} style={styles.lowStockRow}>
+                    <View>
+                      <Text style={styles.itemName}>{item.label}</Text>
+                      <Text style={[styles.itemSub, !item.isOverdue && styles.itemSubNeutral]}>
+                        {item.isOverdue ? 'Overdue — ' : 'Due '}
+                        {formatCurrency(item.amount, currency)}
+                      </Text>
+                    </View>
+                  </Card>
+                ))}
+              </View>
+            ) : null}
 
             {stats.lowStock.length > 0 ? (
               <View style={styles.section}>
@@ -270,4 +344,5 @@ const styles = StyleSheet.create({
   lowStockRow: { marginBottom: 0 },
   itemName: { ...typography.body, color: colors.primary },
   itemSub: { ...typography.bodySm, color: colors.error },
+  itemSubNeutral: { color: colors.onSurfaceVariant },
 });

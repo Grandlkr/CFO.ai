@@ -45,6 +45,7 @@ export function InventoryCard({ item, currency, onPress }: Props) {
           </View>
           <Text style={styles.qty}>QTY: {String(item.quantity).padStart(2, '0')}</Text>
         </View>
+        {item.logged_by ? <Text style={styles.loggedBy}>by {item.logged_by}</Text> : null}
         <View style={styles.footer}>
           <View>
             <Text style={styles.label}>Cost Price (per unit)</Text>
@@ -79,6 +80,7 @@ const styles = StyleSheet.create({
   qty: { ...typography.mono, color: colors.primary },
   badge: { backgroundColor: colors.errorContainer, borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   badgeText: { ...typography.label, color: colors.error },
+  loggedBy: { ...typography.label, color: colors.onSurfaceVariant },
   footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',

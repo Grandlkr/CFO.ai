@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { registerForPushNotifications } from '../lib/push';
 import { supabase } from '../lib/supabase';
 
 interface AuthContextValue {
@@ -37,6 +38,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // Best-effort, idempotent (upserts on the same token server-side) -- fires
+  // on every session change rather than once, so a token acquired after a
+  // fresh install/reinstall (where permission wasn't grantable yet on first
+  // launch) still gets registered on the next sign-in.
+  useEffect(() => {
+    if (session) registerForPushNotifications();
+  }, [session]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

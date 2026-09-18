@@ -23,7 +23,13 @@ const CARD_HEIGHT = 72;
 export function TransactionCard({ transaction, currency, onPress }: Props) {
   const isSale = transaction.type === 'sale';
   const { quantity, userNote } = decodeNote(transaction.note);
-  const subText = [quantity != null ? `Qty: ${quantity}` : null, userNote].filter(Boolean).join(' · ');
+  // logged_by joins the same reserved sub-line as qty/note (never its own
+  // line) -- it's only ever present on a co-owned business, and adding a
+  // whole extra line just for that would break every card's fixed height
+  // the moment a second member shows up.
+  const subText = [quantity != null ? `Qty: ${quantity}` : null, userNote, transaction.logged_by ? `by ${transaction.logged_by}` : null]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Pressable onPress={onPress} disabled={!onPress}>

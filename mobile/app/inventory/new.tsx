@@ -9,6 +9,7 @@ import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
 import { useBusiness } from '../../src/hooks/useBusiness';
 import { useLedger } from '../../src/hooks/useLedger';
+import { useMyRole } from '../../src/hooks/useMyRole';
 import { inventoryApi } from '../../src/lib/api';
 import { currencySymbol } from '../../src/lib/format';
 import { goBackOrReplace } from '../../src/lib/navigation';
@@ -24,6 +25,13 @@ export default function NewInventoryItemScreen() {
   const { inventory } = useLedger();
   const editingItem = id ? inventory.find((i) => i.id === id) ?? null : null;
   const isEditing = Boolean(id);
+  const { permissions } = useMyRole(profile?.businessId);
+  // Only PATCHing an existing item needs the can_edit_records grant now --
+  // always true for an owner, opt-in for staff. Creating a new one
+  // (isEditing === false) stays open to any member, same as before. Fails
+  // safe: useMyRole defaults permissions to all-false while loading, so a
+  // staff viewer briefly sees the same read-only state as once it resolves.
+  const readOnly = isEditing && !permissions.can_edit_records;
 
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('0');
@@ -121,7 +129,7 @@ export default function NewInventoryItemScreen() {
         </Pressable>
       </View>
 
-      <Pressable style={styles.imagePicker} onPress={handlePickImage}>
+      <Pressable style={styles.imagePicker} onPress={handlePickImage} disabled={readOnly}>
         {imageUri ? (
           <Image source={{ uri: imageUri }} style={styles.imagePreview} />
         ) : (
@@ -129,22 +137,23 @@ export default function NewInventoryItemScreen() {
             <MaterialIcons name="add-a-photo" size={26} color={colors.onSurfaceVariant} />
           </View>
         )}
-        <Text style={styles.imageHint}>{imageUri ? 'Change photo' : 'Add a photo (optional)'}</Text>
+        {!readOnly ? <Text style={styles.imageHint}>{imageUri ? 'Change photo' : 'Add a photo (optional)'}</Text> : null}
       </Pressable>
 
-      <TextField label="Item Name" value={name} onChangeText={setName} placeholder="e.g. Rice (50kg bag)" />
-      <TextField label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="numeric" />
+      <TextField label="Item Name" value={name} onChangeText={setName} placeholder="e.g. Rice (50kg bag)" editable={!readOnly} />
+      <TextField label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="numeric" editable={!readOnly} />
       <View style={styles.row}>
         <View style={styles.flexField}>
-          <TextField label="Cost Price (per unit)" value={costPrice} onChangeText={setCostPrice} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
+          <TextField label="Cost Price (per unit)" value={costPrice} onChangeText={setCostPrice} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" editable={!readOnly} />
         </View>
         <View style={styles.flexField}>
-          <TextField label="Sell Price (per unit)" value={sellPrice} onChangeText={setSellPrice} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
+          <TextField label="Sell Price (per unit)" value={sellPrice} onChangeText={setSellPrice} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" editable={!readOnly} />
         </View>
       </View>
 
+      {readOnly ? <Text style={styles.error}>Only the business owner can edit an existing item -- ask them to make this change.</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button title={isEditing ? 'Update Item' : 'Save Item'} onPress={handleSubmit} loading={saving} />
+      {!readOnly ? <Button title={isEditing ? 'Update Item' : 'Save Item'} onPress={handleSubmit} loading={saving} /> : null}
     </KeyboardAwareScrollView>
   );
 }

@@ -2,43 +2,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { refreshLedger } from '../lib/ledgerSync';
+import { fetchLedger, ledgerQueryKey } from '../lib/ledgerQuery';
 import { onReconnect, useIsOnline } from '../lib/netStatus';
-import { ledgerCache, offlineQueueStorage } from '../lib/storage';
-import { flushQueue } from '../lib/transactionService';
-import type { InventoryItem, Transaction } from '../types';
 import { useBusiness } from './useBusiness';
-
-interface LedgerData {
-  transactions: Transaction[];
-  inventory: InventoryItem[];
-  pendingCount: number;
-  lastSyncedAt: string | null;
-}
-
-async function fetchLedger(userId: string, businessId: string, isOnline: boolean): Promise<LedgerData> {
-  if (isOnline) {
-    await flushQueue(userId);
-    try {
-      await refreshLedger(userId, businessId);
-    } catch {
-      // Network hiccup mid-refresh — fall through and serve whatever's cached.
-    }
-  }
-  const [transactions, inventory, queue, lastSyncedAt] = await Promise.all([
-    ledgerCache.getTransactions(userId, businessId),
-    ledgerCache.getInventory(userId, businessId),
-    offlineQueueStorage.get(userId),
-    ledgerCache.getLastSyncedAt(userId, businessId),
-  ]);
-  const pendingCount = queue.filter((a) => a.transaction.business_id === businessId).length;
-  return { transactions, inventory, pendingCount, lastSyncedAt };
-}
 
 // businessId is part of the query key, so switching the active business
 // (via the drawer) automatically triggers a refetch and keeps each
-// business's data cached separately under React Query — exactly the
-// refetch-on-context-change problem it's built for.
+// business's data cached separately under React Query -- exactly the
+// refetch-on-context-change problem it's built for. fetchLedger/
+// ledgerQueryKey live in src/lib/ledgerQuery.ts, not here, so
+// businessStore.switchActive and app/index.tsx's cold-start bootstrap can
+// prefetch the exact same cache entry this hook reads (see that file's own
+// comments) without importing this hook itself, which would pull in
+// useBusiness -> useBusinessStore and create a cycle back into the store.
 export function useLedger() {
   const { session } = useAuth();
   const { profile } = useBusiness();
@@ -47,7 +23,7 @@ export function useLedger() {
   const isOnline = useIsOnline();
   const queryClient = useQueryClient();
 
-  const queryKey = ['ledger', userId, businessId] as const;
+  const queryKey = ledgerQueryKey(userId, businessId);
 
   const query = useQuery({
     queryKey,

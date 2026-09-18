@@ -2,12 +2,14 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMyRole } from '../hooks/useMyRole';
 import { colors, radius, spacing, typography } from '../lib/theme';
 import type { Business } from '../types';
 import { Button } from './Button';
 import { ConfirmModal } from './ConfirmModal';
 import { GeometricBadge } from './GeometricBadge';
+import { MembersSection } from './MembersSection';
 import { TextField } from './TextField';
 
 interface Props {
@@ -32,6 +34,15 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoUri, setLogoUri] = useState<string | null>(null);
   const savingRef = useRef(false);
+  const { role, permissions } = useMyRole(business?.id);
+  // Fails safe: useMyRole defaults permissions to all-false while loading,
+  // so a staff viewer briefly sees the same restricted state as after it
+  // resolves -- never the reverse. isOwner is only for the ONE thing that's
+  // never delegable (deleting the business) -- everything else below is
+  // gated on the specific permission grant instead.
+  const isOwner = role === 'owner';
+  const canManageBusiness = permissions.can_manage_business;
+  const canManageMembers = permissions.can_manage_members;
 
   useEffect(() => {
     if (visible && business) {
@@ -112,39 +123,59 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
       <Modal visible={visible && !confirmingDelete} transparent animationType="fade" onRequestClose={onClose}>
         <View style={styles.overlay}>
           <View style={styles.card}>
-            <Text style={styles.title}>Manage Business</Text>
-            <Pressable style={styles.logoPicker} onPress={handlePickLogo} disabled={uploadingLogo}>
-              {logoUri ? (
-                <Image source={{ uri: logoUri }} style={styles.logoImage} />
-              ) : (
-                <GeometricBadge icon="storefront" size={64} />
-              )}
-              <View style={styles.logoEditBadge}>
-                <MaterialIcons name="edit" size={14} color={colors.onPrimary} />
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.cardContent}>
+              <Text style={styles.title}>Manage Business</Text>
+              <Pressable style={styles.logoPicker} onPress={handlePickLogo} disabled={uploadingLogo || !canManageBusiness}>
+                {logoUri ? (
+                  <Image source={{ uri: logoUri }} style={styles.logoImage} />
+                ) : (
+                  <GeometricBadge icon="storefront" size={64} />
+                )}
+                {canManageBusiness ? (
+                  <View style={styles.logoEditBadge}>
+                    <MaterialIcons name="edit" size={14} color={colors.onPrimary} />
+                  </View>
+                ) : null}
+              </Pressable>
+              {canManageBusiness ? <Text style={styles.logoHint}>{uploadingLogo ? 'Uploading…' : 'Tap to change logo'}</Text> : null}
+              <TextField
+                label="Business Name"
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Ada's Provisions Store"
+                editable={canManageBusiness}
+              />
+              {!canManageBusiness ? <Text style={styles.readOnlyHint}>You don't have permission to rename this business or change its logo.</Text> : null}
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <View style={styles.row}>
+                <View style={styles.flexField}>
+                  <Button title="Cancel" variant="secondary" onPress={onClose} disabled={saving || deleting} />
+                </View>
+                {canManageBusiness ? (
+                  <View style={styles.flexField}>
+                    <Button title="Save" onPress={handleSave} loading={saving} disabled={deleting} />
+                  </View>
+                ) : null}
               </View>
-            </Pressable>
-            <Text style={styles.logoHint}>{uploadingLogo ? 'Uploading…' : 'Tap to change logo'}</Text>
-            <TextField label="Business Name" value={name} onChangeText={setName} placeholder="e.g. Ada's Provisions Store" />
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            <View style={styles.row}>
-              <View style={styles.flexField}>
-                <Button title="Cancel" variant="secondary" onPress={onClose} disabled={saving || deleting} />
-              </View>
-              <View style={styles.flexField}>
-                <Button title="Save" onPress={handleSave} loading={saving} disabled={deleting} />
-              </View>
-            </View>
-            <View style={styles.divider} />
-            <Text style={styles.deleteHint}>
-              Deleting a business permanently removes its transactions, inventory, and chat history. This can't be undone.
-            </Text>
-            <Button
-              title="Delete Business"
-              variant="danger"
-              onPress={() => setConfirmingDelete(true)}
-              loading={deleting}
-              disabled={saving}
-            />
+
+              {canManageMembers ? <MembersSection businessId={business.id} /> : null}
+
+              {isOwner ? (
+                <>
+                  <View style={styles.divider} />
+                  <Text style={styles.deleteHint}>
+                    Deleting a business permanently removes its transactions, inventory, and chat history. This can't be undone.
+                  </Text>
+                  <Button
+                    title="Delete Business"
+                    variant="danger"
+                    onPress={() => setConfirmingDelete(true)}
+                    loading={deleting}
+                    disabled={saving}
+                  />
+                </>
+              ) : null}
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -173,11 +204,12 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 400,
+    maxHeight: '85%',
     backgroundColor: colors.background,
     borderRadius: radius.xl,
     padding: spacing.lg,
-    gap: spacing.sm,
   },
+  cardContent: { gap: spacing.sm },
   title: { ...typography.headlineSm, color: colors.primary },
   logoPicker: { alignSelf: 'center', marginTop: spacing.xs },
   logoImage: { width: 64, height: 64, borderRadius: radius.full },
@@ -198,6 +230,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   flexField: { flex: 1 },
   error: { ...typography.bodySm, color: colors.error },
+  readOnlyHint: { ...typography.bodySm, color: colors.onSurfaceVariant },
   divider: { height: 1, backgroundColor: colors.outlineVariant, marginTop: spacing.sm },
   deleteHint: { ...typography.bodySm, color: colors.onSurfaceVariant },
 });

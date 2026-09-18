@@ -7,11 +7,13 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useBusiness } from '../hooks/useBusiness';
+import { useMyRole } from '../hooks/useMyRole';
 import { accountApi } from '../lib/api';
 import { colors, radius, spacing, typography } from '../lib/theme';
 import type { Business } from '../types';
 import { AddBusinessModal } from './AddBusinessModal';
 import { ConfirmModal } from './ConfirmModal';
+import { EditProfileModal } from './EditProfileModal';
 import { GeometricBadge } from './GeometricBadge';
 import { ManageBusinessModal } from './ManageBusinessModal';
 
@@ -23,8 +25,14 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
   const { session, signOut } = useAuth();
   const { businesses, activeBusinessId, switchBusiness, addBusiness, renameBusiness, updateBusinessLogo, deleteBusiness } = useBusiness();
   const insets = useSafeAreaInsets();
+  // Only the active business's role is fetched here -- not one per row --
+  // to avoid a chatty N-membership-lookup on every drawer open. Any other
+  // business's role is looked up on demand inside ManageBusinessModal when
+  // it's actually opened for that business.
+  const { role: activeRole } = useMyRole(activeBusinessId);
 
   const [adding, setAdding] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [managingBusiness, setManagingBusiness] = useState<Business | null>(null);
   const [confirmingDeleteAccount, setConfirmingDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -114,6 +122,11 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
                   <Text style={[styles.businessName, isActive && styles.businessNameActive]} numberOfLines={1}>
                     {b.name}
                   </Text>
+                  {isActive && activeRole ? (
+                    <View style={styles.rolePill}>
+                      <Text style={styles.rolePillText}>{activeRole === 'owner' ? 'Owner' : 'Staff'}</Text>
+                    </View>
+                  ) : null}
                   {isActive ? <MaterialIcons name="check" size={20} color={colors.primary} /> : null}
                 </Pressable>
                 <Pressable
@@ -152,6 +165,13 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
         onUploadLogo={updateBusinessLogo}
       />
 
+      <Pressable style={styles.signOutButton} onPress={() => setEditingProfile(true)}>
+        <MaterialIcons name="person" size={18} color={colors.primary} />
+        <Text style={styles.editProfileText}>Edit Profile</Text>
+      </Pressable>
+
+      <EditProfileModal visible={editingProfile} onClose={() => setEditingProfile(false)} />
+
       <Pressable style={styles.signOutButton} onPress={() => signOut()}>
         <MaterialIcons name="logout" size={18} color={colors.error} />
         <Text style={styles.signOutText}>Sign Out</Text>
@@ -171,7 +191,7 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
       <ConfirmModal
         visible={confirmingDeleteAccount}
         title="Delete your account?"
-        message="This permanently deletes every business you own, along with all their transactions, inventory, and chat history, and your login itself. This can't be undone."
+        message="Any business you solely own is permanently deleted, along with all its transactions, inventory, and chat history. A business you co-own is instead handed off to a remaining co-owner and stays intact. Your login itself is deleted either way. This can't be undone."
         confirmLabel="Delete Account"
         danger
         onConfirm={handleConfirmDeleteAccount}
@@ -224,6 +244,8 @@ const styles = StyleSheet.create({
   businessIconActive: { backgroundColor: colors.primary },
   businessName: { ...typography.body, color: colors.onSurface, flex: 1 },
   businessNameActive: { color: colors.primary, fontWeight: '600' },
+  rolePill: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.full, backgroundColor: colors.surfaceContainerLow },
+  rolePillText: { ...typography.label, color: colors.onSurfaceVariant },
   emptyText: { ...typography.bodySm, color: colors.onSurfaceVariant, paddingVertical: spacing.sm },
   addButton: {
     flexDirection: 'row',
@@ -240,6 +262,7 @@ const styles = StyleSheet.create({
   addButtonText: { ...typography.title, color: colors.primary },
   signOutButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.sm },
   signOutText: { ...typography.body, color: colors.error },
+  editProfileText: { ...typography.body, color: colors.primary },
   dangerZoneDivider: { height: 1, backgroundColor: colors.outlineVariant, marginTop: spacing.xs, marginBottom: spacing.xs },
   deleteAccountButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.sm, marginBottom: spacing.sm },
   deleteAccountError: { ...typography.bodySm, color: colors.error, marginBottom: spacing.xs },
