@@ -98,8 +98,8 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=10"></script>
-<script src="/static/owo-business-switcher.js?v=11"></script>
+<script src="/static/owo-app.js?v=13"></script>
+<script src="/static/owo-business-switcher.js?v=13"></script>
 <script src="/static/owo-sayings.js?v=1"></script>
 <main class="px-margin-mobile md:px-12 md:py-10 space-y-stack-lg mt-stack-md md:mt-0 md:max-w-6xl">
 <!-- Welcome Section -->
@@ -194,6 +194,47 @@
 <div class="mt-2 max-md:flex hidden items-end gap-[3px] h-6" id="dashExpenseSparkline" aria-hidden="true"></div>
 </div>
 </div>
+</section>
+<!-- Owed to You | You Owe -- hidden entirely when there's no outstanding
+     credit/loan activity, same reasoning as Low Stock hiding when nothing's
+     low, rather than showing a permanent "₦0.00" for businesses that never
+     use this feature. -->
+<section class="hidden space-y-stack-md" id="dashCreditLoansSection">
+<div class="flex justify-between items-end">
+<h2 class="font-title-lg text-title-lg text-primary">Credit &amp; Loans</h2>
+</div>
+<div class="grid grid-cols-2 gap-stack-md">
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-forest rounded-xl max-md:rounded-wp-lg p-stack-md">
+<div class="flex items-center gap-2 mb-stack-sm">
+<div class="w-8 h-8 rounded-full bg-tertiary-fixed/20 max-md:bg-wp-tertiary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-on-tertiary-fixed-variant max-md:text-wp-on-tertiary-container text-base">call_received</span>
+</div>
+<span class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase">Owed to You</span>
+</div>
+<div class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="dashReceivables">₦0.00</div>
+</div>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-terracotta rounded-xl max-md:rounded-wp-lg p-stack-md">
+<div class="flex items-center gap-2 mb-stack-sm">
+<div class="w-8 h-8 rounded-full bg-error-container/20 max-md:bg-wp-error-container flex items-center justify-center">
+<span class="material-symbols-outlined text-error max-md:text-wp-error text-base">call_made</span>
+</div>
+<span class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase">You Owe</span>
+</div>
+<div class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="dashPayables">₦0.00</div>
+</div>
+</div>
+</section>
+<!-- Due Soon: recurring reminders (rent, loan installments) and upcoming
+     trade debt due dates, merged -- hidden entirely when nothing's due
+     within Owo.DUE_SOON_THRESHOLD_DAYS, same as Low Stock. Tapping "View
+     all" (added once Credit Book exists) deep-links into Transactions with
+     Credit Book mode pre-selected. -->
+<section class="hidden space-y-stack-md" id="dashDueSoonSection">
+<div class="flex items-center gap-2 text-primary max-md:text-wp-primary">
+<span class="material-symbols-outlined">event_upcoming</span>
+<h2 class="font-title-lg text-title-lg max-md:text-wp-title">Due Soon</h2>
+</div>
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-lg p-stack-md space-y-stack-sm" id="dashDueSoonList"></div>
 </section>
 <!-- Row 3: Insights + Low Stock share one row container -->
 <div class="grid grid-cols-1 md:grid-cols-2 gap-stack-lg items-start">
@@ -403,18 +444,41 @@
             timeEl.classList.remove('hidden');
         }
 
+        // Fetched once per page load, not per business -- a profile is
+        // account-level, the same name applies no matter which business is
+        // active. Memoized as a promise (not just the resolved value) so a
+        // business switch that lands before the first fetch resolves still
+        // reuses the same in-flight request instead of firing a second one.
+        let profileNamePromise = null;
+        function firstName() {
+            if (!profileNamePromise) {
+                profileNamePromise = Owo.profileApi.get()
+                    .then(function (p) { return (p && p.full_name || '').trim().split(/\s+/)[0] || null; })
+                    .catch(function () { return null; });
+            }
+            return profileNamePromise;
+        }
+
         async function render(business) {
-            document.getElementById('dashWelcome').textContent = 'Welcome back';
-            const [transactions, inventory] = await Promise.all([
+            firstName().then(function (name) {
+                document.getElementById('dashWelcome').textContent = name ? 'Welcome back, ' + name : 'Welcome back';
+            });
+            const [transactions, inventory, debts, schedules] = await Promise.all([
                 Owo.transactionsApi.list(business.id).catch(function () { return []; }),
                 Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+                Owo.debtsApi.list(business.id).catch(function () { return []; }),
+                Owo.recurringSchedulesApi.list(business.id).catch(function () { return []; }),
             ]);
 
             // An opening balance set at business creation is real data worth
             // showing even before a single transaction exists -- without this
             // check, that balance silently never appeared until the first
-            // entry, which looked like the number just got dropped.
-            if (transactions.length === 0 && inventory.length === 0 && !business.opening_balance) {
+            // entry, which looked like the number just got dropped. A loan
+            // with no repayments yet is the same case for debts -- disbursal
+            // alone never creates a transaction (see debts.py), so a
+            // business with only a fresh loan logged would otherwise show
+            // as "empty" despite having real financial activity.
+            if (transactions.length === 0 && inventory.length === 0 && debts.length === 0 && !business.opening_balance) {
                 showState('empty');
                 return;
             }
@@ -422,7 +486,22 @@
 
             const totalSales = transactions.filter(function (t) { return t.type === 'sale'; }).reduce(function (s, t) { return s + t.amount; }, 0);
             const totalExpenses = transactions.filter(function (t) { return t.type === 'expense'; }).reduce(function (s, t) { return s + t.amount; }, 0);
-            const balance = (business.opening_balance || 0) + totalSales - totalExpenses;
+            // Trade credit defers cash until collected/paid; a loan's
+            // principal lands in cash immediately at disbursement (no
+            // transaction created for it, so it's not in totalSales/
+            // totalExpenses above) -- see debts.py's own header comment for
+            // the full reasoning this mirrors.
+            const outstandingReceivables = debts
+                .filter(function (d) { return d.direction === 'receivable' && d.status !== 'settled'; })
+                .reduce(function (s, d) { return s + d.outstanding; }, 0);
+            const outstandingPayables = debts
+                .filter(function (d) { return d.direction === 'payable' && d.origin !== 'loan' && d.status !== 'settled'; })
+                .reduce(function (s, d) { return s + d.outstanding; }, 0);
+            const loanPrincipalReceived = debts
+                .filter(function (d) { return d.origin === 'loan'; })
+                .reduce(function (s, d) { return s + d.principal_amount; }, 0);
+            const balance = (business.opening_balance || 0) + totalSales - totalExpenses
+                - outstandingReceivables + outstandingPayables + loanPrincipalReceived;
             const monthTx = transactions.filter(function (t) { return isThisMonth(t.date); });
             const monthIncome = monthTx.filter(function (t) { return t.type === 'sale'; }).reduce(function (s, t) { return s + t.amount; }, 0);
             const monthExpense = monthTx.filter(function (t) { return t.type === 'expense'; }).reduce(function (s, t) { return s + t.amount; }, 0);
@@ -455,6 +534,33 @@
             document.getElementById('dashExpenses').textContent = Owo.formatCurrency(monthExpense, business.currency);
             renderSparkline('dashIncomeSparkline', last7DayTotals(transactions, 'sale'), '#2C6E49');
             renderSparkline('dashExpenseSparkline', last7DayTotals(transactions, 'expense'), '#C1592A');
+
+            // "You Owe" combines trade payables and loans -- both are money
+            // this business owes, regardless of origin; Due Soon and the
+            // Credit Book screen are where the origin distinction actually
+            // matters for what action to take.
+            const totalOutstandingPayable = outstandingPayables + debts
+                .filter(function (d) { return d.origin === 'loan' && d.status !== 'settled'; })
+                .reduce(function (s, d) { return s + d.outstanding; }, 0);
+            const creditLoansSection = document.getElementById('dashCreditLoansSection');
+            creditLoansSection.classList.toggle('hidden', outstandingReceivables === 0 && totalOutstandingPayable === 0);
+            document.getElementById('dashReceivables').textContent = Owo.formatCurrency(outstandingReceivables, business.currency);
+            document.getElementById('dashPayables').textContent = Owo.formatCurrency(totalOutstandingPayable, business.currency);
+
+            const dueSoonSection = document.getElementById('dashDueSoonSection');
+            const dueSoonList = document.getElementById('dashDueSoonList');
+            const dueSoonItems = Owo.buildDueSoonItems(debts, schedules);
+            dueSoonSection.classList.toggle('hidden', dueSoonItems.length === 0);
+            dueSoonList.innerHTML = '';
+            dueSoonItems.slice(0, 4).forEach(function (item, i) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between py-2.5' + (i > 0 ? ' border-t border-outline-variant/60 max-md:border-wp-outline-variant/60' : '');
+                row.innerHTML =
+                    '<div><div class="font-body-lg text-body-lg max-md:text-wp-body text-primary max-md:text-wp-primary">' + Owo.escapeHtml(item.label) + '</div>' +
+                    '<div class="font-label-md text-label-md max-md:text-wp-label ' + (item.isOverdue ? 'text-error max-md:text-wp-error' : 'text-on-surface-variant max-md:text-wp-on-surface-variant') + '">' +
+                    (item.isOverdue ? 'Overdue — ' : 'Due ') + Owo.formatCurrency(item.amount, business.currency) + '</div></div>';
+                dueSoonList.appendChild(row);
+            });
 
             const lowStock = inventory.filter(Owo.isLowStock);
             const lowStockSection = document.getElementById('dashLowStockSection');

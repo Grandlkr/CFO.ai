@@ -25,6 +25,7 @@
      CDN's runtime-injected one isn't guaranteed, unlike a build-time setup. */
   #owoSidebar .sidebar-nav-link,
   #owoSidebar .sidebar-settings,
+  #owoSidebar .sidebar-edit-profile,
   #owoSidebar .sidebar-signout,
   #owoSidebar .sidebar-delete-account {
     font-size: 14px !important;
@@ -39,6 +40,7 @@
   #owoSidebar[data-collapsed="true"] .sidebar-label { display: none; }
   #owoSidebar[data-collapsed="true"] .sidebar-nav-link,
   #owoSidebar[data-collapsed="true"] .sidebar-settings,
+  #owoSidebar[data-collapsed="true"] .sidebar-edit-profile,
   #owoSidebar[data-collapsed="true"] .sidebar-signout,
   #owoSidebar[data-collapsed="true"] .sidebar-delete-account,
   #owoSidebar[data-collapsed="true"] .sidebar-collapse-btn {
@@ -104,6 +106,9 @@
     <button type="button" class="sidebar-settings w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors">
       <span class="material-symbols-outlined">settings</span><span class="sidebar-label">Settings</span>
     </button>
+    <button type="button" class="sidebar-edit-profile w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors">
+      <span class="material-symbols-outlined">person</span><span class="sidebar-label">Edit Profile</span>
+    </button>
     <button type="button" class="sidebar-signout w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-title-lg text-title-lg text-white/75 hover:bg-white/10 hover:text-red-200 transition-colors">
       <span class="material-symbols-outlined">logout</span><span class="sidebar-label">Sign Out</span>
     </button>
@@ -142,6 +147,12 @@
     settingsBtn.addEventListener('click', function () {
       var biz = window.Owo && Owo.getActiveBusiness && Owo.getActiveBusiness();
       if (biz && Owo.openManageModal) Owo.openManageModal(biz);
+    });
+  }
+  var editProfileBtn = document.querySelector('.sidebar-edit-profile');
+  if (editProfileBtn) {
+    editProfileBtn.addEventListener('click', function () {
+      if (window.Owo && Owo.openEditProfileModal) Owo.openEditProfileModal();
     });
   }
   var deleteAccountBtn = document.getElementById('sidebarDeleteAccountBtn');

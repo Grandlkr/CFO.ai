@@ -119,6 +119,76 @@
     },
   };
 
+  const profileApi = {
+    // { id, full_name, created_at, updated_at } -- see profile.py. Powers
+    // "Welcome back, {name}" on the Dashboard.
+    get: function () {
+      return request('/profile');
+    },
+    update: function (fullName) {
+      return request('/profile', { method: 'PATCH', body: JSON.stringify({ full_name: fullName }) });
+    },
+  };
+
+  const pushApi = {
+    vapidPublicKey: function () {
+      return request('/push/vapid-public-key');
+    },
+    subscribeWeb: function (subscription) {
+      return request('/push/subscribe/web', { method: 'POST', body: JSON.stringify(subscription.toJSON()) });
+    },
+    unsubscribeWeb: function (endpoint) {
+      return request('/push/unsubscribe/web', { method: 'POST', body: JSON.stringify({ endpoint: endpoint }) });
+    },
+  };
+
+  // The fixed, owner-editable set of extra grants a staff member can hold --
+  // must match chatlogic.MEMBER_PERMISSIONS exactly. An owner always has
+  // every one of these true regardless of what's stored (see
+  // chatlogic.effective_permissions) -- this list is only ever meaningful
+  // for editing a STAFF member's permissions.
+  const MEMBER_PERMISSIONS = ['can_edit_records', 'can_manage_members', 'can_manage_business'];
+
+  const membersApi = {
+    // [{ id, business_id, user_id, role, created_at, full_name, permissions }, ...]
+    // -- full_name is resolved server-side from profiles, and permissions is
+    // always the fully-resolved effective set (owner -> everything true),
+    // never the raw stored column.
+    list: function (businessId) {
+      return request('/businesses/' + businessId + '/members');
+    },
+    // Just the caller's own membership row on this business -- lighter than
+    // list() when a screen only needs to know its own role/permissions
+    // (role pill, showing/hiding owner- or permission-gated actions).
+    getMine: function (businessId) {
+      return request('/businesses/' + businessId + '/members/me');
+    },
+    invite: function (businessId, email, role) {
+      return request('/businesses/' + businessId + '/members', {
+        method: 'POST',
+        body: JSON.stringify({ email: email, role: role || 'staff' }),
+      });
+    },
+    updateRole: function (businessId, memberUserId, role) {
+      return request('/businesses/' + businessId + '/members/' + memberUserId, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: role }),
+      });
+    },
+    // permissions must be the COMPLETE 3-key object (a wholesale overwrite
+    // server-side, not a partial merge) -- always send all of
+    // MEMBER_PERMISSIONS, not just the one(s) that changed.
+    updatePermissions: function (businessId, memberUserId, permissions) {
+      return request('/businesses/' + businessId + '/members/' + memberUserId, {
+        method: 'PATCH',
+        body: JSON.stringify({ permissions: permissions }),
+      });
+    },
+    remove: function (businessId, memberUserId) {
+      return request('/businesses/' + businessId + '/members/' + memberUserId, { method: 'DELETE' });
+    },
+  };
+
   const transactionsApi = {
     list: function (businessId) {
       return request('/transactions/' + businessId).then(function (rows) {
@@ -129,6 +199,79 @@
       const apiPayload = Object.assign({}, payload, { type: toApiType(payload.type) });
       return request('/transactions', { method: 'POST', body: JSON.stringify(apiPayload) }).then(function (rows) {
         return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
+      });
+    },
+  };
+
+  // -- Credit sales/purchases, loans, recurring schedules -------------------
+  // See debts.py's own header comment for the full design (trade credit
+  // records a transaction immediately and defers cash; a loan defers
+  // nothing at disbursement but each repayment creates a real expense
+  // transaction). No interest amortization -- total_repayable_amount on a
+  // loan is a flat number the user provides, never computed.
+  const counterpartiesApi = {
+    list: function (businessId) {
+      return request('/counterparties/' + businessId);
+    },
+    create: function (businessId, name, kind) {
+      return request('/counterparties', {
+        method: 'POST',
+        body: JSON.stringify({ business_id: businessId, name: name, kind: kind || 'other' }),
+      });
+    },
+  };
+
+  const debtsApi = {
+    // Each row: { id, business_id, counterparty_id, counterparty_name,
+    // direction, origin, principal_amount, total_repayable_amount,
+    // amount_paid, outstanding, status, due_date, description, logged_by? }
+    list: function (businessId) {
+      return request('/debts/' + businessId);
+    },
+    create: function (payload) {
+      return request('/debts', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    update: function (businessId, debtId, payload) {
+      return request('/debts/' + businessId + '/' + debtId, { method: 'PATCH', body: JSON.stringify(payload) });
+    },
+    remove: function (businessId, debtId) {
+      return request('/debts/' + businessId + '/' + debtId, { method: 'DELETE' });
+    },
+    listPayments: function (businessId, debtId) {
+      return request('/debts/' + businessId + '/' + debtId + '/payments');
+    },
+    // Returns { payment, transaction } -- transaction is non-null only for
+    // a loan-origin debt (the repayment IS the cash event, see debts.py).
+    addPayment: function (businessId, debtId, amount, date, note) {
+      return request('/debts/' + businessId + '/' + debtId + '/payments', {
+        method: 'POST',
+        body: JSON.stringify({ amount: amount, payment_date: date || null, note: note || null }),
+      });
+    },
+    removePayment: function (businessId, debtId, paymentId) {
+      return request('/debts/' + businessId + '/' + debtId + '/payments/' + paymentId, { method: 'DELETE' });
+    },
+  };
+
+  const recurringSchedulesApi = {
+    list: function (businessId) {
+      return request('/recurring-schedules/' + businessId);
+    },
+    create: function (payload) {
+      return request('/recurring-schedules', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    update: function (businessId, scheduleId, payload) {
+      return request('/recurring-schedules/' + businessId + '/' + scheduleId, { method: 'PATCH', body: JSON.stringify(payload) });
+    },
+    remove: function (businessId, scheduleId) {
+      return request('/recurring-schedules/' + businessId + '/' + scheduleId, { method: 'DELETE' });
+    },
+    // Returns { payment?, transaction, next_due_date } -- payment is only
+    // present when this schedule repays a loan (debt_id set).
+    fulfill: function (businessId, scheduleId, amount, date, note) {
+      return request('/recurring-schedules/' + businessId + '/' + scheduleId + '/fulfill', {
+        method: 'POST',
+        body: JSON.stringify({ amount: amount || null, occurrence_date: date || null, note: note || null }),
       });
     },
   };
@@ -284,6 +427,68 @@
   const LOW_STOCK_THRESHOLD = 5;
   function isLowStock(item) {
     return item.quantity <= LOW_STOCK_THRESHOLD;
+  }
+
+  // -- Due Soon (Dashboard card) -------------------------------------------
+  // Same "only surface what needs attention" reasoning as LOW_STOCK_THRESHOLD
+  // above -- due within this many days, OR already overdue (never a lower
+  // bound; an item overdue by a month is still shown, same as Low Stock
+  // showing Out of Stock, not hiding it once it's "too" low). A debt with no
+  // due_date, or already settled, never appears here -- only in the full
+  // Credit Book list.
+  const DUE_SOON_THRESHOLD_DAYS = 5;
+
+  function _parseLocalDate(isoDateStr) {
+    // 'YYYY-MM-DD' parsed as LOCAL midnight, not UTC -- `new Date(str)` on a
+    // bare date string parses as UTC midnight, which can land on the wrong
+    // calendar day once rendered in a negative-UTC-offset timezone.
+    const parts = isoDateStr.split('-').map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+
+  function buildDueSoonItems(debts, schedules) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const cutoff = new Date(today);
+    cutoff.setDate(cutoff.getDate() + DUE_SOON_THRESHOLD_DAYS);
+
+    const items = [];
+
+    (schedules || []).forEach(function (s) {
+      if (!s.active) return;
+      const due = _parseLocalDate(s.next_due_date);
+      if (due > cutoff) return;
+      items.push({
+        kind: 'schedule',
+        key: 'schedule:' + s.id,
+        label: s.category,
+        amount: s.amount_per_period,
+        dueDate: s.next_due_date,
+        isOverdue: due < today,
+        scheduleId: s.id,
+      });
+    });
+
+    (debts || []).forEach(function (d) {
+      if (!d.due_date || d.status === 'settled') return;
+      const due = _parseLocalDate(d.due_date);
+      if (due > cutoff) return;
+      items.push({
+        kind: 'debt',
+        key: 'debt:' + d.id,
+        label: d.direction === 'receivable'
+          ? (d.counterparty_name || 'Someone') + ' owes you'
+          : 'You owe ' + (d.counterparty_name || 'someone'),
+        amount: d.outstanding,
+        dueDate: d.due_date,
+        isOverdue: due < today,
+        debtId: d.id,
+        direction: d.direction,
+      });
+    });
+
+    items.sort(function (a, b) { return a.dueDate.localeCompare(b.dueDate); });
+    return items;
   }
   function normalizeName(name) {
     return String(name).trim().toLowerCase().replace(/\s+/g, ' ');
@@ -596,6 +801,192 @@
     });
   }
 
+  // -- Web Push (real push -- arrives via owo-sw.js's `push` event even with
+  // no tab open, unlike notifyReportReady() above) ------------------------
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+  }
+
+  function pushSupported() {
+    return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  }
+
+  // 'unsupported' | 'denied' | 'subscribed' | 'unsubscribed' -- callers use
+  // this to render the right label/disabled-state on a single toggle button
+  // rather than assuming push is always available (Safari desktop, some
+  // in-app browsers, and file:// contexts all lack the Push API).
+  async function getPushSubscriptionStatus() {
+    if (!pushSupported()) return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    const registration = await navigator.serviceWorker.ready;
+    const sub = await registration.pushManager.getSubscription();
+    return sub ? 'subscribed' : 'unsubscribed';
+  }
+
+  async function enablePushNotifications() {
+    if (!pushSupported()) throw new Error('Push notifications are not supported in this browser.');
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') throw new Error('Notification permission was not granted.');
+    const registration = await navigator.serviceWorker.ready;
+    let sub = await registration.pushManager.getSubscription();
+    if (!sub) {
+      const vapid = await pushApi.vapidPublicKey();
+      if (!vapid.key) throw new Error('Push notifications are not configured on the server yet.');
+      sub = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapid.key),
+      });
+    }
+    await pushApi.subscribeWeb(sub);
+    return sub;
+  }
+
+  async function disablePushNotifications() {
+    if (!pushSupported()) return;
+    const registration = await navigator.serviceWorker.ready;
+    const sub = await registration.pushManager.getSubscription();
+    if (!sub) return;
+    const endpoint = sub.endpoint;
+    await sub.unsubscribe();
+    await pushApi.unsubscribeWeb(endpoint).catch(function () {});
+  }
+
+  // -- Edit Profile modal ---------------------------------------------------
+  // Account-level, not business-level (unlike Manage Business) -- lives here
+  // in owo-app.js rather than owo-business-switcher.js, and is reachable
+  // from the same account-actions area as Sign Out/Delete Account in both
+  // _sidebar.html (desktop) and _biz_drawer.html (mobile).
+  var editProfileModalOverlay = null;
+
+  function buildEditProfileModal() {
+    var overlay = document.createElement('div');
+    overlay.id = 'editProfileModalOverlay';
+    overlay.className = 'fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-primary/40 p-0 sm:p-4';
+    overlay.innerHTML =
+      '<div class="bg-background rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-md flex flex-col" id="editProfileModalPanel">' +
+        '<div class="p-margin-mobile pt-6 pb-4 border-b border-outline-variant flex items-center justify-between shrink-0">' +
+          '<p class="font-title-lg text-title-lg text-primary">Edit Profile</p>' +
+          '<button type="button" class="p-1.5 rounded-full hover:bg-surface-container-low" id="editProfileModalClose" aria-label="Close">' +
+            '<span class="material-symbols-outlined">close</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="p-margin-mobile space-y-4">' +
+          '<div class="space-y-1">' +
+            '<label class="font-label-md text-label-md text-on-surface-variant px-1">YOUR NAME</label>' +
+            '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="editProfileName" type="text" placeholder="e.g. Ada Obi"/>' +
+            '<p class="font-label-md text-label-md text-on-surface-variant px-1">Shown on your dashboard greeting, and to co-owners/staff on any business you share.</p>' +
+          '</div>' +
+          '<p class="hidden font-label-md text-label-md text-error" id="editProfileError"></p>' +
+          '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary" id="editProfileSave">Save Changes</button>' +
+          '<div class="flex items-center justify-between gap-3 pt-4 border-t border-outline-variant">' +
+            '<div class="min-w-0">' +
+              '<p class="font-label-md text-label-md text-on-surface-variant">PUSH NOTIFICATIONS</p>' +
+              '<p class="font-label-md text-label-md text-on-surface-variant">Get notified on this device/browser, e.g. when you\'re added to a business.</p>' +
+            '</div>' +
+            '<button type="button" class="shrink-0 px-4 py-2 rounded-xl font-label-md text-label-md border border-outline-variant text-primary" id="pushNotifToggleBtn">Enable</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    return overlay;
+  }
+
+  function refreshPushToggleUI() {
+    var btn = document.getElementById('pushNotifToggleBtn');
+    if (!btn) return;
+    btn.disabled = true;
+    getPushSubscriptionStatus().then(function (status) {
+      if (status === 'unsupported') {
+        btn.textContent = 'Not supported';
+      } else if (status === 'denied') {
+        // Once a browser denies Notification permission, only the user
+        // (via their own browser's site settings) can undo that -- no API
+        // re-prompts, so this stays disabled rather than offering a button
+        // click that can never succeed.
+        btn.textContent = 'Blocked in browser';
+      } else if (status === 'subscribed') {
+        btn.textContent = 'Disable';
+        btn.disabled = false;
+      } else {
+        btn.textContent = 'Enable';
+        btn.disabled = false;
+      }
+    });
+  }
+
+  var savingProfile = false;
+  function openEditProfileModal() {
+    if (!editProfileModalOverlay) {
+      editProfileModalOverlay = buildEditProfileModal();
+      document.body.appendChild(editProfileModalOverlay);
+      document.getElementById('editProfileModalClose').addEventListener('click', closeEditProfileModal);
+      editProfileModalOverlay.addEventListener('click', function (e) {
+        if (e.target === editProfileModalOverlay) closeEditProfileModal();
+      });
+      document.getElementById('editProfileSave').addEventListener('click', function () {
+        if (savingProfile) return;
+        var nameInput = document.getElementById('editProfileName');
+        var errEl = document.getElementById('editProfileError');
+        var name = nameInput.value.trim();
+        errEl.classList.add('hidden');
+        if (!name) {
+          errEl.textContent = 'Name cannot be empty.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        savingProfile = true;
+        var saveBtn = document.getElementById('editProfileSave');
+        saveBtn.disabled = true;
+        profileApi.update(name).then(function () {
+          // No live re-render of the Dashboard's "Welcome back, {name}" from
+          // here -- this modal is shared across every page via _sidebar.html
+          // /_biz_drawer.html, most of which have no such element at all.
+          // The next page load picks up the new name naturally.
+          showToast('Profile updated.', 'success');
+          closeEditProfileModal();
+        }).catch(function (e) {
+          errEl.textContent = e.message || 'Could not save your name.';
+          errEl.classList.remove('hidden');
+        }).finally(function () {
+          savingProfile = false;
+          saveBtn.disabled = false;
+        });
+      });
+      document.getElementById('pushNotifToggleBtn').addEventListener('click', function () {
+        var btn = document.getElementById('pushNotifToggleBtn');
+        btn.disabled = true;
+        getPushSubscriptionStatus().then(function (status) {
+          if (status === 'subscribed') {
+            return disablePushNotifications().then(function () { showToast('Push notifications turned off.', 'success'); });
+          }
+          return enablePushNotifications().then(function () { showToast('Push notifications enabled.', 'success'); });
+        }).catch(function (e) {
+          showToast(e.message || 'Could not update push notifications.', 'error');
+        }).finally(function () {
+          refreshPushToggleUI();
+        });
+      });
+    }
+    var errEl = document.getElementById('editProfileError');
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+    var nameInput = document.getElementById('editProfileName');
+    nameInput.value = '';
+    profileApi.get().then(function (p) { nameInput.value = (p && p.full_name) || ''; }).catch(function () {});
+    refreshPushToggleUI();
+    editProfileModalOverlay.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeEditProfileModal() {
+    if (!editProfileModalOverlay) return;
+    editProfileModalOverlay.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
   // -- Sign out / delete account -------------------------------------------
   // Shared by _sidebar.html (desktop) and _biz_drawer.html (mobile) so the
   // confirm/delete/sign-out/redirect sequence exists exactly once instead of
@@ -608,7 +999,7 @@
 
   function confirmAndDeleteAccount(opts) {
     opts = opts || {};
-    if (!window.confirm('Delete your account? This permanently removes every business you own, along with all their transactions, inventory, and chat history, and your login itself. This can\'t be undone.')) {
+    if (!window.confirm('Delete your account? Any business you solely own is permanently removed, along with all its transactions, inventory, and chat history. A business you co-own is instead handed off to a remaining co-owner and stays intact. Your login itself is deleted either way. This can\'t be undone.')) {
       return;
     }
     if (opts.onStart) opts.onStart();
@@ -628,20 +1019,33 @@
   window.Owo = Object.assign(window.Owo || {}, {
     showToast: showToast,
     notifyReportReady: notifyReportReady,
+    openEditProfileModal: openEditProfileModal,
     signOut: signOut,
     confirmAndDeleteAccount: confirmAndDeleteAccount,
     supabase: supabase,
     requireSession: requireSession,
     businessApi: businessApi,
     accountApi: accountApi,
+    profileApi: profileApi,
+    pushApi: pushApi,
+    enablePushNotifications: enablePushNotifications,
+    disablePushNotifications: disablePushNotifications,
+    getPushSubscriptionStatus: getPushSubscriptionStatus,
+    membersApi: membersApi,
+    MEMBER_PERMISSIONS: MEMBER_PERMISSIONS,
     CURRENCIES: CURRENCIES,
     transactionsApi: transactionsApi,
+    counterpartiesApi: counterpartiesApi,
+    debtsApi: debtsApi,
+    recurringSchedulesApi: recurringSchedulesApi,
     inventoryApi: inventoryApi,
     chatApi: chatApi,
     reportsApi: reportsApi,
     encodeNote: encodeNote,
     decodeNote: decodeNote,
     LOW_STOCK_THRESHOLD: LOW_STOCK_THRESHOLD,
+    DUE_SOON_THRESHOLD_DAYS: DUE_SOON_THRESHOLD_DAYS,
+    buildDueSoonItems: buildDueSoonItems,
     isLowStock: isLowStock,
     normalizeName: normalizeName,
     findExactMatch: findExactMatch,

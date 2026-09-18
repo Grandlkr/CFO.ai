@@ -15,6 +15,11 @@
   let userId = null;
   let businesses = [];
   let activeBusiness = null;
+  // The caller's own role on activeBusiness -- 'owner'/'staff'/null (not yet
+  // known, or no active business). Fetched async and re-rendered once
+  // resolved (see refreshActiveRole) rather than blocking the switch/init
+  // flow on it -- same latency-tolerant pattern as the header avatar.
+  let activeRole = null;
   let readyCallbacks = [];
   let changeCallbacks = [];
   let isReady = false;
@@ -30,6 +35,20 @@
   }
   function fireChanged() {
     changeCallbacks.forEach(function (cb) { cb({ userId: userId, business: activeBusiness }); });
+  }
+
+  function refreshActiveRole() {
+    if (!activeBusiness) { activeRole = null; return; }
+    const forBusiness = activeBusiness.id;
+    Owo.membersApi.getMine(forBusiness).then(function (m) {
+      // The active business could have changed again before this resolves
+      // (a fast second switch) -- only apply a stale response's role if it's
+      // still actually the active one.
+      if (activeBusiness && activeBusiness.id === forBusiness) {
+        activeRole = m.role;
+        renderList();
+      }
+    }).catch(function () { activeRole = null; });
   }
 
   function updateHeaderLabel() {
@@ -105,9 +124,13 @@
       ? '<img src="' + Owo.escapeHtml(b.logo_url) + '" class="w-8 h-8 rounded-lg object-cover shrink-0"/>'
       : '<div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ' + (isActive ? t.avatarActive : t.avatarInactive) + '">' +
         '<span class="material-symbols-outlined text-[18px] ' + (isActive ? t.iconActive : t.iconInactive) + '">store</span></div>';
+    const rolePill = (isActive && activeRole)
+      ? '<span class="shrink-0 rounded-full px-2 py-0.5 font-label-md text-label-md ' + (mobile ? 'bg-wp-surface-container text-wp-on-surface-variant' : 'bg-surface-container text-on-surface-variant') + '">' + (activeRole === 'owner' ? 'Owner' : 'Staff') + '</span>'
+      : '';
     switchBtn.innerHTML =
       avatar +
       '<span class="flex-1 min-w-0 truncate font-body-lg text-body-lg ' + (isActive ? t.nameActive + ' font-semibold' : t.nameBase) + '">' + Owo.escapeHtml(b.name) + '</span>' +
+      rolePill +
       (isActive ? '<span class="material-symbols-outlined ' + t.check + ' text-[20px]">check</span>' : '');
     switchBtn.addEventListener('click', function () {
       if (!isActive) {
@@ -120,6 +143,7 @@
         try { localStorage.setItem(activeKey(userId), b.id); } catch (e) {}
         renderList();
         updateHeaderLabel();
+        refreshActiveRole();
         fireChanged();
         if (window.Owo && Owo.hideLoadingScreen) Owo.hideLoadingScreen();
       }
@@ -241,6 +265,7 @@
     }
     renderList();
     updateHeaderLabel();
+    refreshActiveRole();
   }
 
   // -- Add Business modal ----------------------------------------------------
@@ -468,6 +493,10 @@
 
         businesses.push(created);
         activeBusiness = created;
+        // Creating a business always makes the creator its 'owner' (see
+        // businesses.py's create_business) -- known synchronously, no need
+        // for refreshActiveRole's async round-trip here.
+        activeRole = 'owner';
         try { localStorage.setItem(activeKey(userId), created.id); } catch (e) {}
         renderList();
         updateHeaderLabel();
@@ -489,39 +518,139 @@
     });
   }
 
-  // -- Manage Business modal (rename / delete) --------------------------------
+  // -- Manage Business modal (rename / delete / members) ----------------------
   let manageModalOverlay = null;
   let manageTargetBusiness = null;
   let manageSelectedLogoFile = null;
+  let manageInviteRole = 'staff';
+
+  var PERMISSION_LABELS = {
+    can_edit_records: 'Edit or delete records',
+    can_manage_members: 'Manage members',
+    can_manage_business: 'Manage business info',
+  };
+
+  function renderMemberRow(m) {
+    const isSelf = m.user_id === userId;
+    const isOwnerRole = m.role === 'owner';
+    // Permissions only ever apply to a STAFF row -- an owner already has
+    // everything (see chatlogic.effective_permissions), and self-edits are
+    // blocked server-side too (see businesses.py's update_business_member).
+    const canEditPermissions = !isSelf && !isOwnerRole;
+    const gearBtn = canEditPermissions
+      ? '<button type="button" class="shrink-0 p-1 rounded-full hover:bg-surface-container-low text-on-surface-variant" data-toggle-permissions aria-label="Edit permissions for ' + Owo.escapeHtml(m.full_name || 'member') + '">' +
+          '<span class="material-symbols-outlined text-[18px]">tune</span>' +
+        '</button>'
+      : '';
+    const permissionsPanel = canEditPermissions
+      ? '<div class="hidden pl-1 pb-2 space-y-1.5" data-permissions-panel>' +
+          Owo.MEMBER_PERMISSIONS.map(function (p) {
+            const checked = m.permissions && m.permissions[p];
+            return '<label class="flex items-center gap-2 font-body-md text-body-md text-primary">' +
+              '<input type="checkbox" class="rounded border-outline-variant" data-permission-checkbox="' + p + '"' + (checked ? ' checked' : '') + '/>' +
+              (PERMISSION_LABELS[p] || p) +
+            '</label>';
+          }).join('') +
+          '<button type="button" class="mt-1 px-3 py-1.5 rounded-lg bg-surface-container-low text-primary font-label-md text-label-md" data-save-permissions>Save</button>' +
+          '<p class="hidden font-label-md text-label-md text-error" data-permissions-error></p>' +
+        '</div>'
+      : '';
+    return '<div data-member-id="' + Owo.escapeHtml(m.user_id) + '">' +
+      '<div class="flex items-center gap-2 py-1.5">' +
+        '<span class="flex-1 min-w-0 truncate font-body-md text-body-md text-primary">' + Owo.escapeHtml(m.full_name || 'Unnamed') + (isSelf ? ' (you)' : '') + '</span>' +
+        gearBtn +
+        '<button type="button" class="shrink-0 rounded-full px-2 py-0.5 font-label-md text-label-md ' + (isOwnerRole ? 'bg-secondary-container text-primary' : 'bg-surface-container-low text-on-surface-variant') + '"' +
+          (isSelf ? ' disabled' : ' data-role-toggle="' + m.role + '"') + '>' + (isOwnerRole ? 'Owner' : 'Staff') + '</button>' +
+        (isSelf ? '' :
+          '<button type="button" class="shrink-0 p-1 rounded-full hover:bg-surface-container-low text-error" data-remove-member aria-label="Remove ' + Owo.escapeHtml(m.full_name || 'member') + '">' +
+            '<span class="material-symbols-outlined text-[18px]">close</span>' +
+          '</button>') +
+      '</div>' +
+      permissionsPanel +
+    '</div>';
+  }
+
+  function loadManageModalMembers(businessId) {
+    const list = document.getElementById('manageBizMembersList');
+    list.innerHTML = '<p class="font-body-md text-body-md text-on-surface-variant">Loading…</p>';
+    return Owo.membersApi.list(businessId).then(function (members) {
+      list.innerHTML = members.map(renderMemberRow).join('');
+    }).catch(function () {
+      list.innerHTML = '<p class="font-label-md text-label-md text-error">Could not load members.</p>';
+    });
+  }
+
+  // Fails safe: while the membership fetch is still in flight (null), every
+  // gated control below stays exactly as restricted as it would for a
+  // no-permissions staff viewer -- only an explicit true unlocks each one,
+  // never the absence of a response.
+  function applyManageModalMembership(member) {
+    // member.permissions is already the fully-resolved effective set from
+    // the backend (owner -> everything true) -- see businesses.py's
+    // _attach_effective_permissions, never the raw stored column.
+    const permissions = (member && member.permissions) || {};
+    const isOwner = member && member.role === 'owner';
+    const canManageBusiness = isOwner || Boolean(permissions.can_manage_business);
+    const canManageMembers = isOwner || Boolean(permissions.can_manage_members);
+    document.getElementById('manageBizName').disabled = !canManageBusiness;
+    document.getElementById('manageBizLogoPicker').disabled = !canManageBusiness;
+    document.getElementById('manageBizLogoHint').classList.toggle('hidden', !canManageBusiness);
+    document.getElementById('manageBizSave').classList.toggle('hidden', !canManageBusiness);
+    document.getElementById('manageBizReadOnlyHint').classList.toggle('hidden', canManageBusiness);
+    // Deleting the business itself is never delegable, regardless of any
+    // permission grant -- strictly the owner's own role, not even
+    // can_manage_business covers it. See businesses.py's delete_business.
+    document.getElementById('manageBizDangerZone').classList.toggle('hidden', !isOwner);
+    document.getElementById('manageBizMembersSection').classList.toggle('hidden', !canManageMembers);
+    if (canManageMembers && manageTargetBusiness) loadManageModalMembers(manageTargetBusiness.id);
+  }
 
   function buildManageModal() {
     const overlay = document.createElement('div');
     overlay.id = 'manageBizModalOverlay';
     overlay.className = 'fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-primary/40 p-0 sm:p-4';
     overlay.innerHTML =
-      '<div class="bg-background rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-md flex flex-col" id="manageBizModalPanel">' +
+      '<div class="bg-background rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-md max-h-[85vh] flex flex-col" id="manageBizModalPanel">' +
         '<div class="p-margin-mobile pt-6 pb-4 border-b border-outline-variant flex items-center justify-between shrink-0">' +
           '<p class="font-title-lg text-title-lg text-primary">Manage Business</p>' +
           '<button type="button" class="p-1.5 rounded-full hover:bg-surface-container-low" id="manageBizModalClose" aria-label="Close">' +
             '<span class="material-symbols-outlined">close</span>' +
           '</button>' +
         '</div>' +
-        '<div class="p-margin-mobile space-y-4">' +
+        '<div class="p-margin-mobile space-y-4 overflow-y-auto flex-1 min-h-0">' +
           '<div class="flex flex-col items-center gap-2">' +
             '<button type="button" class="relative w-20 h-20 rounded-full bg-surface-container-low border-2 border-dashed border-outline-variant flex items-center justify-center overflow-hidden" id="manageBizLogoPicker">' +
               '<span class="material-symbols-outlined text-on-surface-variant text-[28px]" id="manageBizLogoIcon">add_a_photo</span>' +
               '<img class="hidden absolute inset-0 w-full h-full object-cover" id="manageBizLogoPreview"/>' +
             '</button>' +
             '<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" id="manageBizLogoInput"/>' +
-            '<span class="font-label-md text-label-md text-on-surface-variant">Tap to change logo</span>' +
+            '<span class="font-label-md text-label-md text-on-surface-variant" id="manageBizLogoHint">Tap to change logo</span>' +
           '</div>' +
           '<div class="space-y-1">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">BUSINESS NAME</label>' +
             '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="manageBizName" type="text"/>' +
           '</div>' +
+          '<p class="hidden font-label-md text-label-md text-error" id="manageBizReadOnlyHint">Only the business owner can rename it, change its logo, or delete it.</p>' +
           '<p class="hidden font-label-md text-label-md text-error" id="manageBizError"></p>' +
           '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary" id="manageBizSave">Save Changes</button>' +
-          '<div class="pt-3 border-t border-outline-variant space-y-2">' +
+
+          '<div class="pt-3 border-t border-outline-variant space-y-3 hidden" id="manageBizMembersSection">' +
+            '<p class="font-title-lg text-title-lg text-primary">Members</p>' +
+            '<div class="space-y-1" id="manageBizMembersList"></div>' +
+            '<div class="space-y-1">' +
+              '<label class="font-label-md text-label-md text-on-surface-variant px-1">ADD MEMBER BY EMAIL</label>' +
+              '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="manageBizInviteEmail" type="email" placeholder="teammate@example.com"/>' +
+            '</div>' +
+            '<div class="flex gap-2" id="manageBizInviteRoleToggle">' +
+              '<button type="button" class="flex-1 py-2 rounded-xl border border-outline-variant font-label-md text-label-md" data-role="staff">Staff</button>' +
+              '<button type="button" class="flex-1 py-2 rounded-xl border border-outline-variant font-label-md text-label-md" data-role="owner">Owner</button>' +
+            '</div>' +
+            '<p class="hidden font-label-md text-label-md text-error" id="manageBizMembersError"></p>' +
+            '<button type="button" class="w-full py-2.5 rounded-xl font-title-lg text-title-lg bg-surface-container-low text-primary" id="manageBizInviteBtn">Add Member</button>' +
+            '<p class="font-label-md text-label-md text-on-surface-variant">The person must already have an Òwò account. Staff can log sales/expenses and stock, but can\'t edit, delete, or manage members — only an owner can.</p>' +
+          '</div>' +
+
+          '<div class="pt-3 border-t border-outline-variant space-y-2" id="manageBizDangerZone">' +
             '<p class="font-body-md text-body-md text-on-surface-variant px-1">Deleting a business permanently removes its transactions, inventory, and chat history. This can\'t be undone.</p>' +
             '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-error-container text-on-error-container" id="manageBizDelete">Delete Business</button>' +
           '</div>' +
@@ -553,6 +682,21 @@
     const err = document.getElementById('manageBizError');
     err.textContent = '';
     err.classList.add('hidden');
+    const membersErr = document.getElementById('manageBizMembersError');
+    membersErr.textContent = '';
+    membersErr.classList.add('hidden');
+    document.getElementById('manageBizInviteEmail').value = '';
+    manageInviteRole = 'staff';
+    document.querySelectorAll('#manageBizInviteRoleToggle button').forEach(function (btn) {
+      btn.classList.toggle('bg-primary', btn.getAttribute('data-role') === 'staff');
+      btn.classList.toggle('text-on-primary', btn.getAttribute('data-role') === 'staff');
+    });
+    // Gated on the target business's own membership every open -- the
+    // swipe/tap that opens this modal works from any row in the list, not
+    // just the active business, so this can't reuse activeRole from
+    // refreshActiveRole above.
+    applyManageModalMembership(null);
+    Owo.membersApi.getMine(business.id).then(applyManageModalMembership).catch(function () { applyManageModalMembership(null); });
     manageModalOverlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
   }
@@ -649,6 +793,7 @@
         }
         renderList();
         updateHeaderLabel();
+        refreshActiveRole();
         fireChanged();
         closeManageModal();
       } catch (e) {
@@ -657,6 +802,102 @@
       } finally {
         deletingBusiness = false;
         deleteBtn.disabled = false;
+      }
+    });
+
+    document.querySelectorAll('#manageBizInviteRoleToggle button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        manageInviteRole = btn.getAttribute('data-role');
+        document.querySelectorAll('#manageBizInviteRoleToggle button').forEach(function (b) {
+          b.classList.toggle('bg-primary', b === btn);
+          b.classList.toggle('text-on-primary', b === btn);
+        });
+      });
+    });
+
+    let invitingMember = false;
+    document.getElementById('manageBizInviteBtn').addEventListener('click', async function () {
+      if (invitingMember || !manageTargetBusiness) return;
+      const emailInput = document.getElementById('manageBizInviteEmail');
+      const email = emailInput.value.trim();
+      const errEl = document.getElementById('manageBizMembersError');
+      errEl.classList.add('hidden');
+      if (!email) {
+        errEl.textContent = 'Enter the email of an existing Òwò account.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      invitingMember = true;
+      const inviteBtn = document.getElementById('manageBizInviteBtn');
+      inviteBtn.disabled = true;
+      try {
+        await Owo.membersApi.invite(manageTargetBusiness.id, email, manageInviteRole);
+        emailInput.value = '';
+        await loadManageModalMembers(manageTargetBusiness.id);
+      } catch (e) {
+        errEl.textContent = e.message || 'Could not add that member.';
+        errEl.classList.remove('hidden');
+      } finally {
+        invitingMember = false;
+        inviteBtn.disabled = false;
+      }
+    });
+
+    // Event delegation, not one listener per row -- loadManageModalMembers
+    // rebuilds the list's innerHTML wholesale on every refresh, which would
+    // otherwise leak a fresh set of listeners each time.
+    document.getElementById('manageBizMembersList').addEventListener('click', async function (e) {
+      if (!manageTargetBusiness) return;
+      const businessId = manageTargetBusiness.id;
+
+      // Purely a local UI toggle -- no API call, no list reload, so it's
+      // handled before everything else below (which all assume a member row).
+      const toggleBtn = e.target.closest('[data-toggle-permissions]');
+      if (toggleBtn) {
+        const row = toggleBtn.closest('[data-member-id]');
+        const panel = row && row.querySelector('[data-permissions-panel]');
+        if (panel) panel.classList.toggle('hidden');
+        return;
+      }
+
+      const errEl = document.getElementById('manageBizMembersError');
+      const removeBtn = e.target.closest('[data-remove-member]');
+      const roleBtn = e.target.closest('[data-role-toggle]');
+      const savePermissionsBtn = e.target.closest('[data-save-permissions]');
+      const row = (removeBtn || roleBtn || savePermissionsBtn)
+        ? (removeBtn || roleBtn || savePermissionsBtn).closest('[data-member-id]')
+        : null;
+      if (!row) return;
+      const memberUserId = row.getAttribute('data-member-id');
+      errEl.classList.add('hidden');
+      try {
+        if (removeBtn) {
+          await Owo.membersApi.remove(businessId, memberUserId);
+        } else if (roleBtn) {
+          const currentRole = roleBtn.getAttribute('data-role-toggle');
+          await Owo.membersApi.updateRole(businessId, memberUserId, currentRole === 'owner' ? 'staff' : 'owner');
+        } else if (savePermissionsBtn) {
+          const permissionsErr = row.querySelector('[data-permissions-error]');
+          if (permissionsErr) { permissionsErr.textContent = ''; permissionsErr.classList.add('hidden'); }
+          const permissions = {};
+          Owo.MEMBER_PERMISSIONS.forEach(function (p) {
+            const checkbox = row.querySelector('[data-permission-checkbox="' + p + '"]');
+            permissions[p] = Boolean(checkbox && checkbox.checked);
+          });
+          try {
+            await Owo.membersApi.updatePermissions(businessId, memberUserId, permissions);
+          } catch (permErr) {
+            if (permissionsErr) {
+              permissionsErr.textContent = permErr.message || 'Could not save permissions.';
+              permissionsErr.classList.remove('hidden');
+            }
+            return; // don't fall through to the full-list reload below on failure
+          }
+        }
+        await loadManageModalMembers(businessId);
+      } catch (err) {
+        errEl.textContent = err.message || 'Could not update that member.';
+        errEl.classList.remove('hidden');
       }
     });
   }

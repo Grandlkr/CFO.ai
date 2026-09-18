@@ -53,8 +53,8 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=10"></script>
-<script src="/static/owo-business-switcher.js?v=11"></script>
+<script src="/static/owo-app.js?v=13"></script>
+<script src="/static/owo-business-switcher.js?v=13"></script>
 <!-- Main Content Canvas -->
 <main class="px-margin-mobile pt-stack-md space-y-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:pt-8">
 
@@ -151,6 +151,7 @@
 </div>
 </div>
 <p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="invItemError"></p>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="invItemReadOnlyHint">Only the business owner can edit an existing item — ask them to make this change.</p>
 <div class="pt-4 flex gap-stack-md">
 <button class="flex-1 py-4 rounded-xl max-md:rounded-wp-md font-title-lg text-title-lg max-md:text-wp-title bg-surface-container-low max-md:bg-wp-surface-container-low text-primary max-md:text-wp-primary hover:bg-surface-container-high transition-colors" onclick="toggleForm()" type="button">
                         Cancel
@@ -217,6 +218,19 @@
                 resetImagePicker();
 
                 window.__invEditingItem = item || null;
+                // Editing an EXISTING item needs the can_edit_records grant
+                // now (see inventory.py's update_inventory) -- always true
+                // for an owner, opt-in for staff. Creating a new one stays
+                // open to any member. window.__invPermissions is set by the
+                // second script block below (loadAndRender), same
+                // cross-block bridge pattern as window.__invEditingItem here.
+                const readOnly = Boolean(item) && !(window.__invPermissions && window.__invPermissions.can_edit_records);
+                ['invItemName', 'invItemQty', 'invItemCost', 'invItemSell'].forEach(function (id) {
+                    document.getElementById(id).disabled = readOnly;
+                });
+                document.getElementById('invItemImagePicker').classList.toggle('pointer-events-none', readOnly);
+                document.getElementById('invItemSubmit').classList.toggle('hidden', readOnly);
+                document.getElementById('invItemReadOnlyHint').classList.toggle('hidden', !readOnly);
                 document.getElementById('invFormTitle').textContent = item ? 'Edit Item' : 'Add New Item';
                 document.getElementById('invItemSubmitLabel').textContent = item ? 'Update Item' : 'Save Item';
                 document.getElementById('invItemName').value = item ? item.name : '';
@@ -322,6 +336,7 @@
                     thumb +
                     '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(item.name) + '</h3>' +
                     (exhausted ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Out of Stock</span>' : low ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Low Stock</span>' : '') +
+                    (item.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">by ' + Owo.escapeHtml(item.logged_by) + '</p>' : '') +
                     '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">QTY: ' + String(item.quantity).padStart(2, '0') + '</p></div>' +
                     '</div>' +
                     '<div class="mt-4 pt-4 border-t border-outline-variant max-md:border-wp-outline-variant grid grid-cols-2">' +
@@ -335,7 +350,10 @@
 
         async function loadAndRender(business) {
             currentBusiness = business;
-            const items = await Owo.inventoryApi.list(business.id).catch(function () { return []; });
+            const [items] = await Promise.all([
+                Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+                Owo.membersApi.getMine(business.id).then(function (m) { window.__invPermissions = m.permissions; }).catch(function () { window.__invPermissions = null; }),
+            ]);
             renderItems(items, business);
         }
 

@@ -134,3 +134,46 @@ self.addEventListener('fetch', (event) => {
     )
   );
 });
+
+// -- Web Push -----------------------------------------------------------
+// A push event only ever reaches this service worker, never the page
+// directly -- this is what makes it a REAL push (arrives even if no tab is
+// open), unlike owo-app.js's notifyReportReady() which is a same-tab-only
+// Notification() call with no server round trip. The payload is whatever
+// push.py's send_push_to_user() sent as its JSON `data` string.
+self.addEventListener('push', (event) => {
+  let payload = { title: 'Òwò', body: '' };
+  try {
+    if (event.data) payload = Object.assign(payload, event.data.json());
+  } catch (e) {
+    // Not JSON (shouldn't happen, this app always sends JSON) -- fall back
+    // to showing SOMETHING rather than silently dropping the push.
+    if (event.data) payload.body = event.data.text();
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/static/icons/icon-192.png',
+      badge: '/static/icons/icon-192.png',
+      data: payload.data || {},
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  // Member-added today; other push types can extend this switch later
+  // without touching push.py's send call, since `data` is a free-form dict.
+  const data = event.notification.data || {};
+  const url = data.type === 'member_added' ? '/dashboard' : '/dashboard';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.indexOf(self.location.origin) === 0 && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});

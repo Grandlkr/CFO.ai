@@ -80,8 +80,8 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=10"></script>
-<script src="/static/owo-business-switcher.js?v=11"></script>
+<script src="/static/owo-app.js?v=13"></script>
+<script src="/static/owo-business-switcher.js?v=13"></script>
 <!-- Main Content -->
 <main class="flex-grow w-full max-w-container-max-width mx-auto px-margin-mobile py-stack-md pb-24 md:pb-8 md:max-w-6xl md:px-12 md:py-8">
 <!-- Desktop page header (mobile uses the top app bar above instead) -->
@@ -91,19 +91,28 @@
 <button class="bg-surface-container-low text-primary px-4 py-2.5 rounded-xl flex items-center gap-2 hover:bg-surface-container-high transition-colors" onclick="document.getElementById('openInvoiceBtn').click()" type="button">
 <span class="material-symbols-outlined text-[20px]">request_quote</span>New Invoice
 </button>
-<button class="bg-primary text-on-primary px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm hover:bg-primary-container transition-colors" onclick="document.getElementById('openFormBtn').click()" type="button">
-<span class="material-symbols-outlined text-[20px]">add</span>New Transaction
+<button class="bg-primary text-on-primary px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm hover:bg-primary-container transition-colors" id="mainActionBtnDesktop" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span><span id="mainActionLabelDesktop">New Transaction</span>
 </button>
 </div>
 </div>
 <div class="md:grid md:grid-cols-[1fr_300px] md:gap-8 md:items-start">
 <div class="min-w-0">
+<!-- Mode switch: Transactions | Credit Book -- everything below this
+     swaps content based on which is active; the header ("My Books"/
+     "Activity") never changes. -->
+<div class="relative bg-surface-container-low max-md:bg-wp-surface-container-low p-1 rounded-full flex border border-outline-variant max-md:border-wp-outline-variant mb-stack-md">
+<div class="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest shadow-sm transition-transform duration-200 ease-out" id="modeIndicator"></div>
+<button class="relative z-10 flex-1 py-2 rounded-full font-title-lg text-primary max-md:text-wp-primary transition-colors duration-200" id="modeToggleTransactions" type="button">Transactions</button>
+<button class="relative z-10 flex-1 py-2 rounded-full font-title-lg text-on-surface-variant max-md:text-wp-on-surface-variant transition-colors duration-200" id="modeToggleCreditBook" type="button">Credit Book</button>
+</div>
 <!-- Search & Filter Bar -->
 <div class="flex gap-stack-sm mb-stack-md overflow-x-auto no-scrollbar pb-2">
 <div class="bg-surface-container-low max-md:bg-wp-surface-container-low px-4 py-2 rounded-full flex items-center gap-2 border border-outline-variant/30 max-md:border-wp-outline-variant/30 flex-shrink-0">
 <span class="material-symbols-outlined text-[18px] text-on-surface-variant max-md:text-wp-on-surface-variant" data-icon="search">search</span>
-<input class="bg-transparent border-none focus:ring-0 text-body-md max-md:text-wp-body w-24" placeholder="Search..." type="text"/>
+<input class="bg-transparent border-none focus:ring-0 text-body-md max-md:text-wp-body w-24" placeholder="Search..." type="text" id="searchInput"/>
 </div>
+<div class="flex gap-stack-sm" id="txFilterChips">
 <div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest px-4 py-2 rounded-full border border-outline-variant max-md:border-wp-outline-variant flex items-center gap-1 flex-shrink-0">
 <span class="font-label-md text-label-md max-md:text-wp-label">All Time</span>
 <span class="material-symbols-outlined text-[16px]" data-icon="expand_more">expand_more</span>
@@ -111,6 +120,14 @@
 <div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest px-4 py-2 rounded-full border border-outline-variant max-md:border-wp-outline-variant flex items-center gap-1 flex-shrink-0">
 <span class="font-label-md text-label-md max-md:text-wp-label">Category</span>
 <span class="material-symbols-outlined text-[16px]" data-icon="expand_more">expand_more</span>
+</div>
+</div>
+<div class="hidden gap-stack-sm" id="creditBookFilterChips">
+<button class="px-4 py-2 rounded-full border font-label-md text-label-md flex-shrink-0 transition-colors" data-direction-chip="all" type="button">All</button>
+<button class="px-4 py-2 rounded-full border font-label-md text-label-md flex-shrink-0 transition-colors" data-direction-chip="receivable" type="button">Receivables</button>
+<button class="px-4 py-2 rounded-full border font-label-md text-label-md flex-shrink-0 transition-colors" data-direction-chip="payable-trade" type="button">Payables</button>
+<button class="px-4 py-2 rounded-full border font-label-md text-label-md flex-shrink-0 transition-colors" data-direction-chip="loan" type="button">Loans</button>
+<button class="px-4 py-2 rounded-full border font-label-md text-label-md flex-shrink-0 transition-colors" data-direction-chip="recurring" type="button">Recurring</button>
 </div>
 </div>
 <!-- Transactions List -->
@@ -124,6 +141,16 @@
 <p class="font-body-lg text-body-lg max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Start your business journey by recording your first income or expense.</p>
 <button class="mt-8 px-8 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="document.getElementById('openFormBtn').click()">
                 Record First Entry
+            </button>
+</div>
+<!-- Credit Book List (hidden by default -- Transactions mode is the default) -->
+<div class="hidden space-y-stack-sm" id="creditBookList"></div>
+<div class="hidden flex-col items-center justify-center py-20 px-margin-mobile text-center" id="creditBookEmptyState">
+<span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-4xl mb-4">handshake</span>
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mb-2" id="creditBookEmptyTitle">No credit, loans, or recurring expenses logged</h2>
+<p class="font-body-lg text-body-lg max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs" id="creditBookEmptyMessage">Log a credit sale, credit purchase, loan, or recurring expense to start tracking what's owed.</p>
+<button class="mt-8 px-8 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" id="creditBookEmptyStateBtn" type="button">
+                Log an Entry
             </button>
 </div>
 </div>
@@ -290,6 +317,133 @@
 </div>
 <!-- Printable invoice layout (hidden on screen, shown only for window.print()) -->
 <div id="invoicePrintArea"></div>
+<!-- Log a Debt Overlay -->
+<div class="fixed inset-0 z-50 flex items-end justify-center invisible" id="debtFormModal">
+<div class="absolute inset-0 modal-overlay opacity-0 transition-opacity duration-300" id="debtModalBackdrop"></div>
+<div class="relative w-full max-w-md bg-background max-md:bg-wp-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-md:border-wp-outline-variant max-h-[85vh] overflow-y-auto" id="debtFormContainer">
+<div class="w-12 h-1 bg-outline-variant max-md:bg-wp-outline-variant mx-auto mb-6 rounded-full"></div>
+<div class="flex justify-between items-center mb-8">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">Log an Entry</h2>
+<button class="text-on-surface-variant max-md:text-wp-on-surface-variant hover:text-primary transition-colors" id="closeDebtFormBtn" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="space-y-6">
+<div class="grid grid-cols-2 gap-2" id="debtTypeSelector">
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-debt-type="credit_sale" type="button">Credit Sale</button>
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-debt-type="credit_purchase" type="button">Credit Purchase</button>
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-debt-type="loan" type="button">Loan</button>
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-debt-type="recurring" type="button">Recurring Expense</button>
+</div>
+<!-- Recurring-only: link this schedule to an existing open loan, so its
+     repayments route through the loan-repayment logic (a real expense
+     transaction each time it's marked paid). Hidden when there are no open
+     loans to link to. -->
+<div class="hidden space-y-2" id="scheduleLoanLinkRow">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Repaying a Loan? (Optional)</label>
+<select class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg" id="scheduleLoanLinkSelect">
+<option value="">Not linked to a loan</option>
+</select>
+</div>
+<div class="space-y-2 relative">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1" id="debtCounterpartyLabel">Customer</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="debtCounterpartyInput" placeholder="e.g. Musa" type="text" autocomplete="off"/>
+<div class="hidden border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md overflow-hidden bg-surface-container-lowest max-md:bg-wp-surface-container-lowest absolute z-10 w-full" id="debtCounterpartySuggestions"></div>
+</div>
+<div class="space-y-2">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1" id="debtAmountLabel">Amount</label>
+<div class="relative">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary max-md:text-wp-primary" id="debtAmountPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data [font-variant-numeric:tabular-nums] focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="debtAmountInput" inputmode="decimal" placeholder="0.00" type="text"/>
+</div>
+</div>
+<div class="hidden space-y-2" id="debtTotalRepayableRow">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Total You Agreed to Repay</label>
+<div class="relative">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary max-md:text-wp-primary" id="debtTotalRepayablePrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data [font-variant-numeric:tabular-nums] focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="debtTotalRepayableInput" inputmode="decimal" placeholder="0.00" type="text"/>
+</div>
+<!-- Required, per the explicit agreement: never let this read like the
+     app computed interest -- say plainly that it didn't. -->
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">We don't calculate interest — enter the total you agreed to pay back, including any interest.</p>
+</div>
+<!-- Recurring-only -->
+<div class="hidden grid grid-cols-2 gap-2" id="scheduleFrequencySelector">
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-frequency="weekly" type="button">Weekly</button>
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-frequency="monthly" type="button">Monthly</button>
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-frequency="quarterly" type="button">Quarterly</button>
+<button class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-frequency="yearly" type="button">Yearly</button>
+</div>
+<div class="space-y-2">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1" id="debtDueDateLabel">Due Date (Optional)</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg" id="debtDueDateInput" type="date"/>
+</div>
+<div class="space-y-2" id="debtDescriptionRow">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Description (Optional)</label>
+<textarea class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none h-20 resize-none" id="debtDescriptionInput" placeholder="What's this for?"></textarea>
+</div>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="debtFormError"></p>
+<button class="w-full bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary font-title-lg py-4 rounded-xl shadow-lg active:scale-[0.98] transition-transform" id="debtFormSubmit" type="button">Save</button>
+</div>
+</div>
+</div>
+<!-- Debt Detail Overlay -->
+<div class="fixed inset-0 z-50 flex items-end justify-center invisible" id="debtDetailModal">
+<div class="absolute inset-0 modal-overlay opacity-0 transition-opacity duration-300" id="debtDetailBackdrop"></div>
+<div class="relative w-full max-w-md bg-background max-md:bg-wp-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-md:border-wp-outline-variant max-h-[85vh] overflow-y-auto" id="debtDetailContainer">
+<div class="w-12 h-1 bg-outline-variant max-md:bg-wp-outline-variant mx-auto mb-6 rounded-full"></div>
+<div class="flex justify-between items-center mb-6">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="debtDetailTitle">Debt</h2>
+<button class="text-on-surface-variant max-md:text-wp-on-surface-variant hover:text-primary transition-colors" id="closeDebtDetailBtn" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="space-y-6">
+<div class="bg-surface-container-low max-md:bg-wp-surface-container-low rounded-xl max-md:rounded-wp-md p-4 space-y-2" id="debtDetailSummary"></div>
+<div class="space-y-2">
+<h3 class="font-title-lg text-title-lg text-primary max-md:text-wp-primary">Payment History</h3>
+<div class="space-y-2" id="debtPaymentHistory"></div>
+</div>
+<div class="space-y-2" id="debtRecordPaymentSection">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Record a Payment</label>
+<div class="flex gap-2">
+<div class="relative flex-1">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary max-md:text-wp-primary" id="debtPaymentAmountPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data [font-variant-numeric:tabular-nums] focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="debtPaymentAmountInput" inputmode="decimal" placeholder="0.00" type="text"/>
+</div>
+<button class="px-5 rounded-xl bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary font-title-lg shrink-0" id="debtRecordPaymentBtn" type="button">Add</button>
+</div>
+</div>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="debtDetailError"></p>
+</div>
+</div>
+</div>
+<!-- Recurring Schedule Detail Overlay -->
+<div class="fixed inset-0 z-50 flex items-end justify-center invisible" id="scheduleDetailModal">
+<div class="absolute inset-0 modal-overlay opacity-0 transition-opacity duration-300" id="scheduleDetailBackdrop"></div>
+<div class="relative w-full max-w-md bg-background max-md:bg-wp-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-md:border-wp-outline-variant max-h-[85vh] overflow-y-auto" id="scheduleDetailContainer">
+<div class="w-12 h-1 bg-outline-variant max-md:bg-wp-outline-variant mx-auto mb-6 rounded-full"></div>
+<div class="flex justify-between items-center mb-6">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="scheduleDetailTitle">Schedule</h2>
+<button class="text-on-surface-variant max-md:text-wp-on-surface-variant hover:text-primary transition-colors" id="closeScheduleDetailBtn" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="space-y-6">
+<div class="bg-surface-container-low max-md:bg-wp-surface-container-low rounded-xl max-md:rounded-wp-md p-4 space-y-2" id="scheduleDetailSummary"></div>
+<div class="space-y-2">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Amount This Time</label>
+<div class="relative">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-body-lg text-primary max-md:text-wp-primary" id="scheduleFulfillAmountPrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md pl-9 pr-4 py-3 text-body-lg font-mono-data [font-variant-numeric:tabular-nums] focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="scheduleFulfillAmountInput" inputmode="decimal" placeholder="0.00" type="text"/>
+</div>
+</div>
+<button class="w-full bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary font-title-lg py-4 rounded-xl shadow-lg active:scale-[0.98] transition-transform" id="scheduleFulfillBtn" type="button">Mark as Paid</button>
+<button class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-surface-container-low max-md:bg-wp-surface-container-low text-primary max-md:text-wp-primary" id="scheduleToggleActiveBtn" type="button">Pause</button>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="scheduleDetailError"></p>
+</div>
+</div>
+</div>
 <script>
 (function () {
     const openFormBtn = document.getElementById('openFormBtn');
@@ -434,7 +588,19 @@
             document.body.style.overflow = 'auto';
         }, 300);
     }
-    openFormBtn.addEventListener('click', openModal);
+    // Mode-aware: the credit-book script below sets window.__txMode when the
+    // Transactions/Credit Book pill switches -- this is the one place that
+    // decides what the "+" (mobile) / main action button (desktop, which
+    // just forwards its click here) actually does, so there's only one
+    // source of truth for that behavior rather than two buttons each
+    // guessing the current mode independently.
+    openFormBtn.addEventListener('click', function () {
+        if (window.__txMode === 'creditBook') {
+            if (window.__openCreditBookFormModal) window.__openCreditBookFormModal();
+            return;
+        }
+        openModal();
+    });
     closeFormBtn.addEventListener('click', closeModal);
     modalBackdrop.addEventListener('click', closeModal);
 
@@ -588,6 +754,7 @@
                 '<div class="min-w-0"><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(t.category) + '</h3>' +
                 (decoded.quantity != null ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant truncate">Qty: ' + decoded.quantity + '</p>' : '') +
                 (decoded.userNote ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant truncate">' + Owo.escapeHtml(decoded.userNote) + '</p>' : '') +
+                (t.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">by ' + Owo.escapeHtml(t.logged_by) + '</p>' : '') +
                 '</div></div>' +
                 '<div class="text-right shrink-0"><p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p></div>' +
                 '</div>';
@@ -805,5 +972,741 @@
             renderLines();
             updateTotal();
         })();
+    </script>
+    <!-- Credit Book: the pill-switch view living inside this same "My Books"
+         screen -- see debts.py's own header comment for the credit-sale-vs-
+         loan design this renders. A separate IIFE from the Transactions form
+         above rather than folded into it: switching modes is purely a
+         visibility toggle (the transaction list's own render/refresh logic,
+         above, keeps running in the background exactly as before, whether
+         its container is hidden or not), so there's no real reason to share
+         state beyond the one window.__txMode / window.__openDebtFormModal
+         bridge the "+" button needs (see openFormBtn's listener above). -->
+    <script>
+    (function () {
+        const modeToggleTx = document.getElementById('modeToggleTransactions');
+        const modeToggleCB = document.getElementById('modeToggleCreditBook');
+        const modeIndicator = document.getElementById('modeIndicator');
+        const txFilterChips = document.getElementById('txFilterChips');
+        const creditBookFilterChips = document.getElementById('creditBookFilterChips');
+        const transactionListEl = document.getElementById('transactionList');
+        const emptyStateEl = document.getElementById('emptyState');
+        const creditBookListEl = document.getElementById('creditBookList');
+        const creditBookEmptyStateEl = document.getElementById('creditBookEmptyState');
+        const mainActionLabelDesktop = document.getElementById('mainActionLabelDesktop');
+        const mainActionBtnDesktop = document.getElementById('mainActionBtnDesktop');
+
+        window.__txMode = 'transactions';
+        let directionFilter = 'all';
+        let currentBusiness = null;
+        let currentDebts = [];
+        let currentCounterparties = [];
+        let currentSchedules = [];
+
+        mainActionBtnDesktop.addEventListener('click', function () {
+            document.getElementById('openFormBtn').click();
+        });
+
+        // Shared search input -- only re-renders Credit Book when it's the
+        // active mode (the Transactions list's own search isn't wired up by
+        // this script, see the other IIFE above).
+        const searchInputEl = document.getElementById('searchInput');
+        if (searchInputEl) {
+            searchInputEl.addEventListener('input', function () {
+                searchQuery = searchInputEl.value;
+                if (window.__txMode === 'creditBook') renderCreditBook();
+            });
+        }
+
+        function setMode(m) {
+            window.__txMode = m;
+            const isCB = m === 'creditBook';
+            modeIndicator.classList.toggle('translate-x-full', isCB);
+            modeToggleTx.classList.toggle('text-primary', !isCB);
+            modeToggleTx.classList.toggle('max-md:text-wp-primary', !isCB);
+            modeToggleTx.classList.toggle('text-on-surface-variant', isCB);
+            modeToggleTx.classList.toggle('max-md:text-wp-on-surface-variant', isCB);
+            modeToggleCB.classList.toggle('text-primary', isCB);
+            modeToggleCB.classList.toggle('max-md:text-wp-primary', isCB);
+            modeToggleCB.classList.toggle('text-on-surface-variant', !isCB);
+            modeToggleCB.classList.toggle('max-md:text-wp-on-surface-variant', !isCB);
+
+            txFilterChips.classList.toggle('hidden', isCB);
+            creditBookFilterChips.classList.toggle('hidden', !isCB);
+            creditBookFilterChips.classList.toggle('flex', isCB);
+
+            transactionListEl.classList.toggle('hidden', isCB);
+            // emptyState is left alone -- the Transactions script above owns
+            // its own visibility entirely, independent of this toggle.
+            creditBookListEl.classList.toggle('hidden', !isCB);
+            creditBookEmptyStateEl.classList.toggle('hidden', true); // re-evaluated by renderCreditBook below
+            mainActionLabelDesktop.textContent = isCB ? 'Log an Entry' : 'New Transaction';
+
+            if (isCB && currentBusiness) renderCreditBook();
+        }
+        modeToggleTx.addEventListener('click', function () { setMode('transactions'); });
+        modeToggleCB.addEventListener('click', function () { setMode('creditBook'); });
+
+        document.querySelectorAll('[data-direction-chip]').forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                directionFilter = chip.getAttribute('data-direction-chip');
+                document.querySelectorAll('[data-direction-chip]').forEach(function (c) {
+                    const active = c === chip;
+                    c.classList.toggle('bg-primary', active);
+                    c.classList.toggle('max-md:bg-wp-primary', active);
+                    c.classList.toggle('text-on-primary', active);
+                    c.classList.toggle('max-md:text-wp-on-primary', active);
+                    c.classList.toggle('border-primary', active);
+                    c.classList.toggle('bg-surface-container-lowest', !active);
+                    c.classList.toggle('max-md:bg-wp-surface-container-lowest', !active);
+                    c.classList.toggle('border-outline-variant', !active);
+                });
+                renderCreditBook();
+            });
+        });
+        // 'all' starts active -- match the toggled classes above on load.
+        const allChip = document.querySelector('[data-direction-chip="all"]');
+        if (allChip) {
+            allChip.classList.add('bg-primary', 'max-md:bg-wp-primary', 'text-on-primary', 'max-md:text-wp-on-primary', 'border-primary');
+        }
+        document.querySelectorAll('[data-direction-chip]:not([data-direction-chip="all"])').forEach(function (c) {
+            c.classList.add('bg-surface-container-lowest', 'max-md:bg-wp-surface-container-lowest', 'border-outline-variant', 'max-md:border-wp-outline-variant');
+        });
+
+        const STATUS_LABELS = { open: 'Open', partially_paid: 'Partially Paid', settled: 'Settled' };
+
+        // Filters narrow ONE combined, searchable list (debts + schedules
+        // together) -- they never switch to a different dataset/rendering
+        // path. "Recurring" just means "kind === schedule" within that same
+        // filtered-and-searched list, same as "Loans" means "kind === debt
+        // && origin === loan".
+        let searchQuery = '';
+
+        function matchesFilter(kind, item) {
+            if (directionFilter === 'all') return true;
+            if (directionFilter === 'recurring') return kind === 'schedule';
+            if (kind !== 'debt') return false;
+            if (directionFilter === 'loan') return item.origin === 'loan';
+            if (directionFilter === 'payable-trade') return item.direction === 'payable' && item.origin !== 'loan';
+            return item.direction === directionFilter;
+        }
+
+        function matchesSearch(kind, item) {
+            const q = searchQuery.trim().toLowerCase();
+            if (!q) return true;
+            const name = kind === 'debt' ? (item.counterparty_name || '') : (item.category || '');
+            return name.toLowerCase().indexOf(q) !== -1;
+        }
+
+        const FREQUENCY_LABELS = { weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly', custom_days: 'Recurring' };
+
+        function renderRecurringCard(s) {
+            const business = currentBusiness;
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const due = new Date(s.next_due_date + 'T00:00:00');
+            const overdue = due < today;
+            const card = document.createElement('div');
+            card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest p-stack-md rounded-xl max-md:rounded-wp-lg border border-outline-variant max-md:border-wp-outline-variant shadow-sm cursor-pointer' + (s.active ? '' : ' opacity-60');
+            card.innerHTML =
+                '<div class="flex justify-between items-start gap-3">' +
+                '<div class="min-w-0">' +
+                '<h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(s.category) + (s.active ? '' : ' (Paused)') + '</h3>' +
+                '<p class="font-label-md text-label-md max-md:text-wp-label ' + (overdue && s.active ? 'text-error max-md:text-wp-error' : 'text-on-surface-variant max-md:text-wp-on-surface-variant') + '">' +
+                (FREQUENCY_LABELS[s.frequency] || 'Recurring') + (overdue && s.active ? ' · Overdue' : ' · Due ' + s.next_due_date) + '</p>' +
+                '</div>' +
+                '<p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] text-primary max-md:text-wp-primary shrink-0">' + Owo.formatCurrency(s.amount_per_period, business.currency) + '</p>' +
+                '</div>';
+            card.addEventListener('click', function () { openScheduleDetail(s); });
+            return card;
+        }
+
+        function renderDebtCard(d) {
+            const business = currentBusiness;
+            const isReceivable = d.direction === 'receivable';
+            const statusTone = d.status === 'settled'
+                ? 'bg-tertiary-container/20 text-on-tertiary-container max-md:bg-wp-tertiary-container max-md:text-wp-on-tertiary-container'
+                : d.status === 'partially_paid'
+                    ? 'bg-secondary-container/40 text-secondary max-md:bg-wp-secondary-container max-md:text-wp-secondary'
+                    : 'bg-surface-container max-md:bg-wp-surface-container text-on-surface-variant max-md:text-wp-on-surface-variant';
+            const card = document.createElement('div');
+            card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest p-stack-md rounded-xl max-md:rounded-wp-lg border border-outline-variant max-md:border-wp-outline-variant shadow-sm cursor-pointer';
+            card.innerHTML =
+                '<div class="flex justify-between items-start gap-3">' +
+                '<div class="min-w-0">' +
+                '<h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(d.counterparty_name || 'Unnamed') + '</h3>' +
+                '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">' +
+                (d.origin === 'loan' ? 'Loan' : (isReceivable ? 'Credit Sale' : 'Credit Purchase')) +
+                (d.due_date ? ' · Due ' + d.due_date : '') + '</p>' +
+                (d.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">by ' + Owo.escapeHtml(d.logged_by) + '</p>' : '') +
+                '</div>' +
+                '<div class="text-right shrink-0">' +
+                '<p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + (isReceivable ? 'text-on-tertiary-container max-md:text-wp-on-tertiary-container' : 'text-error max-md:text-wp-error') + '">' + Owo.formatCurrency(d.outstanding, business.currency) + '</p>' +
+                '<span class="inline-block mt-1 px-2 py-0.5 rounded-full font-label-md text-label-md ' + statusTone + '">' + STATUS_LABELS[d.status] + '</span>' +
+                '</div></div>';
+            card.addEventListener('click', function () { openDebtDetail(d); });
+            return card;
+        }
+
+        function renderCreditBook() {
+            const business = currentBusiness;
+            if (!business) return;
+
+            const combined = [];
+            currentDebts.forEach(function (d) { combined.push({ kind: 'debt', data: d, sortKey: d.created_at }); });
+            currentSchedules.forEach(function (s) { combined.push({ kind: 'schedule', data: s, sortKey: s.created_at }); });
+
+            const hasFilter = directionFilter !== 'all';
+            const hasQuery = searchQuery.trim().length > 0;
+            const filtered = combined
+                .filter(function (entry) { return matchesFilter(entry.kind, entry.data); })
+                .filter(function (entry) { return matchesSearch(entry.kind, entry.data); })
+                .sort(function (a, b) { return b.sortKey.localeCompare(a.sortKey); });
+
+            creditBookListEl.innerHTML = '';
+            if (filtered.length === 0) {
+                creditBookListEl.classList.add('hidden');
+                creditBookEmptyStateEl.classList.remove('hidden');
+                if (hasFilter || hasQuery) {
+                    document.getElementById('creditBookEmptyTitle').textContent = 'Nothing matches';
+                    document.getElementById('creditBookEmptyMessage').textContent = 'Try a different search or filter.';
+                } else {
+                    document.getElementById('creditBookEmptyTitle').textContent = 'No credit, loans, or recurring expenses logged';
+                    document.getElementById('creditBookEmptyMessage').textContent = "Log a credit sale, credit purchase, loan, or recurring expense to start tracking what's owed.";
+                }
+                document.getElementById('creditBookEmptyStateBtn').textContent = 'Log an Entry';
+                return;
+            }
+            creditBookListEl.classList.remove('hidden');
+            creditBookEmptyStateEl.classList.add('hidden');
+            filtered.forEach(function (entry) {
+                creditBookListEl.appendChild(entry.kind === 'debt' ? renderDebtCard(entry.data) : renderRecurringCard(entry.data));
+            });
+        }
+
+        async function loadCreditBookData(business) {
+            currentBusiness = business;
+            const results = await Promise.all([
+                Owo.debtsApi.list(business.id).catch(function () { return []; }),
+                Owo.counterpartiesApi.list(business.id).catch(function () { return []; }),
+                Owo.recurringSchedulesApi.list(business.id).catch(function () { return []; }),
+            ]);
+            currentDebts = results[0];
+            currentCounterparties = results[1];
+            currentSchedules = results[2];
+            if (window.__txMode === 'creditBook') renderCreditBook();
+        }
+
+        Owo.onReady(function (ctx) {
+            if (!ctx.business) return;
+            loadCreditBookData(ctx.business);
+        });
+        Owo.onBusinessChanged(function (ctx) {
+            if (!ctx.business) { currentBusiness = null; return; }
+            loadCreditBookData(ctx.business);
+        });
+
+        // -- Log a Debt modal ---------------------------------------------
+        const debtFormModal = document.getElementById('debtFormModal');
+        const debtModalBackdrop = document.getElementById('debtModalBackdrop');
+        const debtFormContainer = document.getElementById('debtFormContainer');
+        const closeDebtFormBtn = document.getElementById('closeDebtFormBtn');
+        const debtCounterpartyLabel = document.getElementById('debtCounterpartyLabel');
+        const debtCounterpartyInput = document.getElementById('debtCounterpartyInput');
+        const debtCounterpartySuggestions = document.getElementById('debtCounterpartySuggestions');
+        const debtAmountLabel = document.getElementById('debtAmountLabel');
+        const debtAmountPrefix = document.getElementById('debtAmountPrefix');
+        const debtAmountInput = document.getElementById('debtAmountInput');
+        const debtTotalRepayableRow = document.getElementById('debtTotalRepayableRow');
+        const debtTotalRepayablePrefix = document.getElementById('debtTotalRepayablePrefix');
+        const debtTotalRepayableInput = document.getElementById('debtTotalRepayableInput');
+        const debtDueDateInput = document.getElementById('debtDueDateInput');
+        const debtDescriptionInput = document.getElementById('debtDescriptionInput');
+        const debtFormError = document.getElementById('debtFormError');
+        const debtFormSubmit = document.getElementById('debtFormSubmit');
+
+        Owo.attachNumberFormatting(debtAmountInput);
+        Owo.attachNumberFormatting(debtTotalRepayableInput);
+
+        const scheduleLoanLinkRow = document.getElementById('scheduleLoanLinkRow');
+        const scheduleLoanLinkSelect = document.getElementById('scheduleLoanLinkSelect');
+        const scheduleFrequencySelector = document.getElementById('scheduleFrequencySelector');
+        const debtDescriptionRow = document.getElementById('debtDescriptionRow');
+        const debtDueDateLabel = document.getElementById('debtDueDateLabel');
+
+        let debtType = 'credit_sale'; // 'credit_sale' | 'credit_purchase' | 'loan' | 'recurring'
+        let selectedCounterpartyId = null;
+        let debtSubmitting = false;
+        let scheduleFrequency = 'monthly';
+
+        const DEBT_TYPE_CONFIG = {
+            credit_sale: { label: 'Customer', placeholder: 'e.g. Musa', kind: 'customer', amountLabel: 'Amount' },
+            credit_purchase: { label: 'Supplier', placeholder: 'e.g. Bagega Rice Distributors', kind: 'supplier', amountLabel: 'Amount' },
+            loan: { label: 'Lender', placeholder: 'e.g. First Bank', kind: 'lender', amountLabel: 'Amount Received' },
+            recurring: { label: 'Category', placeholder: 'e.g. Rent', kind: null, amountLabel: 'Amount per Period' },
+        };
+
+        function setScheduleFrequency(f) {
+            scheduleFrequency = f;
+            document.querySelectorAll('[data-frequency]').forEach(function (btn) {
+                const active = btn.getAttribute('data-frequency') === f;
+                btn.classList.toggle('bg-primary', active);
+                btn.classList.toggle('max-md:bg-wp-primary', active);
+                btn.classList.toggle('text-on-primary', active);
+                btn.classList.toggle('max-md:text-wp-on-primary', active);
+                btn.classList.toggle('border-primary', active);
+                btn.classList.toggle('bg-surface-container-lowest', !active);
+                btn.classList.toggle('max-md:bg-wp-surface-container-lowest', !active);
+                btn.classList.toggle('border-outline-variant', !active);
+                btn.classList.toggle('max-md:border-wp-outline-variant', !active);
+                btn.classList.toggle('text-primary', !active);
+            });
+        }
+        document.querySelectorAll('[data-frequency]').forEach(function (btn) {
+            btn.addEventListener('click', function () { setScheduleFrequency(btn.getAttribute('data-frequency')); });
+        });
+
+        function populateLoanLinkOptions() {
+            const openLoans = currentDebts.filter(function (d) { return d.origin === 'loan' && d.status !== 'settled'; });
+            scheduleLoanLinkRow.classList.toggle('hidden', openLoans.length === 0);
+            scheduleLoanLinkSelect.innerHTML = '<option value="">Not linked to a loan</option>' +
+                openLoans.map(function (d) { return '<option value="' + d.id + '">' + Owo.escapeHtml(d.counterparty_name || 'Loan') + '</option>'; }).join('');
+        }
+        scheduleLoanLinkSelect.addEventListener('change', function () {
+            const debt = currentDebts.find(function (d) { return d.id === scheduleLoanLinkSelect.value; });
+            if (debt) debtCounterpartyInput.value = 'Loan Repayment - ' + (debt.counterparty_name || '');
+        });
+
+        function setDebtType(t) {
+            debtType = t;
+            document.querySelectorAll('[data-debt-type]').forEach(function (btn) {
+                const active = btn.getAttribute('data-debt-type') === t;
+                btn.classList.toggle('bg-primary', active);
+                btn.classList.toggle('max-md:bg-wp-primary', active);
+                btn.classList.toggle('text-on-primary', active);
+                btn.classList.toggle('max-md:text-wp-on-primary', active);
+                btn.classList.toggle('border-primary', active);
+                btn.classList.toggle('bg-surface-container-lowest', !active);
+                btn.classList.toggle('max-md:bg-wp-surface-container-lowest', !active);
+                btn.classList.toggle('border-outline-variant', !active);
+                btn.classList.toggle('max-md:border-wp-outline-variant', !active);
+                btn.classList.toggle('text-primary', !active);
+            });
+            const cfg = DEBT_TYPE_CONFIG[t];
+            debtCounterpartyLabel.textContent = cfg.label;
+            debtCounterpartyInput.placeholder = cfg.placeholder;
+            debtAmountLabel.textContent = cfg.amountLabel;
+            debtTotalRepayableRow.classList.toggle('hidden', t !== 'loan');
+            if (t === 'loan') {
+                // The row is hidden (display:none) for every other type, so
+                // offsetWidth reads 0 at modal-open time and the padding
+                // sync there is a no-op -- redo it now that it's visible.
+                requestAnimationFrame(function () { Owo.syncPrefixPadding(debtTotalRepayablePrefix, debtTotalRepayableInput); });
+            }
+            scheduleFrequencySelector.classList.toggle('hidden', t !== 'recurring');
+            debtDescriptionRow.classList.toggle('hidden', t === 'recurring');
+            debtDueDateLabel.textContent = t === 'recurring' ? 'First Due Date' : 'Due Date (Optional)';
+            debtCounterpartySuggestions.classList.add('hidden');
+            if (t === 'recurring') {
+                populateLoanLinkOptions();
+            } else {
+                scheduleLoanLinkRow.classList.add('hidden');
+            }
+        }
+        document.querySelectorAll('[data-debt-type]').forEach(function (btn) {
+            btn.addEventListener('click', function () { setDebtType(btn.getAttribute('data-debt-type')); });
+        });
+
+        function renderCounterpartySuggestions(matches) {
+            debtCounterpartySuggestions.innerHTML = '';
+            if (matches.length === 0) {
+                debtCounterpartySuggestions.classList.add('hidden');
+                return;
+            }
+            matches.slice(0, 6).forEach(function (c) {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'w-full text-left px-4 py-2.5 hover:bg-surface-container-low max-md:hover:bg-wp-surface-container-low border-b border-outline-variant/50 max-md:border-wp-outline-variant/50 last:border-b-0 font-body-md text-body-md text-primary max-md:text-wp-primary';
+                row.textContent = c.name;
+                row.addEventListener('click', function () {
+                    debtCounterpartyInput.value = c.name;
+                    selectedCounterpartyId = c.id;
+                    debtCounterpartySuggestions.classList.add('hidden');
+                });
+                debtCounterpartySuggestions.appendChild(row);
+            });
+            debtCounterpartySuggestions.classList.remove('hidden');
+        }
+        debtCounterpartyInput.addEventListener('input', function () {
+            selectedCounterpartyId = null;
+            if (debtType === 'recurring') { debtCounterpartySuggestions.classList.add('hidden'); return; }
+            const q = debtCounterpartyInput.value.trim();
+            if (!q) { debtCounterpartySuggestions.classList.add('hidden'); return; }
+            const lower = q.toLowerCase();
+            const matches = currentCounterparties.filter(function (c) { return c.name.toLowerCase().indexOf(lower) !== -1; });
+            renderCounterpartySuggestions(matches);
+        });
+
+        function resetDebtForm() {
+            setDebtType('credit_sale');
+            selectedCounterpartyId = null;
+            debtCounterpartyInput.value = '';
+            debtAmountInput.value = '';
+            debtTotalRepayableInput.value = '';
+            debtDueDateInput.value = '';
+            debtDescriptionInput.value = '';
+            debtFormError.classList.add('hidden');
+            debtCounterpartySuggestions.classList.add('hidden');
+            setScheduleFrequency('monthly');
+            scheduleLoanLinkSelect.value = '';
+        }
+
+        function openDebtFormModal() {
+            if (!currentBusiness) return;
+            resetDebtForm();
+            const prefix = Owo.currencySymbol(currentBusiness.currency);
+            debtAmountPrefix.textContent = prefix;
+            debtTotalRepayablePrefix.textContent = prefix;
+            requestAnimationFrame(function () {
+                Owo.syncPrefixPadding(debtAmountPrefix, debtAmountInput);
+                Owo.syncPrefixPadding(debtTotalRepayablePrefix, debtTotalRepayableInput);
+            });
+            debtFormModal.classList.remove('invisible');
+            debtModalBackdrop.classList.add('opacity-100');
+            debtFormContainer.classList.remove('translate-y-full');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeDebtFormModal() {
+            debtModalBackdrop.classList.remove('opacity-100');
+            debtFormContainer.classList.add('translate-y-full');
+            setTimeout(function () {
+                debtFormModal.classList.add('invisible');
+                document.body.style.overflow = 'auto';
+            }, 300);
+        }
+        // The "+" button (mobile), main action button (desktop), and the
+        // empty-state CTA all route through this one bridge into the single
+        // merged entry modal, regardless of which filter chip is active.
+        window.__openCreditBookFormModal = function () {
+            openDebtFormModal();
+        };
+        closeDebtFormBtn.addEventListener('click', closeDebtFormModal);
+        debtModalBackdrop.addEventListener('click', closeDebtFormModal);
+        const creditBookEmptyStateBtn = document.getElementById('creditBookEmptyStateBtn');
+        if (creditBookEmptyStateBtn) creditBookEmptyStateBtn.addEventListener('click', function () { window.__openCreditBookFormModal(); });
+
+        function showDebtFormError(msg) {
+            debtFormError.textContent = msg;
+            debtFormError.classList.remove('hidden');
+        }
+
+        debtFormSubmit.addEventListener('click', async function () {
+            if (debtSubmitting) return;
+            debtFormError.classList.add('hidden');
+            if (!currentBusiness) { showDebtFormError('No business selected.'); return; }
+
+            if (debtType === 'recurring') {
+                const category = debtCounterpartyInput.value.trim();
+                const amountPerPeriod = Owo.numericValue(debtAmountInput);
+                if (!category) { showDebtFormError('Enter a category.'); return; }
+                if (!amountPerPeriod || amountPerPeriod <= 0) { showDebtFormError('Enter an amount greater than zero.'); return; }
+                if (!debtDueDateInput.value) { showDebtFormError('Enter the first due date.'); return; }
+
+                debtSubmitting = true;
+                debtFormSubmit.disabled = true;
+                try {
+                    await Owo.recurringSchedulesApi.create({
+                        business_id: currentBusiness.id,
+                        debt_id: scheduleLoanLinkSelect.value || null,
+                        category: category,
+                        amount_per_period: amountPerPeriod,
+                        frequency: scheduleFrequency,
+                        next_due_date: debtDueDateInput.value,
+                    });
+                    closeDebtFormModal();
+                    Owo.showToast('Logged.', 'success');
+                    await loadCreditBookData(currentBusiness);
+                } catch (e) {
+                    showDebtFormError(e.message || 'Something went wrong.');
+                } finally {
+                    debtSubmitting = false;
+                    debtFormSubmit.disabled = false;
+                }
+                return;
+            }
+
+            const name = debtCounterpartyInput.value.trim();
+            const amount = Owo.numericValue(debtAmountInput);
+            const totalRepayable = debtType === 'loan' ? Owo.numericValue(debtTotalRepayableInput) : amount;
+            if (!name) { showDebtFormError('Enter who this is with.'); return; }
+            if (!amount || amount <= 0) { showDebtFormError('Enter an amount greater than zero.'); return; }
+            if (debtType === 'loan' && (!totalRepayable || totalRepayable <= 0)) {
+                showDebtFormError('Enter the total you agreed to repay.'); return;
+            }
+
+            debtSubmitting = true;
+            debtFormSubmit.disabled = true;
+            try {
+                let counterpartyId = selectedCounterpartyId;
+                if (!counterpartyId) {
+                    const exact = currentCounterparties.find(function (c) { return c.name.toLowerCase() === name.toLowerCase(); });
+                    if (exact) {
+                        counterpartyId = exact.id;
+                    } else {
+                        const created = await Owo.counterpartiesApi.create(currentBusiness.id, name, DEBT_TYPE_CONFIG[debtType].kind);
+                        counterpartyId = created[0].id;
+                        currentCounterparties.push(created[0]);
+                    }
+                }
+
+                let linkedTransactionId = null;
+                if (debtType !== 'loan') {
+                    const txType = debtType === 'credit_sale' ? 'sale' : 'expense';
+                    const txRows = await Owo.transactionsApi.create({
+                        business_id: currentBusiness.id,
+                        type: txType,
+                        amount: amount,
+                        category: debtDescriptionInput.value.trim() || name,
+                        date: new Date().toISOString().slice(0, 10),
+                    });
+                    linkedTransactionId = txRows[0].id;
+                }
+
+                await Owo.debtsApi.create({
+                    business_id: currentBusiness.id,
+                    counterparty_id: counterpartyId,
+                    direction: debtType === 'credit_purchase' || debtType === 'loan' ? 'payable' : 'receivable',
+                    origin: debtType === 'loan' ? 'loan' : 'trade',
+                    principal_amount: amount,
+                    total_repayable_amount: totalRepayable,
+                    linked_transaction_id: linkedTransactionId,
+                    due_date: debtDueDateInput.value || null,
+                    description: debtDescriptionInput.value.trim() || null,
+                });
+
+                closeDebtFormModal();
+                Owo.showToast('Logged.', 'success');
+                await loadCreditBookData(currentBusiness);
+            } catch (e) {
+                showDebtFormError(e.message || 'Something went wrong.');
+            } finally {
+                debtSubmitting = false;
+                debtFormSubmit.disabled = false;
+            }
+        });
+
+        // -- Debt Detail modal ---------------------------------------------
+        const debtDetailModal = document.getElementById('debtDetailModal');
+        const debtDetailBackdrop = document.getElementById('debtDetailBackdrop');
+        const debtDetailContainer = document.getElementById('debtDetailContainer');
+        const closeDebtDetailBtn = document.getElementById('closeDebtDetailBtn');
+        const debtDetailTitle = document.getElementById('debtDetailTitle');
+        const debtDetailSummary = document.getElementById('debtDetailSummary');
+        const debtPaymentHistory = document.getElementById('debtPaymentHistory');
+        const debtPaymentAmountPrefix = document.getElementById('debtPaymentAmountPrefix');
+        const debtPaymentAmountInput = document.getElementById('debtPaymentAmountInput');
+        const debtRecordPaymentBtn = document.getElementById('debtRecordPaymentBtn');
+        const debtRecordPaymentSection = document.getElementById('debtRecordPaymentSection');
+        const debtDetailError = document.getElementById('debtDetailError');
+
+        Owo.attachNumberFormatting(debtPaymentAmountInput);
+
+        let activeDetailDebtId = null;
+        let recordingPayment = false;
+
+        function renderDebtDetailSummary(d) {
+            const business = currentBusiness;
+            const rows = [
+                ['Type', d.origin === 'loan' ? 'Loan' : (d.direction === 'receivable' ? 'Credit Sale' : 'Credit Purchase')],
+                [d.origin === 'loan' ? 'Amount Received' : 'Amount', Owo.formatCurrency(d.principal_amount, business.currency)],
+            ];
+            if (d.origin === 'loan') rows.push(['Total to Repay', Owo.formatCurrency(d.total_repayable_amount, business.currency)]);
+            rows.push(['Paid So Far', Owo.formatCurrency(d.amount_paid, business.currency)]);
+            rows.push(['Outstanding', Owo.formatCurrency(d.outstanding, business.currency)]);
+            if (d.due_date) rows.push(['Due', d.due_date]);
+            if (d.description) rows.push(['Note', d.description]);
+            debtDetailSummary.innerHTML = rows.map(function (r) {
+                return '<div class="flex justify-between items-center gap-2"><span class="font-body-md text-body-md text-on-surface-variant max-md:text-wp-on-surface-variant">' + r[0] + '</span><span class="font-title-lg text-title-lg text-primary max-md:text-wp-primary text-right">' + Owo.escapeHtml(String(r[1])) + '</span></div>';
+            }).join('');
+        }
+
+        async function renderPaymentHistory(businessId, debtId) {
+            debtPaymentHistory.innerHTML = '<p class="font-body-md text-body-md text-on-surface-variant">Loading…</p>';
+            try {
+                const payments = await Owo.debtsApi.listPayments(businessId, debtId);
+                if (payments.length === 0) {
+                    debtPaymentHistory.innerHTML = '<p class="font-body-md text-body-md text-on-surface-variant max-md:text-wp-on-surface-variant">No payments recorded yet.</p>';
+                    return;
+                }
+                debtPaymentHistory.innerHTML = payments.slice().reverse().map(function (p) {
+                    return '<div class="flex justify-between items-center py-2 border-b border-outline-variant/50 max-md:border-wp-outline-variant/50 last:border-b-0">' +
+                        '<span class="font-body-md text-body-md text-on-surface-variant max-md:text-wp-on-surface-variant">' + p.date + (p.logged_by ? ' · ' + Owo.escapeHtml(p.logged_by) : '') + '</span>' +
+                        '<span class="font-title-lg text-title-lg text-primary max-md:text-wp-primary">' + Owo.formatCurrency(p.amount, currentBusiness.currency) + '</span></div>';
+                }).join('');
+            } catch (e) {
+                debtPaymentHistory.innerHTML = '<p class="font-label-md text-label-md text-error">Could not load payment history.</p>';
+            }
+        }
+
+        function openDebtDetail(d) {
+            activeDetailDebtId = d.id;
+            debtDetailTitle.textContent = d.counterparty_name || 'Debt';
+            debtDetailError.classList.add('hidden');
+            debtPaymentAmountInput.value = '';
+            debtPaymentAmountPrefix.textContent = Owo.currencySymbol(currentBusiness.currency);
+            requestAnimationFrame(function () { Owo.syncPrefixPadding(debtPaymentAmountPrefix, debtPaymentAmountInput); });
+            renderDebtDetailSummary(d);
+            renderPaymentHistory(currentBusiness.id, d.id);
+            debtRecordPaymentSection.classList.toggle('hidden', d.status === 'settled');
+
+            debtDetailModal.classList.remove('invisible');
+            debtDetailBackdrop.classList.add('opacity-100');
+            debtDetailContainer.classList.remove('translate-y-full');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeDebtDetail() {
+            debtDetailBackdrop.classList.remove('opacity-100');
+            debtDetailContainer.classList.add('translate-y-full');
+            setTimeout(function () {
+                debtDetailModal.classList.add('invisible');
+                document.body.style.overflow = 'auto';
+            }, 300);
+        }
+        closeDebtDetailBtn.addEventListener('click', closeDebtDetail);
+        debtDetailBackdrop.addEventListener('click', closeDebtDetail);
+
+        debtRecordPaymentBtn.addEventListener('click', async function () {
+            if (recordingPayment || !activeDetailDebtId || !currentBusiness) return;
+            debtDetailError.classList.add('hidden');
+            const amount = Owo.numericValue(debtPaymentAmountInput);
+            if (!amount || amount <= 0) {
+                debtDetailError.textContent = 'Enter an amount greater than zero.';
+                debtDetailError.classList.remove('hidden');
+                return;
+            }
+            recordingPayment = true;
+            debtRecordPaymentBtn.disabled = true;
+            try {
+                await Owo.debtsApi.addPayment(currentBusiness.id, activeDetailDebtId, amount);
+                await loadCreditBookData(currentBusiness);
+                const updated = currentDebts.find(function (d) { return d.id === activeDetailDebtId; });
+                if (updated) {
+                    renderDebtDetailSummary(updated);
+                    renderPaymentHistory(currentBusiness.id, updated.id);
+                    debtRecordPaymentSection.classList.toggle('hidden', updated.status === 'settled');
+                    debtPaymentAmountInput.value = '';
+                    if (updated.status === 'settled') Owo.showToast(Owo.escapeHtml(updated.counterparty_name || 'This') + ' is now settled.', 'success');
+                }
+            } catch (e) {
+                debtDetailError.textContent = e.message || 'Could not record payment.';
+                debtDetailError.classList.remove('hidden');
+            } finally {
+                recordingPayment = false;
+                debtRecordPaymentBtn.disabled = false;
+            }
+        });
+
+        // -- Recurring Schedule Detail modal --------------------------------
+        const scheduleDetailModal = document.getElementById('scheduleDetailModal');
+        const scheduleDetailBackdrop = document.getElementById('scheduleDetailBackdrop');
+        const scheduleDetailContainer = document.getElementById('scheduleDetailContainer');
+        const closeScheduleDetailBtn = document.getElementById('closeScheduleDetailBtn');
+        const scheduleDetailTitle = document.getElementById('scheduleDetailTitle');
+        const scheduleDetailSummary = document.getElementById('scheduleDetailSummary');
+        const scheduleFulfillAmountPrefix = document.getElementById('scheduleFulfillAmountPrefix');
+        const scheduleFulfillAmountInput = document.getElementById('scheduleFulfillAmountInput');
+        const scheduleFulfillBtn = document.getElementById('scheduleFulfillBtn');
+        const scheduleToggleActiveBtn = document.getElementById('scheduleToggleActiveBtn');
+        const scheduleDetailError = document.getElementById('scheduleDetailError');
+
+        Owo.attachNumberFormatting(scheduleFulfillAmountInput);
+
+        let activeDetailScheduleId = null;
+        let fulfillingSchedule = false;
+        let togglingScheduleActive = false;
+
+        function renderScheduleDetailSummary(s) {
+            const business = currentBusiness;
+            const rows = [
+                ['Amount per Period', Owo.formatCurrency(s.amount_per_period, business.currency)],
+                ['Frequency', FREQUENCY_LABELS[s.frequency] || 'Recurring'],
+                ['Next Due', s.next_due_date],
+                ['Status', s.active ? 'Active' : 'Paused'],
+            ];
+            scheduleDetailSummary.innerHTML = rows.map(function (r) {
+                return '<div class="flex justify-between items-center gap-2"><span class="font-body-md text-body-md text-on-surface-variant max-md:text-wp-on-surface-variant">' + r[0] + '</span><span class="font-title-lg text-title-lg text-primary max-md:text-wp-primary text-right">' + Owo.escapeHtml(String(r[1])) + '</span></div>';
+            }).join('');
+        }
+
+        function openScheduleDetail(s) {
+            activeDetailScheduleId = s.id;
+            scheduleDetailTitle.textContent = s.category;
+            scheduleDetailError.classList.add('hidden');
+            scheduleFulfillAmountInput.value = Owo.formatGroupedNumber(String(s.amount_per_period));
+            scheduleFulfillAmountPrefix.textContent = Owo.currencySymbol(currentBusiness.currency);
+            requestAnimationFrame(function () { Owo.syncPrefixPadding(scheduleFulfillAmountPrefix, scheduleFulfillAmountInput); });
+            renderScheduleDetailSummary(s);
+            scheduleFulfillBtn.classList.toggle('hidden', !s.active);
+            scheduleToggleActiveBtn.textContent = s.active ? 'Pause' : 'Resume';
+
+            scheduleDetailModal.classList.remove('invisible');
+            scheduleDetailBackdrop.classList.add('opacity-100');
+            scheduleDetailContainer.classList.remove('translate-y-full');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeScheduleDetail() {
+            scheduleDetailBackdrop.classList.remove('opacity-100');
+            scheduleDetailContainer.classList.add('translate-y-full');
+            setTimeout(function () {
+                scheduleDetailModal.classList.add('invisible');
+                document.body.style.overflow = 'auto';
+            }, 300);
+        }
+        closeScheduleDetailBtn.addEventListener('click', closeScheduleDetail);
+        scheduleDetailBackdrop.addEventListener('click', closeScheduleDetail);
+
+        scheduleFulfillBtn.addEventListener('click', async function () {
+            if (fulfillingSchedule || !activeDetailScheduleId || !currentBusiness) return;
+            scheduleDetailError.classList.add('hidden');
+            const amount = Owo.numericValue(scheduleFulfillAmountInput);
+            if (!amount || amount <= 0) {
+                scheduleDetailError.textContent = 'Enter an amount greater than zero.';
+                scheduleDetailError.classList.remove('hidden');
+                return;
+            }
+            fulfillingSchedule = true;
+            scheduleFulfillBtn.disabled = true;
+            try {
+                await Owo.recurringSchedulesApi.fulfill(currentBusiness.id, activeDetailScheduleId, amount);
+                Owo.showToast('Marked as paid.', 'success');
+                closeScheduleDetail();
+                await loadCreditBookData(currentBusiness);
+            } catch (e) {
+                scheduleDetailError.textContent = e.message || 'Could not mark as paid.';
+                scheduleDetailError.classList.remove('hidden');
+            } finally {
+                fulfillingSchedule = false;
+                scheduleFulfillBtn.disabled = false;
+            }
+        });
+
+        scheduleToggleActiveBtn.addEventListener('click', async function () {
+            if (togglingScheduleActive || !activeDetailScheduleId || !currentBusiness) return;
+            const current = currentSchedules.find(function (s) { return s.id === activeDetailScheduleId; });
+            if (!current) return;
+            togglingScheduleActive = true;
+            scheduleToggleActiveBtn.disabled = true;
+            try {
+                await Owo.recurringSchedulesApi.update(currentBusiness.id, activeDetailScheduleId, { active: !current.active });
+                closeScheduleDetail();
+                await loadCreditBookData(currentBusiness);
+            } catch (e) {
+                scheduleDetailError.textContent = e.message || 'Could not update this schedule.';
+                scheduleDetailError.classList.remove('hidden');
+            } finally {
+                togglingScheduleActive = false;
+                scheduleToggleActiveBtn.disabled = false;
+            }
+        });
+    })();
     </script>
 </body></html>

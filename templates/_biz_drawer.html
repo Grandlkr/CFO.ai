@@ -37,6 +37,10 @@
 <span class="material-symbols-outlined">add</span>
                     Add Business
                 </button>
+<button class="w-full flex items-center justify-center gap-2 py-2 font-body-md text-wp-body text-wp-primary" id="bizDrawerEditProfileBtn" type="button">
+<span class="material-symbols-outlined text-[18px]">person</span>
+                    Edit Profile
+                </button>
 <button class="w-full flex items-center justify-center gap-2 py-2 font-body-md text-wp-body text-wp-error" id="bizDrawerSignOutBtn" type="button">
 <span class="material-symbols-outlined text-[18px]">logout</span>
                     Sign Out
@@ -52,6 +56,12 @@
 </div>
 <script>
 (function () {
+  var editProfileBtn = document.getElementById('bizDrawerEditProfileBtn');
+  if (editProfileBtn) {
+    editProfileBtn.addEventListener('click', function () {
+      if (window.Owo && Owo.openEditProfileModal) Owo.openEditProfileModal();
+    });
+  }
   var signOutBtn = document.getElementById('bizDrawerSignOutBtn');
   if (signOutBtn) {
     signOutBtn.addEventListener('click', function () {
