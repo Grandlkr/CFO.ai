@@ -43,7 +43,7 @@ def _sse(event: str, data: dict) -> str:
 
 @router.post("/chat/stream")
 async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_user)):
-    if not await chatlogic.user_owns_business(user_id, body.business_id):
+    if not await chatlogic.user_is_business_member(user_id, body.business_id):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
     if not body.insight and not body.message.strip():
         raise HTTPException(status_code=400, detail="message is required")
@@ -59,8 +59,11 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
             else:
                 # Persisted before the agent runs -- the user's own message is
                 # durably saved even if the model call itself fails below.
-                await chatlogic.append_chat_message(body.business_id, "user", body.message)
-                history_rows = chatlogic.fetch_chat_history(body.business_id)
+                # Scoped to this specific user, not the whole business: chat
+                # is a private conversation per member, even on a co-owned
+                # business (see chatlogic's chat-history docstring).
+                await chatlogic.append_chat_message(body.business_id, user_id, "user", body.message)
+                history_rows = chatlogic.fetch_chat_history(body.business_id, user_id)
                 history_messages = chatlogic.history_to_messages(history_rows)
 
             reply_text = ""
@@ -148,7 +151,7 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
                     continue
 
             if reply_text and not body.insight:
-                await chatlogic.append_chat_message(body.business_id, "assistant", reply_text)
+                await chatlogic.append_chat_message(body.business_id, user_id, "assistant", reply_text)
 
             proposal_payload = None
             # An insight ask is a fixed, read-only question -- it shouldn't
@@ -157,7 +160,7 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
             # here (rather than surfacing a confirmation card for something
             # the user never asked for) is the safe default.
             if pending_actions and not body.insight:
-                proposal_id = chatlogic.store_proposal(body.business_id, pending_actions)
+                proposal_id = chatlogic.store_proposal(body.business_id, user_id, pending_actions)
                 all_warnings = [w for item in pending_actions for w in item["warnings"]]
                 summary = pending_actions[0]["summary"] if len(pending_actions) == 1 else f"{len(pending_actions)} changes ready to review"
                 proposal_payload = {
@@ -210,9 +213,9 @@ async def chat_model_info():
 
 @router.get("/chat/history/{business_id}")
 async def chat_history(business_id: str, user_id: str = Depends(get_current_user)):
-    if not await chatlogic.user_owns_business(user_id, business_id):
+    if not await chatlogic.user_is_business_member(user_id, business_id):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
-    return await chatlogic.fetch_chat_history_cached(business_id)
+    return await chatlogic.fetch_chat_history_cached(business_id, user_id)
 
 
 @router.post("/chat/actions/{proposal_id}/confirm")
@@ -220,7 +223,7 @@ async def confirm_proposal(proposal_id: str, user_id: str = Depends(get_current_
     entry = chatlogic.get_pending_proposal(proposal_id)
     if not entry:
         raise HTTPException(status_code=404, detail="Proposal not found or expired")
-    if not await chatlogic.user_owns_business(user_id, entry["business_id"]):
+    if not await chatlogic.user_is_business_member(user_id, entry["business_id"]):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
     try:
         return await chatlogic.execute_proposal(proposal_id)
@@ -231,7 +234,7 @@ async def confirm_proposal(proposal_id: str, user_id: str = Depends(get_current_
 @router.post("/chat/actions/{proposal_id}/discard")
 async def discard_proposal_endpoint(proposal_id: str, user_id: str = Depends(get_current_user)):
     entry = chatlogic.get_pending_proposal(proposal_id)
-    if entry and not await chatlogic.user_owns_business(user_id, entry["business_id"]):
+    if entry and not await chatlogic.user_is_business_member(user_id, entry["business_id"]):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
     chatlogic.discard_proposal(proposal_id)
     return {"ok": True}
@@ -244,7 +247,7 @@ async def discard_proposal_endpoint(proposal_id: str, user_id: str = Depends(get
 # ---------------------------------------------------------------------------
 @router.get("/reports/history/{business_id}")
 async def reports_history(business_id: str, user_id: str = Depends(get_current_user)):
-    if not await chatlogic.user_owns_business(user_id, business_id):
+    if not await chatlogic.user_is_business_member(user_id, business_id):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
     return chatlogic.fetch_report_history(business_id)
 
@@ -266,7 +269,7 @@ class ReportLogInput(BaseModel):
 
 @router.post("/reports/log")
 async def log_report(body: ReportLogInput, user_id: str = Depends(get_current_user)):
-    if not await chatlogic.user_owns_business(user_id, body.business_id):
+    if not await chatlogic.user_is_business_member(user_id, body.business_id):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
     period = body.period if body.period in ("weekly", "monthly", "quarterly", "custom") else "monthly"
     report = {

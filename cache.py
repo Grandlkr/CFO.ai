@@ -104,21 +104,46 @@ def inventory_key(business_id: str) -> str:
     return f"business:{business_id}:inventory"
 
 
-def chat_history_key(business_id: str) -> str:
+def chat_history_key(business_id: str, user_id: str) -> str:
     """The GET /chat/history page-load shape only (chatlogic.
     fetch_chat_history_cached) -- NOT the per-turn read inside /chat/stream,
     which always reads straight from Supabase since it runs immediately
     after appending the user's new message in the same request and must see
-    that write. See fetch_chat_history_cached's own docstring."""
-    return f"business:{business_id}:chat_history"
+    that write. See fetch_chat_history_cached's own docstring.
+
+    Keyed by user_id as well as business_id: a conversation is private to
+    one member of a business now, not shared across everyone with access to
+    it -- two co-owners chatting about the same business must never share a
+    cache entry (or a Supabase row) with each other."""
+    return f"business:{business_id}:user:{user_id}:chat_history"
+
+
+def business_members_key(business_id: str) -> str:
+    """The business_members list -- backs chatlogic.fetch_business_members,
+    which is now on the hot path for every mutating request (membership/role
+    checks call it), same reasoning as business_key below."""
+    return f"business:{business_id}:members"
 
 
 def business_key(business_id: str) -> str:
     """The single business row itself -- name/currency/logo_url/opening_balance.
-    Backs chatlogic.fetch_business, which is on the hot path for every
-    mutating request (user_owns_business calls it for the authorization
-    check), not just reads."""
+    Backs chatlogic.fetch_business (see business_members_key above for the
+    actual authorization-check hot path)."""
     return f"business:{business_id}"
+
+
+def counterparties_key(business_id: str) -> str:
+    return f"business:{business_id}:counterparties"
+
+
+def debts_key(business_id: str) -> str:
+    """The debts list itself, not debt_payments -- payments are fetched per
+    debt on demand (see debts.py), not worth a business-wide cache entry."""
+    return f"business:{business_id}:debts"
+
+
+def recurring_schedules_key(business_id: str) -> str:
+    return f"business:{business_id}:recurring_schedules"
 
 
 def businesses_list_key(user_id: str) -> str:
@@ -144,6 +169,25 @@ async def invalidate_user_businesses(user_id: str) -> None:
     await delete(businesses_list_key(user_id))
 
 
-async def invalidate_chat_history(business_id: str) -> None:
+async def invalidate_chat_history(business_id: str, user_id: str) -> None:
     """Call after every chat_messages write (chatlogic.append_chat_message)."""
-    await delete(chat_history_key(business_id))
+    await delete(chat_history_key(business_id, user_id))
+
+
+async def invalidate_business_members(business_id: str) -> None:
+    """Call after business_members changes -- a member added, removed, or
+    role-changed."""
+    await delete(business_members_key(business_id))
+
+
+async def invalidate_counterparties(business_id: str) -> None:
+    await delete(counterparties_key(business_id))
+
+
+async def invalidate_debts(business_id: str) -> None:
+    """Call after any debts or debt_payments write for this business."""
+    await delete(debts_key(business_id))
+
+
+async def invalidate_recurring_schedules(business_id: str) -> None:
+    await delete(recurring_schedules_key(business_id))

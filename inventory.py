@@ -49,32 +49,50 @@ class InventoryAdjust(BaseModel):
     delta: int
 
 
-async def _require_owner(user_id: str, business_id: str) -> None:
-    if not await chatlogic.user_owns_business(user_id, business_id):
+async def _require_member(user_id: str, business_id: str) -> None:
+    """General access gate -- any role (owner or staff)."""
+    if not await chatlogic.user_is_business_member(user_id, business_id):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
+
+
+async def _require_can_edit_records(user_id: str, business_id: str) -> None:
+    """Stricter gate for correcting or removing an existing item. Any member
+    can add stock (create) and record the routine sale/restock quantity
+    effect (adjust), but overriding a field outright (PATCH) or deleting an
+    item needs the can_edit_records grant -- same reasoning as db.py's
+    version of this check."""
+    if not await chatlogic.member_has_permission(user_id, business_id, "can_edit_records"):
+        raise HTTPException(status_code=403, detail="You don't have permission to edit or delete records for this business")
 
 
 @router.post("/inventory")
 async def create_inventory(inventory: InventoryCreate, user_id: str = Depends(get_current_user)):
-    await _require_owner(user_id, inventory.business_id)
-    result = supabase.table("inventory_items").insert(inventory.model_dump(mode="json")).execute()
+    await _require_member(user_id, inventory.business_id)
+    payload = inventory.model_dump(mode="json")
+    payload["created_by"] = user_id
+    result = supabase.table("inventory_items").insert(payload).execute()
     await cache.invalidate_business(inventory.business_id)
     return result.data
 
 @router.get("/inventory/{business_id}")
 async def get_inventory(business_id: str, user_id: str = Depends(get_current_user)):
-    await _require_owner(user_id, business_id)
+    await _require_member(user_id, business_id)
     key = cache.inventory_key(business_id)
     cached = await cache.get_json(key)
-    if cached is not None:
-        return cached
-    result = supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()
-    await cache.set_json(key, result.data)
-    return result.data
+    items = cached
+    if items is None:
+        result = supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()
+        items = result.data
+        await cache.set_json(key, items)
+    # Applied AFTER the cache read/write, on this request's own fresh copy --
+    # the cached blob (shared with chatlogic.fetch_inventory) must stay the
+    # plain raw row shape, same reasoning as chatlogic.attach_logged_by's
+    # docstring.
+    return await chatlogic.attach_logged_by(business_id, items or [])
 
 @router.patch("/inventory/{business_id}/{inventory_id}")
 async def update_inventory(business_id: str, inventory_id: str, inventory: InventoryUpdate, user_id: str = Depends(get_current_user)):
-    await _require_owner(user_id, business_id)
+    await _require_can_edit_records(user_id, business_id)
     # A caller-supplied business_id in the body could otherwise reassign the
     # item to a business the path's ownership check never covered -- the
     # path's business_id is the only one trusted here.
@@ -86,7 +104,7 @@ async def update_inventory(business_id: str, inventory_id: str, inventory: Inven
 
 @router.delete("/inventory/{business_id}/{inventory_id}")
 async def delete_inventory(business_id: str, inventory_id: str, user_id: str = Depends(get_current_user)):
-    await _require_owner(user_id, business_id)
+    await _require_can_edit_records(user_id, business_id)
     result = supabase.table("inventory_items").delete().eq("business_id", business_id).eq("id", inventory_id).execute()
     await cache.invalidate_business(business_id)
     return result.data
@@ -100,8 +118,10 @@ async def adjust_inventory(business_id: str, inventory_id: str, body: InventoryA
     delta run by the database, not a read-then-write in this process. Use
     this instead of PATCH .../inventory/{id} with a client-computed quantity
     whenever the new value is "current +/- N" rather than a value the user
-    actually typed (renaming, editing cost/sell price stay plain PATCHes)."""
-    await _require_owner(user_id, business_id)
+    actually typed (renaming, editing cost/sell price stay plain PATCHes).
+    Member-level, not owner-only: this is the routine stock effect of a
+    normal sale/restock, the same thing staff are already allowed to log."""
+    await _require_member(user_id, business_id)
     result = supabase.rpc(
         "adjust_inventory_quantity",
         {"p_business_id": business_id, "p_item_id": inventory_id, "p_delta": body.delta},
@@ -115,7 +135,7 @@ async def adjust_inventory(business_id: str, inventory_id: str, body: InventoryA
 
 @router.post("/inventory/{business_id}/{inventory_id}/image")
 async def upload_inventory_image(business_id: str, inventory_id: str, file: UploadFile = File(...), user_id: str = Depends(get_current_user)):
-    await _require_owner(user_id, business_id)
+    await _require_member(user_id, business_id)
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(status_code=400, detail="Image must be a PNG, JPEG, or WebP image")
     contents = await file.read()

@@ -1,0 +1,25 @@
+-- Run this AFTER supabase_business_members.sql.
+--
+-- Moves staff from one fixed bundle of capabilities to owner-editable,
+-- per-member grants. An 'owner' row always has every capability
+-- unconditionally (enforced in code, not stored here -- see
+-- chatlogic.effective_permissions) -- this column only ever matters for
+-- 'staff' rows. Missing/absent keys default to false, so every existing
+-- staff member keeps today's exact behavior (create/read only) the moment
+-- this runs -- purely additive, nobody gains anything until an owner
+-- explicitly grants it.
+--
+-- Fixed set of grantable keys (enforced in code, not a DB constraint,
+-- so adding a new one later doesn't need another migration):
+--   can_edit_records    -- edit or delete an existing transaction/inventory
+--                           item (not create -- every member can already
+--                           create)
+--   can_manage_members  -- invite/remove a STAFF member, or edit a staff
+--                           member's permissions -- never lets a non-owner
+--                           create/remove/demote an OWNER, that's still
+--                           strictly owner-only in code regardless of this
+--   can_manage_business -- rename the business or change its logo --
+--                           NEVER includes deleting the business, which
+--                           stays strictly owner-only and non-delegable
+alter table public.business_members
+  add column permissions jsonb not null default '{}'::jsonb;

@@ -8,7 +8,10 @@ from fastapi.templating import Jinja2Templates
 from ai import router as ai_router
 from businesses import router as businesses_router
 from db import router as db_router
+from debts import router as debts_router
 from inventory import router as inventory_router
+from profile import router as profile_router
+from push import router as push_router
 from rate_limit import RateLimitMiddleware
 
 app = FastAPI()
@@ -45,6 +48,9 @@ app.include_router(db_router)
 app.include_router(ai_router)
 app.include_router(inventory_router)
 app.include_router(businesses_router)
+app.include_router(profile_router)
+app.include_router(debts_router)
+app.include_router(push_router)
 templates = Jinja2Templates(directory="templates")
 
 

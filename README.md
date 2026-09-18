@@ -163,7 +163,7 @@ npx expo start
 2. Fetches Supabase's public signing key by `kid` (via `PyJWKClient` against `{SUPABASE_URL}/auth/v1/.well-known/jwks.json`, cached) and verifies the JWT with it — **ES256**, audience `authenticated`, 10s leeway for clock drift between this server and Supabase's.
 3. Returns the `sub` claim (the Supabase user id) on success, or raises `401` on a missing/invalid/expired token.
 
-Every data-touching route depends on this and additionally checks the caller actually owns the `business_id` in question (`chatlogic.user_owns_business`) — there's no open endpoint left.
+Every data-touching route depends on this and additionally checks the caller is actually a member of the `business_id` in question (`chatlogic.user_is_business_member`, or `user_is_business_owner` for owner-only actions like deleting a business or managing members) — there's no open endpoint left.
 
 To protect a new route:
 
