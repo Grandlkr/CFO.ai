@@ -1,11 +1,13 @@
 <!-- Òwò marketing landing page -- fully standalone, no dependency on the
      FastAPI app's /static/ mount or Jinja2 templates. Deploy this folder
-     (landing/) to its own static host, point the root domain's DNS at it,
-     and point PRODUCT_URL below at wherever the actual app (main.py) is
-     deployed. Keeping this off the app's own server on purpose: the PWA's
-     service worker (static/owo-sw.js) has scope "/" on that origin, and its
-     manifest start_url is "/dashboard" -- an installed user should never
-     land here, only ever on the real app.
+     (landing/) to its own static host, point the root domain's DNS at it.
+     Every "go to the real app" link points straight at
+     https://app.owoapp.me (inline hrefs, no JS rewrite -- update those
+     hrefs by hand if the app's domain ever changes). Keeping this off the
+     app's own server on purpose: the PWA's service worker
+     (static/owo-sw.js) has scope "/" on that origin, and its manifest
+     start_url is "/dashboard" -- an installed user should never land here,
+     only ever on the real app.
 
      Photography: real market/trader photos, not stock-generic AI renders --
      images/hero-trader.jpg (Babarinde Tosin), images/market-aerial.jpg
@@ -137,8 +139,8 @@
 <a class="hover:text-wp-primary transition-colors" href="#for-traders">Built for you</a>
 </nav>
 <div class="flex items-center gap-2 sm:gap-3">
-<a class="app-link hidden sm:inline-block px-4 py-2 text-wp-primary font-semibold hover:underline" href="#">Log in</a>
-<a class="app-link px-4 sm:px-5 py-2.5 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-sm hover:bg-wp-primary-container transition-colors" href="#">Get started</a>
+<a class="hidden sm:inline-block px-4 py-2 text-wp-primary font-semibold hover:underline" href="https://app.owoapp.me/login">Log in</a>
+<a class="px-4 sm:px-5 py-2.5 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-sm hover:bg-wp-primary-container transition-colors" href="get-started.html">Get started</a>
 </div>
 </div>
 </header>
@@ -156,7 +158,7 @@ Built for African trade
 <h1 class="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.08] text-wp-primary mb-6">Òwò means trade.<br/>Now it means your numbers, finally in order.</h1>
 <p class="text-lg text-wp-on-surface-variant mb-8 max-w-lg">Track every sale, watch your stock, and know who owes you what — whether it's just you behind the counter or a full staff — in Naira, Cedis, Shillings, or whatever currency your trade runs on.</p>
 <div class="flex flex-wrap gap-4">
-<a class="app-link px-7 py-3.5 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-md hover:bg-wp-primary-container transition-colors inline-flex items-center gap-2" href="#">
+<a class="px-7 py-3.5 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-md hover:bg-wp-primary-container transition-colors inline-flex items-center gap-2" href="https://app.owoapp.me/login">
                     Start free
                     <span class="material-symbols-outlined">arrow_forward</span>
 </a>
@@ -348,7 +350,7 @@ Built for African trade
 <div class="relative max-w-2xl mx-auto">
 <h2 class="font-display text-3xl md:text-4xl text-white mb-4">Ready to trade like you've got a CFO, and a staff, behind you?</h2>
 <p class="text-white/85 mb-8">Free to start. Your business, your numbers, your language of trade.</p>
-<a class="app-link inline-flex items-center gap-2 px-8 py-4 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-md hover:bg-wp-primary-container transition-colors" href="#">
+<a class="inline-flex items-center gap-2 px-8 py-4 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-md hover:bg-wp-primary-container transition-colors" href="https://app.owoapp.me/login">
             Create your free account
             <span class="material-symbols-outlined">arrow_forward</span>
 </a>
@@ -370,22 +372,12 @@ Built for African trade
 <div class="flex items-center gap-6 text-sm text-wp-on-surface-variant">
 <a class="hover:text-wp-primary" href="#features">Features</a>
 <a class="hover:text-wp-primary" href="#how-it-works">How it works</a>
-<a class="app-link hover:text-wp-primary" href="#">Log in</a>
+<a class="hover:text-wp-primary" href="https://app.owoapp.me/login">Log in</a>
 </div>
 </div>
 <div class="kente-stripe h-1 w-full rounded-full mt-10 mb-6 opacity-70"></div>
 <p class="text-center text-xs text-wp-on-surface-variant">© 2026 Òwò. Built for the hustle. Market photography via Unsplash &amp; Pexels contributors.</p>
 </footer>
 
-<script>
-    // Single source of truth for every "go to the real app" link on this
-    // page (nav Login/Get started, hero CTAs, footer Login) -- edit this
-    // one constant once the product's real deployed URL is known, instead
-    // of hunting for every href="#" this page has for app.owoapp.me.
-    var PRODUCT_URL = "https://app.owoapp.me";
-    document.querySelectorAll("a.app-link").forEach(function (a) {
-        a.href = PRODUCT_URL + "/login";
-    });
-</script>
 </body>
 </html>

@@ -1,0 +1,291 @@
+<!-- Òwò onboarding/install page -- standalone, same treatment as index.html
+     (no dependency on the FastAPI app's /static/ mount, own local images).
+     Purpose: native iOS/Android apps are in scope but not shipped yet -- the
+     installable web app (PWA) IS the real product today, not a stripped
+     preview. This page says that plainly, then walks through installing it
+     on the two platforms that matter most: Chrome/Android and Safari/iOS. -->
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Get Òwò on your phone</title>
+<meta name="description" content="Install Òwò as an app on Android (Chrome) or iPhone (Safari) in under a minute. Native apps are on the roadmap -- the web app is the real product today." />
+<link href="images/favicon.png" rel="icon" type="image/png"/>
+<link href="images/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script>
+    // Same wp-* palette as index.html, copied here too so this page has
+    // zero runtime dependency on anything else -- keep both files' copies
+    // in sync by hand if the palette ever changes.
+    tailwind.config = {
+        darkMode: "class",
+        theme: {
+            extend: {
+                colors: {
+                    "wp-primary": "#2E3A5C",
+                    "wp-primary-container": "#44527A",
+                    "wp-on-primary": "#ffffff",
+                    "wp-secondary": "#8A5A2B",
+                    "wp-secondary-container": "#F3DDB0",
+                    "wp-on-secondary-container": "#6B4423",
+                    "wp-error": "#B3261E",
+                    "wp-error-container": "#F8D9CE",
+                    "wp-on-error-container": "#8C2F12",
+                    "wp-background": "#FBF3E7",
+                    "wp-surface-container-lowest": "#FFFFFF",
+                    "wp-surface-container-low": "#F6EBD8",
+                    "wp-surface-container": "#F1E3C9",
+                    "wp-on-surface": "#2B2118",
+                    "wp-on-surface-variant": "#6B5D4A",
+                    "wp-outline": "#8A7A61",
+                    "wp-outline-variant": "#DDCBA8",
+                    "wp-copper": "#A9652E",
+                    "wp-terracotta": "#C1592A",
+                    "wp-forest": "#2C6E49",
+                },
+                borderRadius: {
+                    "wp-sm": "0.5rem",
+                    "wp-md": "0.75rem",
+                    "wp-lg": "1rem",
+                    "wp-xl": "1.5rem",
+                },
+            },
+        },
+    };
+</script>
+<style>
+    body {
+        font-family: 'DM Sans', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        background-color: #FBF3E7;
+    }
+    .font-display {
+        font-family: 'DM Serif Display', serif;
+    }
+    .material-symbols-outlined {
+        font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .lattice-motif {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%232E3A5C' stroke-width='1' opacity='0.15'%3E%3Cpath d='M24 4L44 24L24 44L4 24Z'/%3E%3Ccircle cx='24' cy='24' r='2.5'/%3E%3C/g%3E%3C/svg%3E");
+        background-repeat: repeat;
+    }
+    .kente-stripe {
+        background: repeating-linear-gradient(
+            90deg,
+            #A9652E 0 22px,
+            #C1592A 22px 44px,
+            #2C6E49 44px 66px,
+            #2E3A5C 66px 88px
+        );
+    }
+    .mudcloth-strip {
+        height: 22px;
+        background-image:
+            linear-gradient(135deg, #8A5A2B 25%, transparent 25%),
+            linear-gradient(225deg, #8A5A2B 25%, transparent 25%),
+            linear-gradient(45deg, #8A5A2B 25%, transparent 25%),
+            linear-gradient(315deg, #8A5A2B 25%, transparent 25%);
+        background-position: 11px 0, 11px 0, 0 0, 0 0;
+        background-size: 22px 22px;
+        background-repeat: repeat;
+        opacity: 0.35;
+    }
+    .step-frame {
+        counter-reset: step;
+    }
+    .step-frame > li {
+        counter-increment: step;
+    }
+</style>
+</head>
+<body class="text-wp-on-surface">
+
+<div class="kente-stripe h-2 w-full"></div>
+
+<!-- Nav -->
+<header class="sticky top-0 z-40 backdrop-blur bg-wp-background/90 border-b border-wp-outline-variant">
+<div class="max-w-7xl mx-auto px-6 md:px-10 h-20 flex items-center justify-between">
+<a class="flex items-center gap-3" href="index.html">
+<img alt="Òwò" class="w-10 h-10 rounded-xl shadow-sm" src="images/icon-512.png"/>
+<span class="font-display text-2xl text-wp-primary">Òwò</span>
+</a>
+<a class="hidden sm:flex items-center gap-1.5 text-sm font-semibold text-wp-primary hover:underline" href="index.html">
+<span class="material-symbols-outlined text-base">arrow_back</span>
+Back to Òwò
+</a>
+</div>
+</header>
+
+<!-- Hero -->
+<section class="relative overflow-hidden">
+<div class="absolute inset-0 lattice-motif opacity-40 pointer-events-none"></div>
+<div class="relative max-w-7xl mx-auto px-6 md:px-10 pt-16 pb-14 md:pt-20 md:pb-16 grid md:grid-cols-2 gap-16 items-center">
+<div>
+<span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-wp-secondary-container text-wp-on-secondary-container text-sm font-semibold mb-6">
+<span class="material-symbols-outlined text-base">install_mobile</span>
+Available today, on any phone
+</span>
+<h1 class="font-display text-4xl sm:text-5xl leading-[1.1] text-wp-primary mb-6">Get Òwò on your phone in under a minute</h1>
+<p class="text-lg text-wp-on-surface-variant max-w-lg">No app store, no download wait. Install it once and it sits on your home screen like any other app — same login, same numbers, same Òwò.</p>
+</div>
+
+<!-- Same framed-photo treatment as index.html's hero, for continuity -->
+<div class="relative mx-auto w-full max-w-sm md:max-w-md pb-6 pr-6">
+<div class="absolute inset-0 translate-x-4 translate-y-4 bg-wp-copper rounded-sm -rotate-2"></div>
+<div class="relative rounded-sm overflow-hidden border-[6px] border-white shadow-2xl rotate-1 bg-white">
+<img alt="A trader carrying goods to market" class="w-full h-full object-cover aspect-[4/5]" src="images/hero-trader.jpg"/>
+<div class="kente-stripe h-2 w-full"></div>
+</div>
+<div class="absolute -bottom-2 -left-2 md:-left-6 bg-white rounded-sm shadow-lg px-4 py-3 border border-wp-outline-variant -rotate-2">
+<p class="text-[10px] uppercase tracking-widest text-wp-on-surface-variant font-semibold">Wherever you trade</p>
+<p class="text-sm font-display text-wp-primary">Now, on your phone.</p>
+</div>
+</div>
+</div>
+</section>
+
+<!-- Roadmap honesty callout -->
+<section class="max-w-3xl mx-auto px-6 md:px-10 pb-16 md:pb-20">
+<div class="relative rounded-sm border-2 border-wp-copper/40 bg-wp-secondary-container/40 p-6 md:p-8 flex flex-col sm:flex-row gap-5 items-start">
+<div class="w-11 h-11 rounded-full bg-wp-copper text-white flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined">schedule</span>
+</div>
+<div>
+<h2 class="font-semibold text-lg text-wp-on-surface mb-1.5">Native iOS &amp; Android apps are in scope</h2>
+<p class="text-wp-on-surface-variant text-sm">They're on the roadmap, not shipped yet. The web app below isn't a stripped-down preview in the meantime — it's the real product, full features, today. Install it the way this page shows, and you won't notice the difference.</p>
+</div>
+</div>
+</section>
+
+<!-- Full-bleed market photo band, same structural beat as index.html -->
+<section class="relative">
+<div class="relative h-[220px] md:h-[320px] overflow-hidden">
+<img alt="Aerial view of a bustling Lagos street market" class="w-full h-full object-cover" src="images/market-aerial.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-wp-primary/80 via-wp-primary/10 to-transparent"></div>
+<div class="absolute bottom-8 left-6 md:left-10 right-6 max-w-lg">
+<p class="font-display text-2xl md:text-3xl text-white leading-snug">Wherever the market is, Òwò fits in your pocket.</p>
+</div>
+</div>
+<div class="mudcloth-strip w-full"></div>
+</section>
+
+<!-- Install guides -->
+<section class="max-w-6xl mx-auto px-6 md:px-10 py-16 md:py-20" id="install">
+<div class="text-center max-w-2xl mx-auto mb-14">
+<p class="text-wp-terracotta font-semibold uppercase tracking-widest text-sm mb-3">Two platforms, one minute each</p>
+<h2 class="font-display text-3xl md:text-4xl text-wp-primary">Install it where you already are</h2>
+</div>
+<div class="grid md:grid-cols-2 gap-10 md:gap-8">
+
+<!-- Android / Chrome -->
+<div class="rounded-sm border border-wp-outline-variant bg-wp-surface-container-lowest overflow-hidden">
+<div class="kente-stripe h-1.5 w-full"></div>
+<div class="p-7 md:p-8">
+<div class="flex items-center gap-3 mb-6">
+<div class="w-10 h-10 rounded-wp-md bg-wp-forest/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-wp-forest">android</span>
+</div>
+<h3 class="font-semibold text-xl text-wp-on-surface">Android, with Chrome</h3>
+</div>
+<ol class="space-y-5">
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-forest text-white text-sm font-semibold flex items-center justify-center shrink-0">1</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Open <span class="font-semibold text-wp-on-surface">app.owoapp.me</span> in Chrome.</p>
+</li>
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-forest text-white text-sm font-semibold flex items-center justify-center shrink-0">2</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Tap the <span class="material-symbols-outlined align-middle text-base text-wp-on-surface">more_vert</span> menu in the top-right corner.</p>
+</li>
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-forest text-white text-sm font-semibold flex items-center justify-center shrink-0">3</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Tap <span class="font-semibold text-wp-on-surface">Add to Home screen</span> (sometimes shown as <span class="font-semibold text-wp-on-surface">Install app</span>).</p>
+</li>
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-forest text-white text-sm font-semibold flex items-center justify-center shrink-0">4</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Confirm — the Òwò icon lands on your home screen, ready to open like any app.</p>
+</li>
+</ol>
+</div>
+</div>
+
+<!-- iPhone / Safari -->
+<div class="rounded-sm border border-wp-outline-variant bg-wp-surface-container-lowest overflow-hidden">
+<div class="kente-stripe h-1.5 w-full"></div>
+<div class="p-7 md:p-8">
+<div class="flex items-center gap-3 mb-6">
+<div class="w-10 h-10 rounded-wp-md bg-wp-primary-container/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-wp-primary">phone_iphone</span>
+</div>
+<h3 class="font-semibold text-xl text-wp-on-surface">iPhone, with Safari</h3>
+</div>
+<ol class="space-y-5">
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-primary text-white text-sm font-semibold flex items-center justify-center shrink-0">1</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Open <span class="font-semibold text-wp-on-surface">app.owoapp.me</span> in Safari — it has to be Safari, not Chrome, for this to work on iPhone.</p>
+</li>
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-primary text-white text-sm font-semibold flex items-center justify-center shrink-0">2</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Tap the <span class="material-symbols-outlined align-middle text-base text-wp-on-surface">ios_share</span> Share icon in the toolbar.</p>
+</li>
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-primary text-white text-sm font-semibold flex items-center justify-center shrink-0">3</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Scroll down and tap <span class="font-semibold text-wp-on-surface">Add to Home Screen</span>.</p>
+</li>
+<li class="flex items-start gap-4">
+<span class="w-8 h-8 rounded-full bg-wp-primary text-white text-sm font-semibold flex items-center justify-center shrink-0">4</span>
+<p class="text-sm text-wp-on-surface-variant pt-1">Tap <span class="font-semibold text-wp-on-surface">Add</span> in the top corner — the Òwò icon appears on your home screen.</p>
+</li>
+</ol>
+</div>
+</div>
+
+</div>
+
+<p class="text-center text-sm text-wp-on-surface-variant mt-10 flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-base text-wp-forest">desktop_windows</span>
+On a laptop instead? Look for the install icon in your address bar in Chrome or Edge — same one-tap install, just on desktop.
+</p>
+</section>
+
+<div class="mudcloth-strip w-full"></div>
+
+<!-- CTA -->
+<section class="relative py-20 md:py-24 px-6 text-center overflow-hidden bg-wp-primary">
+<div class="absolute inset-0 opacity-[0.08]" style="background-image:url('images/pattern.png'); background-repeat: repeat;"></div>
+<div class="relative max-w-xl mx-auto">
+<h2 class="font-display text-3xl md:text-4xl text-white mb-4">That's it — open Òwò and get trading</h2>
+<p class="text-white/80 mb-8">No separate account for the web app. Log in once, and it's there every time you tap the icon.</p>
+<a class="inline-flex items-center gap-2 px-8 py-4 rounded-wp-lg bg-wp-copper text-white font-semibold shadow-md hover:opacity-90 transition-opacity" href="https://app.owoapp.me/login">
+            Open Òwò
+            <span class="material-symbols-outlined">arrow_forward</span>
+</a>
+</div>
+</section>
+
+<!-- Footer -->
+<footer class="bg-wp-surface-container-low py-12 px-6 md:px-10">
+<div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+<a class="flex items-center gap-3" href="index.html">
+<img alt="Òwò" class="w-9 h-9 rounded-lg" src="images/favicon.png"/>
+<div>
+<p class="font-display text-lg text-wp-primary leading-none">Òwò</p>
+<p class="text-xs text-wp-on-surface-variant mt-0.5">Fiscal precision for your business journey.</p>
+</div>
+</a>
+<div class="flex items-center gap-6 text-sm text-wp-on-surface-variant">
+<a class="hover:text-wp-primary" href="index.html#features">Features</a>
+<a class="hover:text-wp-primary" href="index.html#for-traders">Built for you</a>
+<a class="hover:text-wp-primary" href="https://app.owoapp.me/login">Log in</a>
+</div>
+</div>
+<div class="kente-stripe h-1 w-full rounded-full mt-10 mb-6 opacity-70"></div>
+<p class="text-center text-xs text-wp-on-surface-variant">© 2026 Òwò. Built for the hustle.</p>
+</footer>
+
+</body>
+</html>
