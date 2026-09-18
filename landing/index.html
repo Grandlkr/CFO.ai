@@ -1,0 +1,391 @@
+<!-- Òwò marketing landing page -- fully standalone, no dependency on the
+     FastAPI app's /static/ mount or Jinja2 templates. Deploy this folder
+     (landing/) to its own static host, point the root domain's DNS at it,
+     and point PRODUCT_URL below at wherever the actual app (main.py) is
+     deployed. Keeping this off the app's own server on purpose: the PWA's
+     service worker (static/owo-sw.js) has scope "/" on that origin, and its
+     manifest start_url is "/dashboard" -- an installed user should never
+     land here, only ever on the real app.
+
+     Photography: real market/trader photos, not stock-generic AI renders --
+     images/hero-trader.jpg (Babarinde Tosin), images/market-aerial.jpg
+     (Fahd Aminu), images/produce-stall.jpg (Tunde Buremo, Bodija Market,
+     Ibadan), images/salon-barber.jpg (Ace Maxwell), images/restaurant-jollof.jpg
+     (Keesha's Kitchen), images/electronics-repair.jpg (Clint Bustrillos),
+     images/brand-items.jpg (Semiha Weber), images/team-stall.jpg (Ben Iwara,
+     Benin City), images/trust-naira.jpg (Sunday Abegunde) via Unsplash
+     License; images/artisan-stall.jpg (iv image.ng) via the Pexels License.
+     All free for commercial use, downloaded and self-hosted here rather
+     than hotlinked. -->
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Òwò — Run your trade like a CFO</title>
+<meta name="description" content="Òwò is the finance assistant for African traders and small businesses: sales and stock tracking, invoices and reports, and an AI chat CFO that actually knows your numbers." />
+<link href="images/favicon.png" rel="icon" type="image/png"/>
+<link href="images/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
+<meta content="#2E3A5C" name="theme-color"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script>
+    // wp-* palette from mobile/src/lib/theme.ts, copied (not loaded from the
+    // app's own server) so this page has zero runtime dependency on it --
+    // with wp-gold swapped for a copper/bronze tone per brand direction
+    // (no gold on this page).
+    tailwind.config = {
+        darkMode: "class",
+        theme: {
+            extend: {
+                colors: {
+                    "wp-primary": "#2E3A5C",
+                    "wp-primary-container": "#44527A",
+                    "wp-on-primary": "#ffffff",
+                    "wp-secondary": "#8A5A2B",
+                    "wp-secondary-container": "#F3DDB0",
+                    "wp-on-secondary-container": "#6B4423",
+                    "wp-error": "#B3261E",
+                    "wp-error-container": "#F8D9CE",
+                    "wp-on-error-container": "#8C2F12",
+                    "wp-background": "#FBF3E7",
+                    "wp-surface-container-lowest": "#FFFFFF",
+                    "wp-surface-container-low": "#F6EBD8",
+                    "wp-surface-container": "#F1E3C9",
+                    "wp-on-surface": "#2B2118",
+                    "wp-on-surface-variant": "#6B5D4A",
+                    "wp-outline": "#8A7A61",
+                    "wp-outline-variant": "#DDCBA8",
+                    "wp-copper": "#A9652E",
+                    "wp-terracotta": "#C1592A",
+                    "wp-forest": "#2C6E49",
+                },
+                borderRadius: {
+                    "wp-sm": "0.5rem",
+                    "wp-md": "0.75rem",
+                    "wp-lg": "1rem",
+                    "wp-xl": "1.5rem",
+                },
+            },
+        },
+    };
+</script>
+<style>
+    body {
+        font-family: 'DM Sans', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        background-color: #FBF3E7;
+    }
+    .font-display {
+        font-family: 'DM Serif Display', serif;
+    }
+    .material-symbols-outlined {
+        font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    /* Kente-inspired stripe weave -- an original band of the brand's own
+       palette (indigo / copper / terracotta / forest), not a reproduction
+       of any specific real cloth's pattern. */
+    .kente-stripe {
+        background: repeating-linear-gradient(
+            90deg,
+            #A9652E 0 22px,
+            #C1592A 22px 44px,
+            #2C6E49 44px 66px,
+            #2E3A5C 66px 88px
+        );
+    }
+    /* Diamond lattice motif -- same construction as the app's own
+       Dashboard.html balance-gradient texture, recolored for parchment. */
+    .lattice-motif {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%232E3A5C' stroke-width='1' opacity='0.15'%3E%3Cpath d='M24 4L44 24L24 44L4 24Z'/%3E%3Ccircle cx='24' cy='24' r='2.5'/%3E%3C/g%3E%3C/svg%3E");
+        background-repeat: repeat;
+    }
+    /* Mudcloth-style zigzag border. */
+    .mudcloth-strip {
+        height: 22px;
+        background-image:
+            linear-gradient(135deg, #8A5A2B 25%, transparent 25%),
+            linear-gradient(225deg, #8A5A2B 25%, transparent 25%),
+            linear-gradient(45deg, #8A5A2B 25%, transparent 25%),
+            linear-gradient(315deg, #8A5A2B 25%, transparent 25%);
+        background-position: 11px 0, 11px 0, 0 0, 0 0;
+        background-size: 22px 22px;
+        background-repeat: repeat;
+        opacity: 0.35;
+    }
+    .photo-card {
+        aspect-ratio: 4 / 5;
+    }
+</style>
+</head>
+<body class="text-wp-on-surface">
+
+<div class="kente-stripe h-2 w-full"></div>
+
+<!-- Nav -->
+<header class="sticky top-0 z-40 backdrop-blur bg-wp-background/90 border-b border-wp-outline-variant">
+<div class="max-w-7xl mx-auto px-6 md:px-10 h-20 flex items-center justify-between">
+<a class="flex items-center gap-3" href="#">
+<img alt="Òwò" class="w-10 h-10 rounded-xl shadow-sm" src="images/icon-512.png"/>
+<span class="font-display text-2xl text-wp-primary">Òwò</span>
+</a>
+<nav class="hidden md:flex items-center gap-8 font-medium text-wp-on-surface-variant">
+<a class="hover:text-wp-primary transition-colors" href="#features">Features</a>
+<a class="hover:text-wp-primary transition-colors" href="#how-it-works">How it works</a>
+<a class="hover:text-wp-primary transition-colors" href="#for-traders">Built for you</a>
+</nav>
+<div class="flex items-center gap-2 sm:gap-3">
+<a class="app-link hidden sm:inline-block px-4 py-2 text-wp-primary font-semibold hover:underline" href="#">Log in</a>
+<a class="app-link px-4 sm:px-5 py-2.5 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-sm hover:bg-wp-primary-container transition-colors" href="#">Get started</a>
+</div>
+</div>
+</header>
+
+<!-- Hero -->
+<section class="relative overflow-hidden">
+<div class="absolute inset-0 lattice-motif opacity-40 pointer-events-none"></div>
+
+<div class="relative max-w-7xl mx-auto px-6 md:px-10 pt-14 pb-20 md:pt-20 md:pb-24 grid md:grid-cols-2 gap-16 items-center">
+<div>
+<span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-wp-secondary-container text-wp-on-secondary-container text-sm font-semibold mb-6">
+<span class="material-symbols-outlined text-base">storefront</span>
+Built for African trade
+</span>
+<h1 class="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.08] text-wp-primary mb-6">Òwò means trade.<br/>Now it means your numbers, finally in order.</h1>
+<p class="text-lg text-wp-on-surface-variant mb-8 max-w-lg">Track every sale, watch your stock, and know who owes you what — whether it's just you behind the counter or a full staff — in Naira, Cedis, Shillings, or whatever currency your trade runs on.</p>
+<div class="flex flex-wrap gap-4">
+<a class="app-link px-7 py-3.5 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-md hover:bg-wp-primary-container transition-colors inline-flex items-center gap-2" href="#">
+                    Start free
+                    <span class="material-symbols-outlined">arrow_forward</span>
+</a>
+<a class="px-7 py-3.5 rounded-wp-lg border-2 border-wp-outline text-wp-primary font-semibold hover:bg-wp-surface-container transition-colors" href="#how-it-works">See how it works</a>
+</div>
+<p class="mt-6 text-sm text-wp-on-surface-variant flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-wp-forest">install_mobile</span>
+                Install it as an app, or just use it in the browser — no app store required.
+            </p>
+</div>
+
+<!-- Hero visual: a real market portrait, framed like a printed photo, not a UI mockup -->
+<div class="relative mx-auto w-full max-w-sm md:max-w-md pb-6 pr-6">
+<div class="absolute inset-0 translate-x-4 translate-y-4 bg-wp-copper rounded-sm -rotate-2"></div>
+<div class="relative rounded-sm overflow-hidden border-[6px] border-white shadow-2xl rotate-1 bg-white">
+<img alt="A trader carrying goods to market" class="w-full h-full object-cover aspect-[4/5]" src="images/hero-trader.jpg"/>
+<div class="kente-stripe h-2 w-full"></div>
+</div>
+<div class="absolute -bottom-2 -left-2 md:-left-6 bg-white rounded-sm shadow-lg px-4 py-3 border border-wp-outline-variant -rotate-2">
+<p class="text-[10px] uppercase tracking-widest text-wp-on-surface-variant font-semibold">Lagos, Nigeria</p>
+<p class="text-sm font-display text-wp-primary">Every trade counted.</p>
+</div>
+</div>
+</div>
+</section>
+
+<!-- Full-bleed market photo band -->
+<section class="relative">
+<div class="relative h-[280px] md:h-[420px] overflow-hidden">
+<img alt="Aerial view of a bustling Lagos street market" class="w-full h-full object-cover" src="images/market-aerial.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-wp-primary/80 via-wp-primary/10 to-transparent"></div>
+<div class="absolute bottom-8 left-6 md:left-10 right-6 max-w-lg">
+<p class="font-display text-2xl md:text-3xl text-white leading-snug">Markets don't wait for month-end. Neither should your numbers.</p>
+</div>
+</div>
+<div class="mudcloth-strip w-full"></div>
+</section>
+
+<!-- Features -->
+<section class="max-w-7xl mx-auto px-6 md:px-10 py-20 md:py-28" id="features">
+<div class="max-w-2xl mb-16">
+<p class="text-wp-terracotta font-semibold uppercase tracking-widest text-sm mb-3">Everything your trade needs</p>
+<h2 class="font-display text-3xl md:text-4xl text-wp-primary">One app, run like a market stall — and a back office</h2>
+</div>
+<div class="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-12 md:gap-16 items-start">
+<div class="hidden md:block sticky top-28">
+<div class="rounded-sm overflow-hidden border-[6px] border-white shadow-xl">
+<img alt="A basket of fresh market produce" class="w-full object-cover aspect-[4/5]" src="images/fruit-market.jpg"/>
+</div>
+</div>
+<div class="divide-y divide-wp-outline-variant">
+<div class="flex items-start gap-5 py-7 first:pt-0">
+<span class="font-display text-3xl w-12 shrink-0 text-wp-copper">01</span>
+<div>
+<h3 class="font-semibold text-lg text-wp-on-surface mb-1.5">Sales &amp; expense tracking</h3>
+<p class="text-wp-on-surface-variant text-sm">Log every transaction as it happens — no notebook, no end-of-month guesswork about where the money went.</p>
+</div>
+</div>
+<div class="flex items-start gap-5 py-7">
+<span class="font-display text-3xl w-12 shrink-0 text-wp-forest">02</span>
+<div>
+<h3 class="font-semibold text-lg text-wp-on-surface mb-1.5">Inventory that watches itself</h3>
+<p class="text-wp-on-surface-variant text-sm">Know what's in stock before you run out — Òwò nudges you to restock before a bestseller disappears.</p>
+</div>
+</div>
+<div class="flex items-start gap-5 py-7">
+<span class="font-display text-3xl w-12 shrink-0 text-wp-terracotta">03</span>
+<div>
+<h3 class="font-semibold text-lg text-wp-on-surface mb-1.5">An AI CFO that knows your numbers</h3>
+<p class="text-wp-on-surface-variant text-sm">Ask it anything in plain language — it reads your real sales and stock, not a generic script.</p>
+</div>
+</div>
+<div class="flex items-start gap-5 py-7">
+<span class="font-display text-3xl w-12 shrink-0 text-wp-primary">04</span>
+<div>
+<h3 class="font-semibold text-lg text-wp-on-surface mb-1.5">Invoices &amp; reports in a tap</h3>
+<p class="text-wp-on-surface-variant text-sm">Generate a professional invoice for a customer, or a clean report of how the month went — instantly.</p>
+</div>
+</div>
+<div class="flex items-start gap-5 py-7">
+<span class="font-display text-3xl w-12 shrink-0 text-wp-copper">05</span>
+<div>
+<h3 class="font-semibold text-lg text-wp-on-surface mb-1.5">Never miss a due date</h3>
+<p class="text-wp-on-surface-variant text-sm">Rent, a loan repayment, a supplier's deadline — set it once and Òwò reminds you before it's due, not after.</p>
+</div>
+</div>
+<div class="flex items-start gap-5 py-7 last:pb-0">
+<span class="font-display text-3xl w-12 shrink-0 text-wp-forest">06</span>
+<div>
+<h3 class="font-semibold text-lg text-wp-on-surface mb-1.5">Run more than one business</h3>
+<p class="text-wp-on-surface-variant text-sm">Shop and a side hustle? Switch between businesses instantly — each with its own books.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- Bigger stories: credit/debt tracking and team accounts -->
+<div class="mudcloth-strip w-full"></div>
+<section class="bg-wp-surface-container-low py-20 md:py-28 px-6 md:px-10">
+<div class="max-w-7xl mx-auto grid md:grid-cols-2 gap-8">
+<div class="relative rounded-sm overflow-hidden min-h-[420px] border-[3px] border-white shadow-xl">
+<img alt="A vendor wrapping up a customer's order at a roadside stall" class="absolute inset-0 w-full h-full object-cover" src="images/team-stall.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent"></div>
+<div class="absolute bottom-0 left-0 right-0 p-8">
+<p class="text-xs font-semibold uppercase tracking-widest mb-2 mb-2 text-white/80">You don't have to run it alone</p>
+<h3 class="font-display text-2xl md:text-3xl text-white mb-3">Bring people into it, on your terms</h3>
+<p class="text-white/80 text-sm max-w-sm">Invite staff and decide exactly what they can see and touch — log a sale, sure, but edit old records or manage the business? Only if you say so.</p>
+</div>
+</div>
+<div class="relative rounded-sm overflow-hidden min-h-[420px] border-[3px] border-white shadow-xl">
+<img alt="Hands counting Naira notes" class="absolute inset-0 w-full h-full object-cover" src="images/trust-naira.jpg"/>
+<div class="absolute inset-0 bg-wp-copper/55"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
+<div class="absolute bottom-0 left-0 right-0 p-8">
+<p class="text-xs font-semibold uppercase tracking-widest mb-2 text-white/80">Trade runs on trust</p>
+<h3 class="font-display text-2xl md:text-3xl text-white mb-3">Know who owes you, and who you owe</h3>
+<p class="text-white/80 text-sm max-w-sm">Sold on credit? Took a loan to restock? Track every naira out and every repayment in, so trust never costs you your numbers.</p>
+</div>
+</div>
+</div>
+</section>
+
+<!-- How it works -->
+<div class="mudcloth-strip w-full"></div>
+<section class="relative bg-wp-surface-container py-20 md:py-28 overflow-hidden" id="how-it-works">
+<div class="absolute inset-0 lattice-motif opacity-30 pointer-events-none"></div>
+<div class="relative max-w-5xl mx-auto px-6 md:px-10">
+<div class="text-center max-w-2xl mx-auto mb-16">
+<p class="text-wp-terracotta font-semibold uppercase tracking-widest text-sm mb-3">How it works</p>
+<h2 class="font-display text-3xl md:text-4xl text-wp-primary">From market stall to spreadsheet, in three steps</h2>
+</div>
+<div class="grid md:grid-cols-3 gap-10">
+<div class="text-center">
+<div class="w-16 h-16 rounded-full bg-wp-primary text-white flex items-center justify-center font-display text-2xl mx-auto mb-5 shadow-md">1</div>
+<h3 class="font-semibold text-lg mb-2">Add your business</h3>
+<p class="text-wp-on-surface-variant text-sm">Set it up in minutes — your shop name, currency, and starting stock.</p>
+</div>
+<div class="text-center">
+<div class="w-16 h-16 rounded-full bg-wp-copper text-white flex items-center justify-center font-display text-2xl mx-auto mb-5 shadow-md">2</div>
+<h3 class="font-semibold text-lg mb-2">Trade as usual</h3>
+<p class="text-wp-on-surface-variant text-sm">Log sales and stock as they happen — on your phone, right at the counter.</p>
+</div>
+<div class="text-center">
+<div class="w-16 h-16 rounded-full bg-wp-forest text-white flex items-center justify-center font-display text-2xl mx-auto mb-5 shadow-md">3</div>
+<h3 class="font-semibold text-lg mb-2">Ask Òwò anything</h3>
+<p class="text-wp-on-surface-variant text-sm">Check your dashboard, or just ask — "How's business this month?" and get a real answer.</p>
+</div>
+</div>
+</div>
+</section>
+<div class="mudcloth-strip w-full"></div>
+
+<!-- Built for you -->
+<section class="relative bg-wp-primary text-white py-20 md:py-28 overflow-hidden" id="for-traders">
+<div class="absolute inset-0 opacity-[0.08]" style="background-image:url('images/pattern.png'); background-repeat: repeat;"></div>
+<div class="relative max-w-7xl mx-auto px-6 md:px-10">
+<div class="text-center max-w-2xl mx-auto mb-16">
+<p class="font-semibold uppercase tracking-widest text-sm mb-3" style="color:#D08A57;">Built for how markets actually work</p>
+<h2 class="font-display text-3xl md:text-4xl">Whatever you trade, Òwò keeps the books</h2>
+</div>
+<div class="flex items-center overflow-x-auto md:overflow-visible md:justify-center -space-x-8 sm:-space-x-10 md:-space-x-14 px-6 py-6 md:px-0">
+<div class="relative w-32 sm:w-40 md:w-48 shrink-0 rounded-sm overflow-hidden border-[5px] border-white shadow-2xl -rotate-6 translate-y-2 hover:z-10 hover:-translate-y-1 hover:scale-105 transition-transform duration-300">
+<img alt="A textile and artisan-goods trader at her stall" class="w-full h-full object-cover aspect-[4/5]" src="images/artisan-stall.jpg"/>
+</div>
+<div class="relative w-32 sm:w-40 md:w-48 shrink-0 rounded-sm overflow-hidden border-[5px] border-white shadow-2xl rotate-3 -translate-y-3 hover:z-10 hover:-translate-y-4 hover:scale-105 transition-transform duration-300">
+<img alt="A provisions trader arranging tomatoes and peppers at her stall" class="w-full h-full object-cover aspect-[4/5]" src="images/produce-stall.jpg"/>
+</div>
+<div class="relative w-32 sm:w-40 md:w-48 shrink-0 rounded-sm overflow-hidden border-[5px] border-white shadow-2xl -rotate-2 translate-y-4 hover:z-10 hover:translate-y-1 hover:scale-105 transition-transform duration-300">
+<img alt="Close-up of a technician repairing a phone's circuit board" class="w-full h-full object-cover aspect-[4/5]" src="images/electronics-repair.jpg"/>
+</div>
+<div class="relative w-32 sm:w-40 md:w-48 shrink-0 rounded-sm overflow-hidden border-[5px] border-white shadow-2xl rotate-6 -translate-y-2 hover:z-10 hover:-translate-y-5 hover:scale-105 transition-transform duration-300">
+<img alt="A barber giving a client a straight-razor shave" class="w-full h-full object-cover aspect-[4/5]" src="images/salon-barber.jpg"/>
+</div>
+<div class="relative w-32 sm:w-40 md:w-48 shrink-0 rounded-sm overflow-hidden border-[5px] border-white shadow-2xl -rotate-3 translate-y-3 hover:z-10 hover:translate-y-0 hover:scale-105 transition-transform duration-300">
+<img alt="Colorful beaded bracelets and accessories on a market display stand" class="w-full h-full object-cover aspect-[4/5]" src="images/brand-items.jpg"/>
+</div>
+<div class="relative w-32 sm:w-40 md:w-48 shrink-0 rounded-sm overflow-hidden border-[5px] border-white shadow-2xl rotate-2 -translate-y-4 hover:z-10 hover:-translate-y-6 hover:scale-105 transition-transform duration-300">
+<img alt="A plated Nigerian meal of jollof rice, grilled fish, and suya skewers" class="w-full h-full object-cover aspect-[4/5]" src="images/restaurant-jollof.jpg"/>
+</div>
+</div>
+<p class="text-center text-white/80 max-w-xl mx-auto mt-10 text-sm md:text-base">Fabric sellers, provision stores, phone dealers, salons, accessory hustles, food vendors — whatever's on your table, Òwò keeps the books, one sale at a time.</p>
+</div>
+</section>
+
+<!-- CTA -->
+<section class="relative py-20 md:py-28 px-6 text-center overflow-hidden bg-wp-copper">
+<div class="absolute inset-0 opacity-[0.1]" style="background-image:url('images/pattern.png'); background-repeat: repeat;"></div>
+<div class="relative max-w-2xl mx-auto">
+<h2 class="font-display text-3xl md:text-4xl text-white mb-4">Ready to trade like you've got a CFO, and a staff, behind you?</h2>
+<p class="text-white/85 mb-8">Free to start. Your business, your numbers, your language of trade.</p>
+<a class="app-link inline-flex items-center gap-2 px-8 py-4 rounded-wp-lg bg-wp-primary text-white font-semibold shadow-md hover:bg-wp-primary-container transition-colors" href="#">
+            Create your free account
+            <span class="material-symbols-outlined">arrow_forward</span>
+</a>
+</div>
+</section>
+
+<div class="mudcloth-strip w-full"></div>
+
+<!-- Footer -->
+<footer class="bg-wp-surface-container-low py-12 px-6 md:px-10">
+<div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+<a class="flex items-center gap-3" href="#">
+<img alt="Òwò" class="w-9 h-9 rounded-lg" src="images/favicon.png"/>
+<div>
+<p class="font-display text-lg text-wp-primary leading-none">Òwò</p>
+<p class="text-xs text-wp-on-surface-variant mt-0.5">Fiscal precision for your business journey.</p>
+</div>
+</a>
+<div class="flex items-center gap-6 text-sm text-wp-on-surface-variant">
+<a class="hover:text-wp-primary" href="#features">Features</a>
+<a class="hover:text-wp-primary" href="#how-it-works">How it works</a>
+<a class="app-link hover:text-wp-primary" href="#">Log in</a>
+</div>
+</div>
+<div class="kente-stripe h-1 w-full rounded-full mt-10 mb-6 opacity-70"></div>
+<p class="text-center text-xs text-wp-on-surface-variant">© 2026 Òwò. Built for the hustle. Market photography via Unsplash &amp; Pexels contributors.</p>
+</footer>
+
+<script>
+    // Single source of truth for every "go to the real app" link on this
+    // page (nav Login/Get started, hero CTAs, footer Login) -- edit this
+    // one constant once the product's real deployed URL is known, instead
+    // of hunting for every href="#" this page has for app.owo.example.
+    var PRODUCT_URL = "https://owo-ashen.vercel.app";
+    document.querySelectorAll("a.app-link").forEach(function (a) {
+        a.href = PRODUCT_URL + "/login";
+    });
+</script>
+</body>
+</html>
