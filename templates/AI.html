@@ -62,7 +62,11 @@
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
 </head>
 <body class="bg-wp-surface-container-low text-on-surface flex flex-col h-screen overflow-hidden md:pl-56">
-{% set owo_loading_initially_hidden = true %}
+{# Shown on first paint, same as Dashboard.html/Auth.html -- a plain nav
+   link between pages is a full page reload on wa, so without this every
+   business-type-dependent bit of static shell text (nav labels, page
+   titles) would flash its default before Owo.onReady corrects it. See
+   Owo.hideLoadingScreen() below for where it's dismissed. #}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above).
@@ -97,8 +101,8 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=13"></script>
-<script src="/static/owo-business-switcher.js?v=13"></script>
+<script src="/static/owo-app.js?v=16"></script>
+<script src="/static/owo-business-switcher.js?v=17"></script>
 <!-- Main Content Canvas -->
 <main class="flex-grow overflow-y-auto px-margin-mobile py-stack-lg scroll-smooth relative" id="chat-container">
 <!-- No business yet -->
@@ -145,7 +149,7 @@
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
 <span class="font-label-md text-wp-label mt-1">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/inventory">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" data-mobile-nav="inventory" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
 <span class="font-label-md text-wp-label mt-1">Stock</span>
 </a>
@@ -564,6 +568,7 @@
     }
 
     Owo.onReady(function (ctx) {
+        Owo.hideLoadingScreen();
         if (!ctx.business) { showState('no-business'); setInputEnabled(false); return; }
         load(ctx.userId, ctx.business);
     });

@@ -28,12 +28,79 @@
     return 'owo_active_business:' + uid;
   }
 
+  function businessTypeKey(businessId) {
+    return 'owo_biz_type:' + businessId;
+  }
+
+  // business_type is immutable after creation (see supabase_business_type.
+  // sql), so this cache never goes stale -- once a business's type is known
+  // once, it's known forever. Called whenever `businesses` is (re)fetched or
+  // a business is created, so it's warm well before the NEXT page's first
+  // paint, which is the whole point (see getCachedActiveBusinessType below).
+  function cacheBusinessTypes(list) {
+    try {
+      (list || []).forEach(function (b) {
+        if (b && b.id && b.business_type) localStorage.setItem(businessTypeKey(b.id), b.business_type);
+      });
+    } catch (e) {}
+  }
+
+  // Synchronous, best-effort lookup of the CURRENT user's active business's
+  // type, from nothing but localStorage -- usable at script-parse time,
+  // before requireSession()/loadBusinesses() have resolved anything. This is
+  // what lets applyBusinessTypeUI (below) and each page's own script (see
+  // Inventory.html) set the correct nav label/page title on first paint
+  // instead of defaulting to "Stock" and flipping to "Services" a moment
+  // later. Returns null (never guesses) the first time a user/business is
+  // ever seen on this device -- that one load still has the brief flash;
+  // every load after it doesn't.
+  Owo.getCachedActiveBusinessType = function () {
+    try {
+      const uid = localStorage.getItem('owo_last_user_id');
+      if (!uid) return null;
+      const bizId = localStorage.getItem(activeKey(uid));
+      if (!bizId) return null;
+      return localStorage.getItem(businessTypeKey(bizId));
+    } catch (e) {
+      return null;
+    }
+  };
+
+  // Relabels every Inventory/Stock nav entry (desktop sidebar + each page's
+  // own duplicated mobile bottom nav -- there's no shared nav partial to
+  // change once) to Services for a service business -- same nav slot and
+  // /inventory route either way, just different content behind it (see
+  // Inventory.html). Takes a plain type string (not a business object) so it
+  // can be called both from fireReady/fireChanged (this file's own single
+  // dispatch point, included on every page) AND synchronously at parse time
+  // below, before there's a real business object to read from yet.
+  function applyBusinessTypeUI(businessType) {
+    const isService = businessType === 'service';
+    document.querySelectorAll('[data-nav="inventory"], [data-mobile-nav="inventory"]').forEach(function (el) {
+      const icon = el.querySelector('.material-symbols-outlined');
+      const label = el.querySelector('.sidebar-label, .font-label-md');
+      if (icon) {
+        icon.textContent = isService ? 'design_services' : 'inventory_2';
+        if (icon.hasAttribute('data-icon')) icon.setAttribute('data-icon', icon.textContent);
+      }
+      if (label) label.textContent = isService ? 'Services' : 'Stock';
+    });
+  }
+
+  // Applied immediately from whatever's cached, ahead of any network
+  // response -- see applyBusinessTypeUI's own comment for why. Corrected
+  // again for real, from the live business, the moment fireReady/fireChanged
+  // below actually run.
+  applyBusinessTypeUI(Owo.getCachedActiveBusinessType());
+
   function fireReady() {
     isReady = true;
+    applyBusinessTypeUI(activeBusiness && activeBusiness.business_type);
     readyCallbacks.forEach(function (cb) { cb({ userId: userId, business: activeBusiness }); });
     readyCallbacks = [];
   }
   function fireChanged() {
+    applyBusinessTypeUI(activeBusiness && activeBusiness.business_type);
     changeCallbacks.forEach(function (cb) { cb({ userId: userId, business: activeBusiness }); });
   }
 
@@ -127,16 +194,26 @@
     const rolePill = (isActive && activeRole)
       ? '<span class="shrink-0 rounded-full px-2 py-0.5 font-label-md text-label-md ' + (mobile ? 'bg-wp-surface-container text-wp-on-surface-variant' : 'bg-surface-container text-on-surface-variant') + '">' + (activeRole === 'owner' ? 'Owner' : 'Staff') + '</span>'
       : '';
+    // A pending/archived business stays in the switcher (still fully
+    // usable while pending_deletion -- see chatlogic.user_is_business_
+    // member's own docstring) but is worth flagging here, not just buried
+    // in the Manage Business modal.
+    const statusPill = b.status === 'pending_deletion'
+      ? '<span class="shrink-0 rounded-full px-2 py-0.5 font-label-md text-label-md bg-error-container text-on-error-container">Deletion Pending</span>'
+      : b.status === 'archived'
+        ? '<span class="shrink-0 rounded-full px-2 py-0.5 font-label-md text-label-md bg-error-container text-on-error-container">Archived</span>'
+        : '';
     switchBtn.innerHTML =
       avatar +
       '<span class="flex-1 min-w-0 truncate font-body-lg text-body-lg ' + (isActive ? t.nameActive + ' font-semibold' : t.nameBase) + '">' + Owo.escapeHtml(b.name) + '</span>' +
+      statusPill +
       rolePill +
       (isActive ? '<span class="material-symbols-outlined ' + t.check + ' text-[20px]">check</span>' : '');
     switchBtn.addEventListener('click', function () {
       if (!isActive) {
         // Same full-screen branded transition as opening the app (see
         // _loading_screen.html) -- Owo.showLoadingScreen enforces its own
-        // ~800ms minimum before hideLoadingScreen actually fades it, so a
+        // ~1.2s minimum before hideLoadingScreen actually fades it, so a
         // switch never flashes even when everything below resolves fast.
         if (window.Owo && Owo.showLoadingScreen) Owo.showLoadingScreen();
         activeBusiness = b;
@@ -246,6 +323,7 @@
   async function loadBusinesses() {
     try {
       businesses = await listBusinessesWithRetry();
+      cacheBusinessTypes(businesses);
     } catch (e) {
       // Deliberately NOT treating this as "zero businesses" -- leave
       // `businesses` as whatever it was (empty on a first-ever load) and
@@ -272,6 +350,24 @@
   let modalOverlay = null;
   let selectedLogoFile = null;
   let inventoryRowSeq = 0;
+  let addBizType = 'item';
+
+  function setAddBizType(t) {
+    addBizType = t;
+    document.querySelectorAll('[data-biz-type]').forEach(function (btn) {
+      const active = btn.getAttribute('data-biz-type') === t;
+      btn.classList.toggle('bg-primary', active);
+      btn.classList.toggle('text-on-primary', active);
+      btn.classList.toggle('border-primary', active);
+      btn.classList.toggle('bg-surface-container-lowest', !active);
+      btn.classList.toggle('border-outline-variant', !active);
+      btn.classList.toggle('text-primary', !active);
+    });
+    // A service business has no stock concept at all -- skip the starting-
+    // inventory step entirely rather than showing an empty section that
+    // implies it applies.
+    document.getElementById('addBizInventorySection').classList.toggle('hidden', t === 'service');
+  }
 
   function inventoryRowHtml(rowId) {
     return (
@@ -351,6 +447,14 @@
             '<span class="font-label-md text-label-md text-on-surface-variant">Business logo (optional)</span>' +
           '</div>' +
           '<div class="space-y-1">' +
+            '<label class="font-label-md text-label-md text-on-surface-variant px-1">WHAT DOES THIS BUSINESS DO?</label>' +
+            '<div class="grid grid-cols-2 gap-2" id="addBizTypeSelector">' +
+              '<button type="button" class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-biz-type="item">Sells Items</button>' +
+              '<button type="button" class="py-2.5 rounded-xl border font-label-md text-label-md text-center transition-colors" data-biz-type="service">Offers Services</button>' +
+            '</div>' +
+            '<p class="font-label-md text-label-md text-on-surface-variant px-1">Can\'t be changed once the business is created.</p>' +
+          '</div>' +
+          '<div class="space-y-1">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">BUSINESS NAME</label>' +
             '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg" id="addBizName" placeholder="e.g. Ada\'s Fabric Shop" type="text"/>' +
           '</div>' +
@@ -363,7 +467,7 @@
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">OPENING BALANCE (OPTIONAL)</label>' +
             '<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl p-3 font-body-lg text-body-lg [font-variant-numeric:tabular-nums]" id="addBizBalance" inputmode="decimal" placeholder="0.00" type="text"/>' +
           '</div>' +
-          '<div class="space-y-2 pt-3 border-t border-outline-variant">' +
+          '<div class="space-y-2 pt-3 border-t border-outline-variant" id="addBizInventorySection">' +
             '<label class="font-label-md text-label-md text-on-surface-variant px-1">STARTING INVENTORY (OPTIONAL)</label>' +
             '<p class="font-label-md text-label-md text-on-surface-variant px-1">Stock you already have — this won\'t affect your opening balance.</p>' +
             '<div id="addBizInventoryRows" class="space-y-2"></div>' +
@@ -384,6 +488,7 @@
   function resetModalState() {
     selectedLogoFile = null;
     inventoryRowSeq = 0;
+    setAddBizType('item');
     document.getElementById('addBizName').value = '';
     document.getElementById('addBizCurrency').value = 'NGN';
     document.getElementById('addBizBalance').value = '';
@@ -439,6 +544,9 @@
     });
 
     document.getElementById('addBizInventoryAddRow').addEventListener('click', addInventoryRow);
+    document.querySelectorAll('[data-biz-type]').forEach(function (btn) {
+      btn.addEventListener('click', function () { setAddBizType(btn.getAttribute('data-biz-type')); });
+    });
 
     document.getElementById('addBizSubmit').addEventListener('click', async function () {
       if (creatingBusiness) return;
@@ -452,13 +560,13 @@
       }
       const currency = document.getElementById('addBizCurrency').value;
       const openingBalance = Owo.numericValue(document.getElementById('addBizBalance'));
-      const inventoryItems = readInventoryRows();
+      const inventoryItems = addBizType === 'service' ? [] : readInventoryRows();
 
       creatingBusiness = true;
       const submitBtn = document.getElementById('addBizSubmit');
       submitBtn.disabled = true;
       try {
-        const rows = await Owo.businessApi.create(userId, name, currency, openingBalance);
+        const rows = await Owo.businessApi.create(userId, name, currency, openingBalance, addBizType);
         let created = rows[0];
 
         // Business creation is the one hard-fail point below -- logo upload
@@ -493,6 +601,7 @@
 
         businesses.push(created);
         activeBusiness = created;
+        cacheBusinessTypes([created]);
         // Creating a business always makes the creator its 'owner' (see
         // businesses.py's create_business) -- known synchronously, no need
         // for refreshActiveRole's async round-trip here.
@@ -601,8 +710,127 @@
     // permission grant -- strictly the owner's own role, not even
     // can_manage_business covers it. See businesses.py's delete_business.
     document.getElementById('manageBizDangerZone').classList.toggle('hidden', !isOwner);
+    if (isOwner) renderDangerZone();
     document.getElementById('manageBizMembersSection').classList.toggle('hidden', !canManageMembers);
     if (canManageMembers && manageTargetBusiness) loadManageModalMembers(manageTargetBusiness.id);
+  }
+
+  function formatDeadline(iso) {
+    if (!iso) return 'soon';
+    try {
+      return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) {
+      return 'soon';
+    }
+  }
+
+  // Re-rendered every time the modal opens/refreshes (applyManageModalMembership
+  // calls this) since a business's deletion status can only be known once
+  // we're looking at ITS row, not from the static template -- three states:
+  // active (offer to propose deletion), pending_deletion (offer to cancel,
+  // any owner), archived (offer to restore, still within retention).
+  let dangerZoneBusy = false;
+  function renderDangerZone() {
+    const container = document.getElementById('manageBizDangerZoneContent');
+    if (!container || !manageTargetBusiness) return;
+    const status = manageTargetBusiness.status || 'active';
+    const errHtml = '<p class="hidden font-label-md text-label-md text-error" id="manageBizDangerError"></p>';
+
+    if (status === 'pending_deletion') {
+      container.innerHTML =
+        '<p class="font-body-md text-body-md text-on-surface-variant px-1">Deletion requested — this business will be archived on ' +
+        formatDeadline(manageTargetBusiness.deletion_veto_deadline) +
+        ' unless it\'s cancelled. It stays fully usable by everyone until then.</p>' +
+        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-secondary-container text-secondary" id="manageBizCancelDeletion">Cancel Deletion</button>' +
+        errHtml;
+      document.getElementById('manageBizCancelDeletion').addEventListener('click', handleCancelDeletion);
+    } else if (status === 'archived') {
+      container.innerHTML =
+        '<p class="font-body-md text-body-md text-on-surface-variant px-1">This business is archived and restorable until ' +
+        formatDeadline(manageTargetBusiness.deletion_purge_at) +
+        '. After that, its data is permanently deleted.</p>' +
+        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary" id="manageBizRestore">Restore Business</button>' +
+        errHtml;
+      document.getElementById('manageBizRestore').addEventListener('click', handleRestore);
+    } else {
+      container.innerHTML =
+        '<p class="font-body-md text-body-md text-on-surface-variant px-1">Deleting a business gives every co-owner a full data export immediately, then archives it after a 3-day window any owner can cancel — it\'s never removed instantly. Archived data stays recoverable for 21 more days before permanent deletion.</p>' +
+        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-error-container text-on-error-container" id="manageBizDelete">Delete Business</button>' +
+        errHtml;
+      document.getElementById('manageBizDelete').addEventListener('click', handleProposeDeletion);
+    }
+  }
+
+  function applyDangerZoneResult(patch) {
+    manageTargetBusiness = Object.assign({}, manageTargetBusiness, patch);
+    const idx = businesses.findIndex(function (b) { return b.id === manageTargetBusiness.id; });
+    if (idx !== -1) businesses[idx] = manageTargetBusiness;
+    if (activeBusiness && activeBusiness.id === manageTargetBusiness.id) activeBusiness = manageTargetBusiness;
+    renderDangerZone();
+    renderList();
+    fireChanged();
+  }
+
+  function showDangerZoneError(message) {
+    const errEl = document.getElementById('manageBizDangerError');
+    if (errEl) {
+      errEl.textContent = message;
+      errEl.classList.remove('hidden');
+    }
+  }
+
+  async function handleProposeDeletion() {
+    if (dangerZoneBusy || !manageTargetBusiness) return;
+    const target = manageTargetBusiness;
+    if (!window.confirm('Request deletion of "' + target.name + '"? Every co-owner gets a full data export right away. It archives in 3 days unless an owner cancels, and stays recoverable for 21 more days after that.')) {
+      return;
+    }
+    dangerZoneBusy = true;
+    const btn = document.getElementById('manageBizDelete');
+    if (btn) btn.disabled = true;
+    try {
+      const result = await Owo.businessApi.remove(target.id);
+      applyDangerZoneResult({ status: 'pending_deletion', deletion_veto_deadline: result.veto_deadline });
+      Owo.showToast('Deletion requested — archives in 3 days unless cancelled.', 'success');
+    } catch (e) {
+      showDangerZoneError('Could not request deletion — ' + e.message);
+    } finally {
+      dangerZoneBusy = false;
+    }
+  }
+
+  async function handleCancelDeletion() {
+    if (dangerZoneBusy || !manageTargetBusiness) return;
+    const target = manageTargetBusiness;
+    dangerZoneBusy = true;
+    const btn = document.getElementById('manageBizCancelDeletion');
+    if (btn) btn.disabled = true;
+    try {
+      await Owo.businessApi.vetoDelete(target.id);
+      applyDangerZoneResult({ status: 'active', deletion_veto_deadline: null });
+      Owo.showToast('Deletion cancelled.', 'success');
+    } catch (e) {
+      showDangerZoneError('Could not cancel — ' + e.message);
+    } finally {
+      dangerZoneBusy = false;
+    }
+  }
+
+  async function handleRestore() {
+    if (dangerZoneBusy || !manageTargetBusiness) return;
+    const target = manageTargetBusiness;
+    dangerZoneBusy = true;
+    const btn = document.getElementById('manageBizRestore');
+    if (btn) btn.disabled = true;
+    try {
+      await Owo.businessApi.restore(target.id);
+      applyDangerZoneResult({ status: 'active', deletion_veto_deadline: null, deletion_purge_at: null });
+      Owo.showToast('Business restored.', 'success');
+    } catch (e) {
+      showDangerZoneError('Could not restore — ' + e.message);
+    } finally {
+      dangerZoneBusy = false;
+    }
   }
 
   function buildManageModal() {
@@ -651,8 +879,7 @@
           '</div>' +
 
           '<div class="pt-3 border-t border-outline-variant space-y-2" id="manageBizDangerZone">' +
-            '<p class="font-body-md text-body-md text-on-surface-variant px-1">Deleting a business permanently removes its transactions, inventory, and chat history. This can\'t be undone.</p>' +
-            '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-error-container text-on-error-container" id="manageBizDelete">Delete Business</button>' +
+            '<div id="manageBizDangerZoneContent"></div>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -707,7 +934,6 @@
   }
 
   let savingBusiness = false;
-  let deletingBusiness = false;
   function wireManageModal() {
     document.getElementById('manageBizModalClose').addEventListener('click', closeManageModal);
     manageModalOverlay.addEventListener('click', function (e) {
@@ -771,39 +997,11 @@
       }
     });
 
-    document.getElementById('manageBizDelete').addEventListener('click', async function () {
-      if (deletingBusiness || !manageTargetBusiness) return;
-      const target = manageTargetBusiness;
-      if (!window.confirm('Delete "' + target.name + '"? This permanently removes its transactions, inventory, and chat history and can\'t be undone.')) {
-        return;
-      }
-      deletingBusiness = true;
-      const deleteBtn = document.getElementById('manageBizDelete');
-      deleteBtn.disabled = true;
-      const errEl = document.getElementById('manageBizError');
-      try {
-        await Owo.businessApi.remove(target.id);
-        businesses = businesses.filter(function (b) { return b.id !== target.id; });
-        if (activeBusiness && activeBusiness.id === target.id) {
-          activeBusiness = businesses[0] || null;
-          try {
-            if (activeBusiness) localStorage.setItem(activeKey(userId), activeBusiness.id);
-            else localStorage.removeItem(activeKey(userId));
-          } catch (e) {}
-        }
-        renderList();
-        updateHeaderLabel();
-        refreshActiveRole();
-        fireChanged();
-        closeManageModal();
-      } catch (e) {
-        errEl.textContent = 'Could not delete business — ' + e.message;
-        errEl.classList.remove('hidden');
-      } finally {
-        deletingBusiness = false;
-        deleteBtn.disabled = false;
-      }
-    });
+    // Delete/Cancel Deletion/Restore is wired inside renderDangerZone instead
+    // -- that button is rebuilt dynamically per business status, so it can't
+    // be wired once here at modal-build time (it may not exist in the DOM
+    // yet, or may be a different button entirely, the next time this modal
+    // opens for a different business).
 
     document.querySelectorAll('#manageBizInviteRoleToggle button').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -936,11 +1134,28 @@
 
   async function init() {
     wireUi();
-    const session = await Owo.requireSession();
-    if (!session) return; // requireSession already redirected to /login
-    userId = session.user.id;
-    await loadBusinesses();
-    fireReady();
+    try {
+      const session = await Owo.requireSession();
+      if (!session) return; // requireSession already redirected to /login, no fireReady needed
+      userId = session.user.id;
+      await loadBusinesses(); // already catches/reports its own errors internally, never throws
+      fireReady();
+    } catch (e) {
+      // loadBusinesses never throws (see its own try/catch), so realistically
+      // this only catches requireSession() itself failing outright -- but
+      // the loading screen now shows by default on EVERY page (not just
+      // cold start/switch), and each page's own Owo.hideLoadingScreen() call
+      // lives inside its Owo.onReady callback. If fireReady() never runs,
+      // that overlay is stuck up forever, blocking every click on the page
+      // underneath it -- exactly the bug this file's showLoadingScreen/
+      // hideLoadingScreen click-blocking fix (see _loading_screen.html) was
+      // written to prevent, just from a different cause. fireReady() here
+      // guarantees it always gets dismissed, even with nothing loaded.
+      if (window.Owo && Owo.showToast) {
+        Owo.showToast("Couldn't load your session — check your connection and reload.", 'error');
+      }
+      fireReady();
+    }
   }
 
   window.Owo.onReady = function (cb) {

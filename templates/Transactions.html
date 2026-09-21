@@ -52,7 +52,11 @@
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
 </head>
 <body class="bg-background text-on-background font-body-md text-body-md min-h-screen flex flex-col md:pl-56">
-{% set owo_loading_initially_hidden = true %}
+{# Shown on first paint, same as Dashboard.html/Auth.html -- a plain nav
+   link between pages is a full page reload on wa, so without this every
+   business-type-dependent bit of static shell text (nav labels, page
+   titles) would flash its default before Owo.onReady corrects it. See
+   Owo.hideLoadingScreen() below for where it's dismissed. #}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top App Bar (mobile/tablet only -- desktop uses the sidebar above) -->
@@ -80,8 +84,8 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=13"></script>
-<script src="/static/owo-business-switcher.js?v=13"></script>
+<script src="/static/owo-app.js?v=16"></script>
+<script src="/static/owo-business-switcher.js?v=17"></script>
 <!-- Main Content -->
 <main class="flex-grow w-full max-w-container-max-width mx-auto px-margin-mobile py-stack-md pb-24 md:pb-8 md:max-w-6xl md:px-12 md:py-8">
 <!-- Desktop page header (mobile uses the top app bar above instead) -->
@@ -188,7 +192,7 @@
 <span class="material-symbols-outlined" data-icon="smart_toy">smart_toy</span>
 <span class="font-label-md text-wp-label">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/inventory">
+<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" data-mobile-nav="inventory" href="/inventory">
 <span class="material-symbols-outlined" data-icon="inventory_2">inventory_2</span>
 <span class="font-label-md text-wp-label">Stock</span>
 </a>
@@ -227,7 +231,7 @@
 </div>
 <!-- Item / Commodity Name -->
 <div class="space-y-2 relative">
-<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Item / Commodity Name</label>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1" id="txItemNameLabel">Item / Commodity Name</label>
 <input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none" id="txItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
 <div class="hidden border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md overflow-hidden bg-surface-container-lowest max-md:bg-wp-surface-container-lowest" id="txSuggestions"></div>
 </div>
@@ -471,7 +475,13 @@
 
     let type = 'sale';
     let currentInventory = [];
+    let currentServices = [];
     let currentTransactions = [];
+    // Exposed so the Credit Book IIFE below (a separate script block/closure)
+    // can correctly restore #emptyState's visibility when switching back to
+    // Transactions mode -- see setMode's own comment there for why it can't
+    // just leave this element alone unconditionally.
+    window.__txHasTransactions = function () { return currentTransactions.length > 0; };
     let submitting = false;
 
     Owo.attachNumberFormatting(quantityInput);
@@ -493,8 +503,10 @@
         toggleExpense.classList.toggle('max-md:text-wp-primary', !saleActive);
         toggleExpense.classList.toggle('text-on-surface-variant', saleActive);
         toggleExpense.classList.toggle('max-md:text-wp-on-surface-variant', saleActive);
-        restockRow.classList.toggle('hidden', saleActive);
-        if (!saleActive) updateRestockDefault();
+        const active = Owo.getActiveBusiness();
+        const isService = active && active.business_type === 'service';
+        restockRow.classList.toggle('hidden', saleActive || isService);
+        if (!saleActive && !isService) updateRestockDefault();
     }
     toggleSale.addEventListener('click', function () { setType('sale'); });
     toggleExpense.addEventListener('click', function () { setType('expense'); });
@@ -517,14 +529,21 @@
     unitPriceInput.addEventListener('input', updateTotal);
 
     itemNameInput.addEventListener('input', function () {
+        const active = Owo.getActiveBusiness();
+        const isService = active && active.business_type === 'service';
         const q = Owo.normalizeName(itemNameInput.value);
         suggestionsBox.innerHTML = '';
         if (!q) {
             suggestionsBox.classList.add('hidden');
-            if (type === 'expense') updateRestockDefault();
+            if (!isService && type === 'expense') updateRestockDefault();
             return;
         }
-        const matches = currentInventory.filter(function (i) { return Owo.normalizeName(i.name).indexOf(q) !== -1; }).slice(0, 5);
+        // Same catalog-suggestion mechanism either way, just a different
+        // source list and suggested field -- inventory for an item business
+        // (name + stock count, price from sell/cost_price), services for a
+        // service business (name + its one price, no stock concept).
+        const source = isService ? currentServices : currentInventory;
+        const matches = source.filter(function (i) { return Owo.normalizeName(i.name).indexOf(q) !== -1; }).slice(0, 5);
         if (matches.length === 0) {
             suggestionsBox.classList.add('hidden');
         } else {
@@ -533,15 +552,24 @@
                 const row = document.createElement('button');
                 row.type = 'button';
                 row.className = 'w-full flex justify-between px-3 py-2 border-b border-outline-variant last:border-0 hover:bg-surface-container-low text-left';
-                row.innerHTML = '<span class="font-body-md text-body-md text-primary">' + Owo.escapeHtml(m.name) + '</span><span class="font-label-md text-label-md text-on-surface-variant">' + m.quantity + ' in stock</span>';
+                row.innerHTML = isService
+                    ? '<span class="font-body-md text-body-md text-primary">' + Owo.escapeHtml(m.name) + '</span><span class="font-label-md text-label-md text-on-surface-variant">' + Owo.formatCurrency(m.price, active.currency) + '</span>'
+                    : '<span class="font-body-md text-body-md text-primary">' + Owo.escapeHtml(m.name) + '</span><span class="font-label-md text-label-md text-on-surface-variant">' + m.quantity + ' in stock</span>';
                 row.addEventListener('click', function () {
                     itemNameInput.value = m.name;
                     suggestionsBox.classList.add('hidden');
-                    // Prefill from the item's own logged price -- a Sale
-                    // suggests its sell price, an Expense (restocking that
-                    // item) suggests its cost price -- staying a plain,
-                    // still-editable value so a one-off different price is
-                    // just a normal edit, not fighting an auto-fill.
+                    // Prefill from the catalog's own logged price -- staying
+                    // a plain, still-editable value so a one-off different
+                    // price is just a normal edit, not fighting an auto-fill.
+                    if (isService) {
+                        if (m.price != null) {
+                            unitPriceInput.value = Owo.formatGroupedNumber(String(m.price));
+                            updateTotal();
+                        }
+                        return;
+                    }
+                    // A Sale suggests the item's sell price, an Expense
+                    // (restocking that item) suggests its cost price.
                     const suggestedPrice = type === 'sale' ? m.sell_price : m.cost_price;
                     if (suggestedPrice != null) {
                         unitPriceInput.value = Owo.formatGroupedNumber(String(suggestedPrice));
@@ -552,7 +580,7 @@
                 suggestionsBox.appendChild(row);
             });
         }
-        if (type === 'expense') updateRestockDefault();
+        if (!isService && type === 'expense') updateRestockDefault();
     });
 
     function resetForm() {
@@ -564,6 +592,14 @@
         suggestionsBox.classList.add('hidden');
         errorEl.classList.add('hidden');
         const active = Owo.getActiveBusiness();
+        const itemNameLabel = document.getElementById('txItemNameLabel');
+        if (active && active.business_type === 'service') {
+            itemNameLabel.textContent = 'Service Name';
+            itemNameInput.placeholder = 'e.g. Haircut';
+        } else {
+            itemNameLabel.textContent = 'Item / Commodity Name';
+            itemNameInput.placeholder = 'e.g. Rice (50kg bag)';
+        }
         currencyPrefix.textContent = Owo.currencySymbol(active ? active.currency : 'NGN');
         // Reflow before measuring -- offsetWidth right after a textContent
         // change is unreliable otherwise.
@@ -623,7 +659,8 @@
 
         submitting = true;
         try {
-            const appliesInventory = type === 'sale' || restockCheckbox.checked;
+            const isService = business.business_type === 'service';
+            const appliesInventory = !isService && (type === 'sale' || restockCheckbox.checked);
             let finalName = name;
             let match = Owo.findExactMatch(currentInventory, name);
             let createNew = false;
@@ -755,6 +792,7 @@
                 (decoded.quantity != null ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant truncate">Qty: ' + decoded.quantity + '</p>' : '') +
                 (decoded.userNote ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant truncate">' + Owo.escapeHtml(decoded.userNote) + '</p>' : '') +
                 (t.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">by ' + Owo.escapeHtml(t.logged_by) + '</p>' : '') +
+                (t.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">edited by ' + Owo.escapeHtml(t.edited_by_name) + '</p>' : '') +
                 '</div></div>' +
                 '<div class="text-right shrink-0"><p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p></div>' +
                 '</div>';
@@ -763,16 +801,19 @@
     }
 
     async function loadAndRender(business) {
+        const isService = business.business_type === 'service';
         const results = await Promise.all([
             Owo.transactionsApi.list(business.id).catch(function () { return []; }),
-            Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+            (isService ? Owo.servicesApi.list(business.id) : Owo.inventoryApi.list(business.id)).catch(function () { return []; }),
         ]);
         currentTransactions = results[0];
-        currentInventory = results[1];
+        currentInventory = isService ? [] : results[1];
+        currentServices = isService ? results[1] : [];
         renderTransactions(business);
     }
 
     Owo.onReady(function (ctx) {
+        Owo.hideLoadingScreen();
         if (!ctx.business) {
             transactionList.classList.add('hidden');
             emptyState.classList.remove('hidden');
@@ -1036,8 +1077,20 @@
             creditBookFilterChips.classList.toggle('flex', isCB);
 
             transactionListEl.classList.toggle('hidden', isCB);
-            // emptyState is left alone -- the Transactions script above owns
-            // its own visibility entirely, independent of this toggle.
+            // The Transactions script above owns #emptyState's visibility
+            // day-to-day (it's re-evaluated every time transactions load),
+            // but that logic never runs on a pure mode switch -- left fully
+            // alone here, a business with zero transactions would show its
+            // "No transactions yet" prompt permanently stacked underneath
+            // the Credit Book content instead of only in Transactions mode.
+            // Forced hidden while Credit Book is active; restored to
+            // whatever it should actually be the moment Transactions mode
+            // is active again.
+            if (isCB) {
+                emptyStateEl.classList.add('hidden');
+            } else if (window.__txHasTransactions) {
+                emptyStateEl.classList.toggle('hidden', window.__txHasTransactions());
+            }
             creditBookListEl.classList.toggle('hidden', !isCB);
             creditBookEmptyStateEl.classList.toggle('hidden', true); // re-evaluated by renderCreditBook below
             mainActionLabelDesktop.textContent = isCB ? 'Log an Entry' : 'New Transaction';
@@ -1113,6 +1166,8 @@
                 '<h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(s.category) + (s.active ? '' : ' (Paused)') + '</h3>' +
                 '<p class="font-label-md text-label-md max-md:text-wp-label ' + (overdue && s.active ? 'text-error max-md:text-wp-error' : 'text-on-surface-variant max-md:text-wp-on-surface-variant') + '">' +
                 (FREQUENCY_LABELS[s.frequency] || 'Recurring') + (overdue && s.active ? ' · Overdue' : ' · Due ' + s.next_due_date) + '</p>' +
+                (s.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">by ' + Owo.escapeHtml(s.logged_by) + '</p>' : '') +
+                (s.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">edited by ' + Owo.escapeHtml(s.edited_by_name) + '</p>' : '') +
                 '</div>' +
                 '<p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] text-primary max-md:text-wp-primary shrink-0">' + Owo.formatCurrency(s.amount_per_period, business.currency) + '</p>' +
                 '</div>';
@@ -1138,6 +1193,7 @@
                 (d.origin === 'loan' ? 'Loan' : (isReceivable ? 'Credit Sale' : 'Credit Purchase')) +
                 (d.due_date ? ' · Due ' + d.due_date : '') + '</p>' +
                 (d.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">by ' + Owo.escapeHtml(d.logged_by) + '</p>' : '') +
+                (d.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">edited by ' + Owo.escapeHtml(d.edited_by_name) + '</p>' : '') +
                 '</div>' +
                 '<div class="text-right shrink-0">' +
                 '<p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + (isReceivable ? 'text-on-tertiary-container max-md:text-wp-on-tertiary-container' : 'text-error max-md:text-wp-error') + '">' + Owo.formatCurrency(d.outstanding, business.currency) + '</p>' +

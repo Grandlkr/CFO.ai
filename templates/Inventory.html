@@ -29,7 +29,11 @@
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/owo-sw.js'); }); }</script>
   </head>
 <body class="bg-background text-on-background min-h-screen pb-24 md:pb-0 md:pl-56">
-{% set owo_loading_initially_hidden = true %}
+{# Shown on first paint, same as Dashboard.html/Auth.html -- a plain nav
+   link between pages is a full page reload on wa, so without this every
+   business-type-dependent bit of static shell text (nav labels, page
+   titles) would flash its default before Owo.onReady corrects it. See
+   Owo.hideLoadingScreen() below for where it's dismissed. #}
 {% include "_loading_screen.html" %}
 {% include "_sidebar.html" %}
 <!-- Top AppBar (mobile/tablet only -- desktop uses the sidebar above) -->
@@ -41,20 +45,20 @@
 <img class="hidden absolute inset-0 w-full h-full object-cover biz-mobile-avatar-img" alt=""/>
 </div>
 <span class="text-left">
-<span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none">Stock</span>
+<span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none" id="invHeaderTitle">Stock</span>
 <span class="font-label-md text-wp-label text-wp-on-surface-variant biz-name-label block mt-1">Select Business</span>
 </span>
 </button>
 <button class="bg-wp-primary text-wp-on-primary flex items-center gap-2 px-4 py-2 rounded-wp-md transition-colors hover:bg-wp-primary-container" onclick="toggleForm()">
 <span class="material-symbols-outlined text-[20px]">add</span>
-<span class="font-label-md text-wp-label">Add Item</span>
+<span class="font-label-md text-wp-label" id="invAddBtnLabelMobile">Add Item</span>
 </button>
 </div>
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=13"></script>
-<script src="/static/owo-business-switcher.js?v=13"></script>
+<script src="/static/owo-app.js?v=16"></script>
+<script src="/static/owo-business-switcher.js?v=17"></script>
 <!-- Main Content Canvas -->
 <main class="px-margin-mobile pt-stack-md space-y-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:pt-8">
 
@@ -68,13 +72,13 @@
 <div class="hidden" id="invContent">
 <!-- Desktop page header (mobile uses the top app bar above instead) -->
 <div class="hidden md:flex md:items-center md:justify-between md:mb-6">
-<h1 class="font-headline-lg text-headline-lg text-primary">Stock</h1>
+<h1 class="font-headline-lg text-headline-lg text-primary" id="invPageTitle">Stock</h1>
 <button class="bg-primary text-on-primary px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm hover:bg-primary-container transition-colors" onclick="toggleForm()" type="button">
-<span class="material-symbols-outlined text-[20px]">add</span>Add Item
+<span class="material-symbols-outlined text-[20px]">add</span><span id="invAddBtnLabelDesktop">Add Item</span>
 </button>
 </div>
-<!-- Inventory Summary Stats -->
-<div class="grid grid-cols-2 md:grid-cols-3 gap-stack-md mb-stack-md">
+<!-- Inventory Summary Stats (item businesses) -->
+<div class="grid grid-cols-2 md:grid-cols-3 gap-stack-md mb-stack-md" id="invItemStats">
 <div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-forest p-stack-md rounded-xl max-md:rounded-wp-lg">
 <p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase tracking-wider">Total Value</p>
 <p class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mt-1" id="invTotalValue">₦0.00</p>
@@ -91,15 +95,22 @@
 <p class="font-headline-md text-headline-md text-primary mt-1" id="invTotalItems">0</p>
 </div>
 </div>
-<!-- Inventory List -->
+<!-- Services Summary Stats (service businesses) -->
+<div class="hidden grid grid-cols-1 gap-stack-md mb-stack-md" id="invServiceStats">
+<div class="bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant max-md:border-l-[3px] max-md:border-l-wp-forest p-stack-md rounded-xl max-md:rounded-wp-lg">
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant uppercase tracking-wider">Total Services</p>
+<p class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mt-1" id="invServiceCount">0</p>
+</div>
+</div>
+<!-- Inventory / Services List -->
 <section class="flex flex-col gap-stack-sm md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3" id="invList"></section>
 <!-- Empty State -->
 <div class="hidden flex flex-col items-center text-center py-20 px-margin-mobile" id="invEmptyState">
-<span class="material-symbols-outlined text-on-surface-variant text-4xl mb-4">inventory_2</span>
-<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mb-2">No inventory yet</h2>
-<p class="font-body-lg text-body-lg max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs">Add the items you sell or stock so Òwò can track quantities and value automatically.</p>
+<span class="material-symbols-outlined text-on-surface-variant text-4xl mb-4" id="invEmptyIcon">inventory_2</span>
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary mb-2" id="invEmptyTitle">No inventory yet</h2>
+<p class="font-body-lg text-body-lg max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant max-w-xs" id="invEmptyDesc">Add the items you sell or stock so Òwò can track quantities and value automatically.</p>
 <button class="mt-8 px-8 py-3 bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary rounded-full font-title-lg shadow-md active:scale-95 transition-transform" onclick="toggleForm()">
-                Add First Item
+                <span id="invEmptyBtnLabel">Add First Item</span>
             </button>
 </div>
 </div>
@@ -127,14 +138,14 @@
 </button>
 </div>
 <div class="space-y-2">
-<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">ITEM NAME</label>
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1" id="invItemNameLabel">ITEM NAME</label>
 <input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 font-body-lg text-body-lg focus:ring-0" id="invItemName" placeholder="e.g. Rice (50kg bag)" type="text"/>
 </div>
-<div class="space-y-2">
+<div class="space-y-2" id="invQtyField">
 <label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">QUANTITY</label>
 <input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 font-mono-data text-mono-data [font-variant-numeric:tabular-nums] focus:ring-0" id="invItemQty" inputmode="decimal" type="text" value="0"/>
 </div>
-<div class="grid grid-cols-2 gap-gutter">
+<div class="grid grid-cols-2 gap-gutter" id="invItemPriceFields">
 <div class="space-y-2">
 <label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">COST PRICE (PER UNIT)</label>
 <div class="relative">
@@ -148,6 +159,13 @@
 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant max-md:text-wp-on-surface-variant" id="invItemSellPrefix">₦</span>
 <input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 pl-8 font-mono-data text-mono-data [font-variant-numeric:tabular-nums] focus:ring-0" id="invItemSell" inputmode="decimal" placeholder="0.00" type="text"/>
 </div>
+</div>
+</div>
+<div class="hidden space-y-2" id="invServicePriceField">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">PRICE</label>
+<div class="relative">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant max-md:text-wp-on-surface-variant" id="invServicePricePrefix">₦</span>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 pl-8 font-mono-data text-mono-data [font-variant-numeric:tabular-nums] focus:ring-0" id="invServicePrice" inputmode="decimal" placeholder="0.00" type="text"/>
 </div>
 </div>
 <p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="invItemError"></p>
@@ -179,7 +197,7 @@
 <span class="material-symbols-outlined">smart_toy</span>
 <span class="font-label-md text-wp-label mt-1">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform active:scale-95 duration-150" href="/inventory">
+<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform active:scale-95 duration-150" data-mobile-nav="inventory" href="/inventory">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">inventory_2</span>
 <span class="font-label-md text-wp-label">Stock</span>
 </a>
@@ -204,39 +222,61 @@
             if (overlay.classList.contains('pointer-events-none')) {
                 document.getElementById('invItemError').classList.add('hidden');
                 const active = Owo.getActiveBusiness();
+                const isService = !!active && active.business_type === 'service';
                 const prefix = Owo.currencySymbol(active ? active.currency : 'NGN');
-                const costPrefixEl = document.getElementById('invItemCostPrefix');
-                const sellPrefixEl = document.getElementById('invItemSellPrefix');
-                costPrefixEl.textContent = prefix;
-                sellPrefixEl.textContent = prefix;
-                // Reflow before measuring -- offsetWidth right after a
-                // textContent change is unreliable otherwise.
-                requestAnimationFrame(function () {
-                    Owo.syncPrefixPadding(costPrefixEl, document.getElementById('invItemCost'));
-                    Owo.syncPrefixPadding(sellPrefixEl, document.getElementById('invItemSell'));
-                });
+                document.getElementById('invQtyField').classList.toggle('hidden', isService);
+                document.getElementById('invItemPriceFields').classList.toggle('hidden', isService);
+                document.getElementById('invServicePriceField').classList.toggle('hidden', !isService);
+                document.getElementById('invItemNameLabel').textContent = isService ? 'SERVICE NAME' : 'ITEM NAME';
+                document.getElementById('invItemName').placeholder = isService ? 'e.g. Haircut' : 'e.g. Rice (50kg bag)';
+
+                if (isService) {
+                    const servicePrefixEl = document.getElementById('invServicePricePrefix');
+                    servicePrefixEl.textContent = prefix;
+                    requestAnimationFrame(function () {
+                        Owo.syncPrefixPadding(servicePrefixEl, document.getElementById('invServicePrice'));
+                    });
+                } else {
+                    const costPrefixEl = document.getElementById('invItemCostPrefix');
+                    const sellPrefixEl = document.getElementById('invItemSellPrefix');
+                    costPrefixEl.textContent = prefix;
+                    sellPrefixEl.textContent = prefix;
+                    // Reflow before measuring -- offsetWidth right after a
+                    // textContent change is unreliable otherwise.
+                    requestAnimationFrame(function () {
+                        Owo.syncPrefixPadding(costPrefixEl, document.getElementById('invItemCost'));
+                        Owo.syncPrefixPadding(sellPrefixEl, document.getElementById('invItemSell'));
+                    });
+                }
                 resetImagePicker();
 
                 window.__invEditingItem = item || null;
-                // Editing an EXISTING item needs the can_edit_records grant
-                // now (see inventory.py's update_inventory) -- always true
-                // for an owner, opt-in for staff. Creating a new one stays
-                // open to any member. window.__invPermissions is set by the
-                // second script block below (loadAndRender), same
-                // cross-block bridge pattern as window.__invEditingItem here.
+                // Editing an EXISTING item/service needs the can_edit_records
+                // grant now (see inventory.py's/services.py's update route)
+                // -- always true for an owner, opt-in for staff. Creating a
+                // new one stays open to any member. window.__invPermissions
+                // is set by the second script block below (loadAndRender),
+                // same cross-block bridge pattern as window.__invEditingItem
+                // here.
                 const readOnly = Boolean(item) && !(window.__invPermissions && window.__invPermissions.can_edit_records);
-                ['invItemName', 'invItemQty', 'invItemCost', 'invItemSell'].forEach(function (id) {
+                ['invItemName', 'invItemQty', 'invItemCost', 'invItemSell', 'invServicePrice'].forEach(function (id) {
                     document.getElementById(id).disabled = readOnly;
                 });
                 document.getElementById('invItemImagePicker').classList.toggle('pointer-events-none', readOnly);
                 document.getElementById('invItemSubmit').classList.toggle('hidden', readOnly);
                 document.getElementById('invItemReadOnlyHint').classList.toggle('hidden', !readOnly);
-                document.getElementById('invFormTitle').textContent = item ? 'Edit Item' : 'Add New Item';
-                document.getElementById('invItemSubmitLabel').textContent = item ? 'Update Item' : 'Save Item';
+                document.getElementById('invFormTitle').textContent = item
+                    ? (isService ? 'Edit Service' : 'Edit Item')
+                    : (isService ? 'Add New Service' : 'Add New Item');
+                document.getElementById('invItemSubmitLabel').textContent = item ? 'Update' : 'Save';
                 document.getElementById('invItemName').value = item ? item.name : '';
-                document.getElementById('invItemQty').value = Owo.formatGroupedNumber(item ? item.quantity : '0');
-                document.getElementById('invItemCost').value = item ? Owo.formatGroupedNumber(item.cost_price) : '';
-                document.getElementById('invItemSell').value = item ? Owo.formatGroupedNumber(item.sell_price) : '';
+                if (isService) {
+                    document.getElementById('invServicePrice').value = item ? Owo.formatGroupedNumber(item.price) : '';
+                } else {
+                    document.getElementById('invItemQty').value = Owo.formatGroupedNumber(item ? item.quantity : '0');
+                    document.getElementById('invItemCost').value = item ? Owo.formatGroupedNumber(item.cost_price) : '';
+                    document.getElementById('invItemSell').value = item ? Owo.formatGroupedNumber(item.sell_price) : '';
+                }
                 if (item && item.image_url) {
                     document.getElementById('invItemImagePreview').src = item.image_url;
                     document.getElementById('invItemImagePreview').classList.remove('hidden');
@@ -285,21 +325,46 @@
         const lowStockCountEl = document.getElementById('invLowStockCount');
         const lowStockIconEl = document.getElementById('invLowStockIcon');
         const totalItemsEl = document.getElementById('invTotalItems');
+        const itemStatsEl = document.getElementById('invItemStats');
+        const serviceStatsEl = document.getElementById('invServiceStats');
+        const serviceCountEl = document.getElementById('invServiceCount');
         const submitBtn = document.getElementById('invItemSubmit');
         const errorEl = document.getElementById('invItemError');
 
         let submitting = false;
         let currentBusiness = null;
 
+        // Pre-apply the header/title text from whatever's cached (see
+        // owo-business-switcher.js's getCachedActiveBusinessType) BEFORE
+        // Owo.onReady resolves -- otherwise this page always shows the
+        // static "Stock" default first and flips to "Services" a moment
+        // later for a service business. #invContent itself is already
+        // hidden until ready so its list/stats/form never flash, but this
+        // header text sits outside it in the persistent top bar.
+        if (Owo.getCachedActiveBusinessType && Owo.getCachedActiveBusinessType() === 'service') {
+            document.title = 'Òwò - Services';
+            document.getElementById('invHeaderTitle').textContent = 'Services';
+            document.getElementById('invPageTitle').textContent = 'Services';
+            document.getElementById('invAddBtnLabelMobile').textContent = 'Add Service';
+            document.getElementById('invAddBtnLabelDesktop').textContent = 'Add Service';
+        }
+
         Owo.attachNumberFormatting(document.getElementById('invItemQty'));
         Owo.attachNumberFormatting(document.getElementById('invItemCost'));
         Owo.attachNumberFormatting(document.getElementById('invItemSell'));
+        Owo.attachNumberFormatting(document.getElementById('invServicePrice'));
 
         function renderItems(items, business) {
+            itemStatsEl.classList.remove('hidden');
+            serviceStatsEl.classList.add('hidden');
             listEl.innerHTML = '';
             if (items.length === 0) {
                 listEl.classList.add('hidden');
                 emptyEl.classList.remove('hidden');
+                document.getElementById('invEmptyIcon').textContent = 'inventory_2';
+                document.getElementById('invEmptyTitle').textContent = 'No inventory yet';
+                document.getElementById('invEmptyDesc').textContent = 'Add the items you sell or stock so Òwò can track quantities and value automatically.';
+                document.getElementById('invEmptyBtnLabel').textContent = 'Add First Item';
                 totalValueEl.textContent = Owo.formatCurrency(0, business.currency);
                 lowStockCountEl.textContent = '0 Items';
                 lowStockIconEl.style.display = 'none';
@@ -337,6 +402,7 @@
                     '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(item.name) + '</h3>' +
                     (exhausted ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Out of Stock</span>' : low ? '<span class="inline-flex items-center rounded-full bg-error-container max-md:bg-wp-error-container px-2 py-0.5 text-error max-md:text-wp-error font-label-md text-label-md max-md:text-wp-label">Low Stock</span>' : '') +
                     (item.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">by ' + Owo.escapeHtml(item.logged_by) + '</p>' : '') +
+                    (item.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">edited by ' + Owo.escapeHtml(item.edited_by_name) + '</p>' : '') +
                     '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">QTY: ' + String(item.quantity).padStart(2, '0') + '</p></div>' +
                     '</div>' +
                     '<div class="mt-4 pt-4 border-t border-outline-variant max-md:border-wp-outline-variant grid grid-cols-2">' +
@@ -348,13 +414,55 @@
             });
         }
 
+        function renderServices(services, business) {
+            itemStatsEl.classList.add('hidden');
+            serviceStatsEl.classList.remove('hidden');
+            listEl.innerHTML = '';
+            serviceCountEl.textContent = String(services.length);
+            if (services.length === 0) {
+                listEl.classList.add('hidden');
+                emptyEl.classList.remove('hidden');
+                document.getElementById('invEmptyIcon').textContent = 'design_services';
+                document.getElementById('invEmptyTitle').textContent = 'No services yet';
+                document.getElementById('invEmptyDesc').textContent = 'List the services this business offers so Òwò can suggest their price automatically.';
+                document.getElementById('invEmptyBtnLabel').textContent = 'Add First Service';
+                return;
+            }
+            listEl.classList.remove('hidden');
+            emptyEl.classList.add('hidden');
+
+            services.forEach(function (service) {
+                const card = document.createElement('div');
+                card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant p-stack-md rounded-xl max-md:rounded-wp-lg transition-all hover:shadow-sm cursor-pointer';
+                card.title = 'Tap to edit';
+                const thumb = service.image_url
+                    ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" src="' + Owo.escapeHtml(service.image_url) + '"/>'
+                    : '<div class="w-12 h-12 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[22px]">design_services</span></div>';
+                card.innerHTML =
+                    '<div class="flex justify-between items-start gap-3">' +
+                    thumb +
+                    '<div class="space-y-1 flex-1 min-w-0"><h3 class="font-title-lg text-title-lg max-md:text-wp-title text-primary max-md:text-wp-primary truncate">' + Owo.escapeHtml(service.name) + '</h3>' +
+                    (service.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">by ' + Owo.escapeHtml(service.logged_by) + '</p>' : '') +
+                    (service.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">edited by ' + Owo.escapeHtml(service.edited_by_name) + '</p>' : '') +
+                    '</div><div class="text-right shrink-0"><p class="font-mono-data text-mono-data max-md:text-wp-mono text-primary max-md:text-wp-primary">' + Owo.formatCurrency(service.price, business.currency) + '</p></div>' +
+                    '</div>';
+                card.addEventListener('click', function () { toggleForm(service); });
+                listEl.appendChild(card);
+            });
+        }
+
         async function loadAndRender(business) {
             currentBusiness = business;
+            const isService = business.business_type === 'service';
             const [items] = await Promise.all([
-                Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+                (isService ? Owo.servicesApi.list(business.id) : Owo.inventoryApi.list(business.id)).catch(function () { return []; }),
                 Owo.membersApi.getMine(business.id).then(function (m) { window.__invPermissions = m.permissions; }).catch(function () { window.__invPermissions = null; }),
             ]);
-            renderItems(items, business);
+            if (isService) {
+                renderServices(items, business);
+            } else {
+                renderItems(items, business);
+            }
         }
 
         function showError(msg) {
@@ -366,35 +474,40 @@
             if (submitting) return;
             errorEl.classList.add('hidden');
             const name = document.getElementById('invItemName').value.trim();
-            if (!name) { showError('Please enter an item name.'); return; }
+            const isService = currentBusiness && currentBusiness.business_type === 'service';
+            if (!name) { showError(isService ? 'Please enter a service name.' : 'Please enter an item name.'); return; }
             if (!currentBusiness) { showError('No business selected.'); return; }
             submitting = true;
             try {
                 const editingItem = window.__invEditingItem;
-                const payload = {
-                    business_id: currentBusiness.id,
-                    name: name,
-                    quantity: Owo.numericValue(document.getElementById('invItemQty')),
-                    cost_price: Owo.numericValue(document.getElementById('invItemCost')),
-                    sell_price: Owo.numericValue(document.getElementById('invItemSell')),
-                };
+                const api = isService ? Owo.servicesApi : Owo.inventoryApi;
+                const payload = isService
+                    ? { business_id: currentBusiness.id, name: name, price: Owo.numericValue(document.getElementById('invServicePrice')) }
+                    : {
+                        business_id: currentBusiness.id,
+                        name: name,
+                        quantity: Owo.numericValue(document.getElementById('invItemQty')),
+                        cost_price: Owo.numericValue(document.getElementById('invItemCost')),
+                        sell_price: Owo.numericValue(document.getElementById('invItemSell')),
+                    };
                 let savedItem;
                 if (editingItem) {
-                    const rows = await Owo.inventoryApi.update(currentBusiness.id, editingItem.id, payload);
+                    const rows = await api.update(currentBusiness.id, editingItem.id, payload);
                     savedItem = Array.isArray(rows) ? rows[0] : rows;
                 } else {
-                    const rows = await Owo.inventoryApi.create(payload);
+                    const rows = await api.create(payload);
                     savedItem = Array.isArray(rows) ? rows[0] : rows;
                 }
                 const imageFile = document.getElementById('invItemImageInput').files[0];
                 const itemId = (savedItem && savedItem.id) || (editingItem && editingItem.id);
                 if (imageFile && itemId) {
-                    await Owo.inventoryApi.uploadImage(currentBusiness.id, itemId, imageFile);
+                    await api.uploadImage(currentBusiness.id, itemId, imageFile);
                 }
                 document.getElementById('invItemName').value = '';
                 document.getElementById('invItemQty').value = '0';
                 document.getElementById('invItemCost').value = '';
                 document.getElementById('invItemSell').value = '';
+                document.getElementById('invServicePrice').value = '';
                 window.__invEditingItem = null;
                 toggleForm();
                 await loadAndRender(currentBusiness);
@@ -411,12 +524,18 @@
                 contentEl.classList.add('hidden');
                 return;
             }
+            const isService = business.business_type === 'service';
+            document.title = isService ? 'Òwò - Services' : 'Òwò - Stock';
+            document.getElementById('invHeaderTitle').textContent = isService ? 'Services' : 'Stock';
+            document.getElementById('invPageTitle').textContent = isService ? 'Services' : 'Stock';
+            document.getElementById('invAddBtnLabelMobile').textContent = isService ? 'Add Service' : 'Add Item';
+            document.getElementById('invAddBtnLabelDesktop').textContent = isService ? 'Add Service' : 'Add Item';
             noBusinessEl.classList.add('hidden');
             contentEl.classList.remove('hidden');
             loadAndRender(business);
         }
 
-        Owo.onReady(function (ctx) { showBusinessState(ctx.business); });
+        Owo.onReady(function (ctx) { Owo.hideLoadingScreen(); showBusinessState(ctx.business); });
         Owo.onBusinessChanged(function (ctx) { showBusinessState(ctx.business); });
     })();
     </script>

@@ -1,18 +1,18 @@
-<!-- The branded full-screen overlay: shown when the app is first opened, and
-     again for a business switch. Included on all 5 main app pages (AI,
-     Dashboard, Inventory, Reports, Transactions) plus Auth.html, so it's
-     available wherever a switch can be triggered (the sidebar/drawer on
-     every page). Two different start states, set by the including template:
-       - Auth.html and Dashboard.html (the "/" entry points) set
-         owo_loading_initially_hidden = false (the default) -- rendered
-         already visible in the raw HTML so there's no flash of real content
-         before JS ever runs, exactly like before this was reused for
-         business-switch too.
-       - Every other page sets the "owo_loading_initially_hidden" Jinja
-         variable to true before including this (see AI.html/Inventory.html/
-         Reports.html/Transactions.html) -- it stays invisible until a switch
-         calls Owo.showLoadingScreen(), since those pages are reached by
-         navigating an already-open app, not "opening" it.
+<!-- The branded full-screen overlay: shown on every page's first paint
+     (cold start, a plain nav link between pages, or a business switch).
+     Included on all 5 main app pages (AI, Dashboard, Inventory, Reports,
+     Transactions) plus Auth.html. Visible in the raw HTML by default --
+     none of those templates set owo_loading_initially_hidden -- so there's
+     no flash of stale/default shell content (a nav label, a page title
+     that depends on business_type) before Owo.onReady ever runs; every one
+     of those pages' own onReady handler calls Owo.hideLoadingScreen() as
+     its first line once real data is ready. wa has no SPA-style client
+     routing -- a nav link is a full page reload -- so this overlay showing
+     from first paint is what actually covers that reload, not a JS-driven
+     transition. A page CAN still opt out via
+     {% raw %}{% set owo_loading_initially_hidden = true %}{% endraw %} if a
+     future page has nothing business-type-dependent in its static shell and
+     wants the snappier no-overlay feel; none currently do.
      Layering, back to front: plant.png at 25% opacity, pattern.png tiled on
      top at 40%, the app icon centered over both at full opacity -- same as
      wp's src/components/LoadingScreen.tsx. -->
@@ -39,7 +39,7 @@
   // so a fast resolve never flashes the screen for only a few ms. Mirrors
   // wp's MIN_LOADING_SCREEN_MS / MIN_SWITCH_SCREEN_MS.
   var shownAt = el && el.style.display !== 'none' ? Date.now() : 0;
-  var MIN_MS = 800;
+  var MIN_MS = 1200;
 
   function updateOfflineNote() {
     var note = document.getElementById('owoLoadingOfflineNote');

@@ -18,6 +18,12 @@
       window.location.href = '/login';
       return null;
     }
+    // Cached synchronously so the NEXT page load can look up this user's
+    // last-known active business type before any async call resolves --
+    // see owo-business-switcher.js's getCachedActiveBusinessType, which is
+    // what actually prevents e.g. a service business's Inventory page
+    // briefly showing "Stock" on first paint.
+    try { localStorage.setItem('owo_last_user_id', data.session.user.id); } catch (e) {}
     return data.session;
   }
 
@@ -78,10 +84,13 @@
     list: function (userId) {
       return request('/businesses/' + userId);
     },
-    create: function (userId, name, currency, openingBalance) {
+    create: function (userId, name, currency, openingBalance, businessType) {
       return request('/businesses', {
         method: 'POST',
-        body: JSON.stringify({ user_id: userId, name: name, currency: currency || 'NGN', opening_balance: openingBalance || 0 }),
+        body: JSON.stringify({
+          user_id: userId, name: name, currency: currency || 'NGN', opening_balance: openingBalance || 0,
+          business_type: businessType === 'service' ? 'service' : 'item',
+        }),
       });
     },
     // Not routed through request() -- that helper always forces
@@ -104,8 +113,20 @@
     update: function (businessId, name) {
       return request('/businesses/' + businessId, { method: 'PATCH', body: JSON.stringify({ name: name }) });
     },
+    // No longer an instant delete -- proposes deletion instead (a 3-day
+    // veto window any co-owner can cancel, then a 21-day recoverable
+    // archive, then a real permanent purge). Returns
+    // {ok, status, veto_deadline, export_url, request_id}, kept as `remove`
+    // for the existing call sites' naming since the endpoint itself is
+    // unchanged (DELETE /businesses/{id}) -- only its effect changed.
     remove: function (businessId) {
       return request('/businesses/' + businessId, { method: 'DELETE' });
+    },
+    vetoDelete: function (businessId) {
+      return request('/businesses/' + businessId + '/deletion/veto', { method: 'POST' });
+    },
+    restore: function (businessId) {
+      return request('/businesses/' + businessId + '/deletion/restore', { method: 'POST' });
     },
   };
 
@@ -386,6 +407,36 @@
       formData.append('file', file);
       return authHeaders().then(function (headers) {
         return fetch('/inventory/' + businessId + '/' + itemId + '/image', { method: 'POST', headers: headers, body: formData }).then(function (res) {
+          if (!res.ok) {
+            return res.text().then(function (t) {
+              throw new Error(t || 'Upload failed (' + res.status + ')');
+            });
+          }
+          return res.json();
+        });
+      });
+    },
+  };
+
+  const servicesApi = {
+    list: function (businessId) {
+      return request('/services/' + businessId);
+    },
+    create: function (payload) {
+      return request('/services', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    update: function (businessId, id, payload) {
+      return request('/services/' + businessId + '/' + id, { method: 'PATCH', body: JSON.stringify(payload) });
+    },
+    remove: function (businessId, id) {
+      return request('/services/' + businessId + '/' + id, { method: 'DELETE' });
+    },
+    // Not routed through request() -- see businessApi.uploadLogo's note on why.
+    uploadImage: function (businessId, serviceId, file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      return authHeaders().then(function (headers) {
+        return fetch('/services/' + businessId + '/' + serviceId + '/image', { method: 'POST', headers: headers, body: formData }).then(function (res) {
           if (!res.ok) {
             return res.text().then(function (t) {
               throw new Error(t || 'Upload failed (' + res.status + ')');
@@ -1039,6 +1090,7 @@
     debtsApi: debtsApi,
     recurringSchedulesApi: recurringSchedulesApi,
     inventoryApi: inventoryApi,
+    servicesApi: servicesApi,
     chatApi: chatApi,
     reportsApi: reportsApi,
     encodeNote: encodeNote,
