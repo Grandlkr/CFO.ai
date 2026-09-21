@@ -156,6 +156,26 @@ def encode_note(quantity, unit_price, user_note: str | None = None) -> str:
     return f"{prefix} {user_note}" if user_note else prefix
 
 
+_NOTE_PREFIX_RE = re.compile(r"^\[qty:([\d.]+);unit:([\d.]+)\]\s*(.*)$", re.DOTALL)
+
+
+def decode_note(note: str | None) -> dict:
+    """Inverse of encode_note -- has no Python caller until compute_top_items
+    below (every prior backend reader of `note` just passed it through
+    verbatim; only the frontends ever decoded it). A transaction created
+    outside the manual-entry/chat propose_transaction path (a debt payment,
+    a loan repayment, a recurring schedule fulfillment) never encoded a
+    prefix at all -- decode gracefully falls back to quantity=None rather
+    than erroring, so callers can just skip those rows for anything that
+    needs a real quantity."""
+    if not note:
+        return {"quantity": None, "unit_price": None, "user_note": None}
+    m = _NOTE_PREFIX_RE.match(note)
+    if not m:
+        return {"quantity": None, "unit_price": None, "user_note": note}
+    return {"quantity": float(m.group(1)), "unit_price": float(m.group(2)), "user_note": m.group(3) or None}
+
+
 # ---------------------------------------------------------------------------
 # Inventory matching -- ported from static/owo-app.js (normalizeName /
 # levenshtein / findExactMatch / findNearDuplicate / isLowStock), so the
@@ -317,6 +337,20 @@ async def fetch_inventory(business_id: str) -> list[dict]:
     return rows
 
 
+async def fetch_services(business_id: str) -> list[dict]:
+    # The service-business counterpart to fetch_inventory -- same key/shape
+    # convention (services.py's GET /services shares cache.services_key with
+    # this), no transform.
+    key = cache.services_key(business_id)
+    cached = await cache.get_json(key)
+    if cached is not None:
+        return cached
+    result = supabase.table("services").select("*").eq("business_id", business_id).execute()
+    rows = cast(list[dict], result.data or [])
+    await cache.set_json(key, rows)
+    return rows
+
+
 async def fetch_business_members(business_id: str) -> list[dict]:
     # Hot path now, same reasoning as fetch_business above -- every
     # membership/role check below (user_is_business_member,
@@ -372,8 +406,23 @@ async def user_is_business_member(user_id: str, business_id: str) -> bool:
     business can now have co-owners/staff, all of whom need this to pass for
     ordinary reads/creates. Use user_is_business_owner instead for anything
     that should stay owner-only (delete/rename the business, manage members,
-    correct or remove an existing record)."""
-    return await get_business_member(user_id, business_id) is not None
+    correct or remove an existing record).
+
+    Also false for a non-owner once the business is archived (see
+    migrations/supabase_business_deletion_lifecycle.sql) -- access is
+    revoked at FINALIZATION, never merely at proposal: 'pending_deletion'
+    behaves exactly like 'active' here, staff keep full read/write access
+    for the whole veto window, per the product decision that a deletion in
+    progress must never let one owner unilaterally freeze someone out
+    before the other owners have finished deciding. An owner always still
+    passes even when archived, so they can restore it."""
+    member = await get_business_member(user_id, business_id)
+    if member is None:
+        return False
+    if member.get("role") == "owner":
+        return True
+    business = await fetch_business(business_id)
+    return not (business and business.get("status") == "archived")
 
 
 async def user_is_business_owner(user_id: str, business_id: str) -> bool:
@@ -411,6 +460,12 @@ def effective_permissions(member: dict | None) -> dict[str, bool]:
 
 
 async def member_has_permission(user_id: str, business_id: str, permission: str) -> bool:
+    # Routes through user_is_business_member first so its archived-business
+    # check (access revoked for non-owners once finalized, see that
+    # function's own docstring) applies here too -- effective_permissions
+    # alone has no way to know about business status.
+    if not await user_is_business_member(user_id, business_id):
+        return False
     member = await get_business_member(user_id, business_id)
     return effective_permissions(member).get(permission, False)
 
@@ -432,26 +487,38 @@ async def fetch_profiles(user_ids: list[str | None]) -> dict[str, str]:
 
 
 async def attach_logged_by(business_id: str, rows: list[dict]) -> list[dict]:
-    """Adds a logged_by name field, but ONLY when this business actually has
+    """Adds logged_by (who created the row) and edited_by (who last PATCHed
+    it, if anyone) name fields, but ONLY when this business actually has
     more than one member -- on a solo business there's no "who" question to
-    answer, and the raw created_by uuid is never useful to a caller, so it's
-    stripped either way. Shared by the chat agent's get_transactions/
-    get_inventory tools AND the plain REST GET /transactions, /inventory
-    endpoints (db.py, inventory.py) -- same policy everywhere a row's
+    answer, and the raw created_by/edited_by uuids are never useful to a
+    caller, so both are stripped either way. Shared by the chat agent's
+    get_transactions/get_inventory tools AND the plain REST GET endpoints
+    (db.py, inventory.py, debts.py) -- same policy everywhere a row's
     attribution could be shown, not just in chat.
+
+    edited_by is only meaningful on tables that actually have the column
+    (transactions, inventory_items, debts, recurring_schedules as of
+    migrations/supabase_edit_attribution.sql) -- a row missing the key
+    entirely (e.g. debt_payments, which are never edited, only deleted)
+    just gets no edited_by field, same as if it were never edited.
 
     Mutates and returns the same list -- callers must pass a list nothing
     else still holds a reference to (a fresh Supabase read, or the list
     handed back by cache.get_json, which is always freshly deserialized
     from JSON and never aliased with another caller's copy)."""
     if await business_member_count(business_id) > 1:
-        names = await fetch_profiles([r.get("created_by") for r in rows])
+        ids = [r.get("created_by") for r in rows] + [r.get("edited_by") for r in rows]
+        names = await fetch_profiles(ids)
         for r in rows:
             created_by = r.pop("created_by", None)
             r["logged_by"] = names.get(created_by) if created_by else None
+            if "edited_by" in r:
+                edited_by = r.pop("edited_by", None)
+                r["edited_by_name"] = names.get(edited_by) if edited_by else None
     else:
         for r in rows:
             r.pop("created_by", None)
+            r.pop("edited_by", None)
     return rows
 
 
@@ -782,6 +849,53 @@ def compute_report(
     }
 
 
+def compute_top_items(
+    transactions: list[dict],
+    inventory_items: list[dict],
+    business_type: str,
+    period: str = "monthly",
+    period_start: str | None = None,
+    period_end: str | None = None,
+    limit: int = 10,
+) -> list[dict]:
+    """Revenue/count per item or service name (the transaction's `category`
+    field doubles as both), sorted by revenue descending. Item businesses
+    additionally get cost/margin, computed against inventory.cost_price for
+    whichever category names still resolve to a real inventory item via
+    find_item_match -- exactly the SAME matcher propose_transaction uses, so
+    "top items" agrees with what the app would actually match if you logged
+    a sale under that name today. cost/margin stay None for a row with no
+    resolvable inventory item (deleted since, or never really tracked as
+    stock) rather than faking a cost basis -- and stay None on every row for
+    a service business outright, per the product decision that a service
+    has no per-unit cost basis to decompose at all."""
+    in_period = [t for t in transactions if t["type"] == "sale" and _is_in_period(t["date"], period, period_start, period_end)]
+
+    grouped: dict[str, dict] = {}
+    for t in in_period:
+        row = grouped.setdefault(t["category"], {"name": t["category"], "count": 0, "revenue": 0.0, "_qty": 0.0})
+        row["count"] += 1
+        row["revenue"] += t["amount"]
+        if business_type == "item":
+            decoded = decode_note(t.get("note"))
+            if decoded["quantity"] is not None:
+                row["_qty"] += decoded["quantity"]
+
+    results = []
+    for row in grouped.values():
+        revenue = round(row["revenue"], 2)
+        cost = margin = None
+        if business_type == "item":
+            match, _ = find_item_match(inventory_items, row["name"])
+            if match and match.get("cost_price"):
+                cost = round(match["cost_price"] * row["_qty"], 2)
+                margin = round(revenue - cost, 2)
+        results.append({"name": row["name"], "count": row["count"], "revenue": revenue, "cost": cost, "margin": margin})
+
+    results.sort(key=lambda r: -r["revenue"])
+    return results[:limit]
+
+
 # ---------------------------------------------------------------------------
 # Pending proposals -- in-memory, not a new Supabase table. A proposal only
 # needs to live between "the model prepared it" and "the user tapped confirm
@@ -866,7 +980,8 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
         return {"kind": "inventory_item", "record": created}
 
     if kind == "inventory_adjustment":
-        result = supabase.table("inventory_items").update(payload["changes"]).eq("id", payload["item_id"]).execute()
+        changes = dict(payload["changes"], edited_by=user_id)
+        result = supabase.table("inventory_items").update(changes).eq("id", payload["item_id"]).execute()
         updated = result.data[0] if result.data else None
         await cache.invalidate_business(business_id)
         return {"kind": "inventory_adjustment", "record": updated}
@@ -1079,6 +1194,7 @@ def log_generated_report(
     generated_by: str = "manual",
     period_start: str | None = None,
     period_end: str | None = None,
+    top_items: list[dict] | None = None,
 ) -> dict | None:
     # Explicit bounds (weekly presets and custom ranges, computed client-side
     # from the actual calendar) win over the derived current-period bounds --
@@ -1095,6 +1211,7 @@ def log_generated_report(
         "net_profit": report["net"],
         "income_breakdown": report["income"],
         "expenses_breakdown": report["expenses"],
+        "top_items_breakdown": top_items or [],
         "generated_by": generated_by,
     }
     result = supabase.table("report_history").insert(row).execute()
@@ -1112,7 +1229,7 @@ def log_generated_report(
 # (b) what ai.py's streaming loop inspects to emit a dedicated SSE
 # "proposal" event, detected directly off the ToolMessage.
 # ---------------------------------------------------------------------------
-def build_tools(business_id: str) -> tuple[list, list[dict]]:
+async def build_tools(business_id: str) -> tuple[list, list[dict]]:
     # Shared by every write tool below -- each one APPENDS its prepared
     # action here instead of creating its own proposal immediately. This is
     # what makes "log 3 things in one message" collapse into one
@@ -1122,6 +1239,14 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
     # is called fresh per /chat/stream call), so this never leaks across
     # messages or businesses.
     pending_actions: list[dict] = []
+
+    # Cached read (fetch_business), so this costs a Redis hit, not a fresh
+    # Supabase round trip, in the common case -- cheap enough to do once per
+    # chat turn. A service business gets a materially smaller tool set, not
+    # just inventory tools it's expected to never call: fewer tools is a
+    # real reduction in misuse surface, not just a formality.
+    business = await fetch_business(business_id)
+    business_type = (business or {}).get("business_type", "item")
 
     @tool
     async def get_transactions() -> str:
@@ -1158,20 +1283,40 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
         return json.dumps(items, default=str)
 
     @tool
+    async def get_services() -> str:
+        """Get every service this business offers -- name and price. Call
+        this before answering anything about what services are offered or
+        their prices, or before proposing a transaction for a service whose
+        exact price you're unsure of. This business has no inventory --
+        services aren't stocked, so there's no quantity/low-stock concept
+        here at all."""
+        items = await fetch_services(business_id)
+        items = await attach_logged_by(business_id, items)
+        return json.dumps(items, default=str)
+
+    @tool
     async def get_report(period: str = "monthly", period_start: str = "", period_end: str = "") -> str:
         """Compute a Profit & Loss summary for this business: income and
-        expenses grouped by category, totals, and net profit. period must be
-        'weekly' (the current Mon-Sun week), 'monthly' (default), 'quarterly',
-        or 'custom'. For 'custom', also pass period_start and period_end as
-        'YYYY-MM-DD' dates -- parse them yourself from whatever range the
-        user described (e.g. "March 3rd to March 20th", "last week" ->
-        weekly instead, "since the 1st" -> this month's 1st to today)."""
+        expenses grouped by category, totals, and net profit, plus top_items
+        (revenue/count per item or service sold, highest revenue first --
+        also includes cost/margin per item, but ONLY for an item-based
+        business with that item's cost price on file; None otherwise --
+        never state or estimate a margin figure yourself when it's None).
+        period must be 'weekly' (the current Mon-Sun week), 'monthly'
+        (default), 'quarterly', or 'custom'. For 'custom', also pass
+        period_start and period_end as 'YYYY-MM-DD' dates -- parse them
+        yourself from whatever range the user described (e.g. "March 3rd to
+        March 20th", "last week" -> weekly instead, "since the 1st" -> this
+        month's 1st to today)."""
         if period not in ("weekly", "monthly", "quarterly", "custom"):
             period = "monthly"
         transactions = await fetch_transactions(business_id)
-        return json.dumps(
-            compute_report(transactions, period, period_start or None, period_end or None), default=str
+        report = compute_report(transactions, period, period_start or None, period_end or None)
+        inventory_items = await fetch_inventory(business_id) if business_type == "item" else []
+        report["top_items"] = compute_top_items(
+            transactions, inventory_items, business_type, period, period_start or None, period_end or None
         )
+        return json.dumps(report, default=str)
 
     @tool
     async def propose_transaction(type: str, item_name: str, quantity: float, unit_price: float | None = None, note: str = "") -> str:
@@ -1201,56 +1346,87 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
         if type not in ("sale", "expense"):
             return json.dumps({"type": "error", "message": "type must be 'sale' or 'expense'"})
 
-        inventory = await fetch_inventory(business_id)
-        match, ambiguous = find_item_match(inventory, item_name)
-        if ambiguous:
-            return json.dumps({
-                "type": "error",
-                "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
-                "ambiguous": [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous],
-            })
+        # A service business has no inventory concept at all -- no oversell
+        # check, no stock to decrement/increment. It does still have a
+        # services catalog (name + price) to match against for a default
+        # price, mirroring exactly how the item branch below defaults from
+        # inventory's sell_price/cost_price.
+        if business_type == "service":
+            services_catalog = await fetch_services(business_id)
+            match, ambiguous = find_item_match(services_catalog, item_name)
+            if ambiguous:
+                return json.dumps({
+                    "type": "error",
+                    "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
+                    "ambiguous": [{"name": i["name"], "price": i["price"]} for i in ambiguous],
+                })
 
-        # Overselling beyond what's actually on the shelf is a data-integrity
-        # error, not a judgment call (unlike selling below cost, which stays
-        # a soft warning in propose_transaction's manual-entry mirrors on wa/
-        # wp) -- block it outright rather than queuing an impossible sale.
-        if type == "sale" and match and quantity > (match.get("quantity") or 0):
-            return json.dumps({
-                "type": "error",
-                "message": f"Only {match['quantity']} of '{match['name']}' is in stock, but this would sell {quantity} -- ask the user to adjust the quantity or cancel.",
-                "available_quantity": match["quantity"],
-            })
+            price_source = "given"
+            if unit_price is None:
+                if match:
+                    unit_price = match.get("price") or 0
+                    price_source = "service_default"
+                    if not unit_price:
+                        return json.dumps({
+                            "type": "error",
+                            "message": f"No price was given and '{match['name']}' has no price on file -- ask the user what price to use.",
+                        })
+                else:
+                    return json.dumps({
+                        "type": "error",
+                        "message": f"No price was given for '{item_name}' -- ask the user for a price before calling this again.",
+                    })
+            inventory_effect = None
+        else:
+            inventory = await fetch_inventory(business_id)
+            match, ambiguous = find_item_match(inventory, item_name)
+            if ambiguous:
+                return json.dumps({
+                    "type": "error",
+                    "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
+                    "ambiguous": [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous],
+                })
 
-        price_source = "given"
-        if unit_price is None:
-            if match:
-                unit_price = (match.get("sell_price") if type == "sale" else match.get("cost_price")) or 0
-                price_source = "inventory_default"
-                if not unit_price:
+            # Overselling beyond what's actually on the shelf is a data-integrity
+            # error, not a judgment call (unlike selling below cost, which stays
+            # a soft warning in propose_transaction's manual-entry mirrors on wa/
+            # wp) -- block it outright rather than queuing an impossible sale.
+            if type == "sale" and match and quantity > (match.get("quantity") or 0):
+                return json.dumps({
+                    "type": "error",
+                    "message": f"Only {match['quantity']} of '{match['name']}' is in stock, but this would sell {quantity} -- ask the user to adjust the quantity or cancel.",
+                    "available_quantity": match["quantity"],
+                })
+
+            price_source = "given"
+            if unit_price is None:
+                if match:
+                    unit_price = (match.get("sell_price") if type == "sale" else match.get("cost_price")) or 0
+                    price_source = "inventory_default"
+                    if not unit_price:
+                        field = "sell price" if type == "sale" else "cost price"
+                        return json.dumps({
+                            "type": "error",
+                            "message": f"No price was given and '{match['name']}' has no {field} on file -- ask the user what price to use.",
+                        })
+                else:
                     field = "sell price" if type == "sale" else "cost price"
                     return json.dumps({
                         "type": "error",
-                        "message": f"No price was given and '{match['name']}' has no {field} on file -- ask the user what price to use.",
+                        "message": f"No price was given for new item '{item_name}' -- ask the user for a {field} per unit before calling this again.",
                     })
-            else:
-                field = "sell price" if type == "sale" else "cost price"
-                return json.dumps({
-                    "type": "error",
-                    "message": f"No price was given for new item '{item_name}' -- ask the user for a {field} per unit before calling this again.",
-                })
+
+            inventory_effect = None
+            if type == "sale":
+                if match:
+                    inventory_effect = {"action": "decrement", "item_id": match["id"], "current_qty": match["quantity"]}
+                else:
+                    inventory_effect = {"action": "create"}
+            else:  # expense
+                if match:
+                    inventory_effect = {"action": "increment", "item_id": match["id"], "current_qty": match["quantity"]}
 
         amount = round(quantity * unit_price, 2)
-        inventory_effect: dict | None = None
-
-        if type == "sale":
-            if match:
-                inventory_effect = {"action": "decrement", "item_id": match["id"], "current_qty": match["quantity"]}
-            else:
-                inventory_effect = {"action": "create"}
-        else:  # expense
-            if match:
-                inventory_effect = {"action": "increment", "item_id": match["id"], "current_qty": match["quantity"]}
-
         resolved_name = match["name"] if match else item_name
         payload = {
             "type": type,
@@ -1386,9 +1562,11 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
         resolved_end = period_end or None
         transactions = await fetch_transactions(business_id)
         report = compute_report(transactions, period, resolved_start, resolved_end)
+        inventory_items = await fetch_inventory(business_id) if business_type == "item" else []
+        top_items = compute_top_items(transactions, inventory_items, business_type, period, resolved_start, resolved_end)
         created = log_generated_report(
             business_id, period, report, generated_by="chat",
-            period_start=resolved_start, period_end=resolved_end,
+            period_start=resolved_start, period_end=resolved_end, top_items=top_items,
         )
         if resolved_start and resolved_end:
             fallback_start, fallback_end = resolved_start, resolved_end
@@ -1750,13 +1928,20 @@ def build_tools(business_id: str) -> tuple[list, list[dict]]:
         return json.dumps({"type": "queued", "summary": summary, "warnings": []})
 
     tools = [
-        get_transactions, get_inventory, get_report,
-        propose_transaction, propose_inventory_item, propose_inventory_adjustment,
+        get_transactions, get_report,
+        propose_transaction,
         generate_report, generate_invoice,
         get_debts, get_recurring_schedules,
         propose_credit_sale, propose_credit_purchase, propose_loan,
         propose_debt_payment, propose_recurring_schedule, propose_schedule_fulfillment,
     ]
+    # Not exposed at all for a service business -- there's nothing for these
+    # to ever meaningfully do, and fewer available tools is a real reduction
+    # in misuse surface, not just relying on the model to never call them.
+    if business_type != "service":
+        tools += [get_inventory, propose_inventory_item, propose_inventory_adjustment]
+    else:
+        tools += [get_services]
     return tools, pending_actions
 
 
@@ -1923,7 +2108,7 @@ async def build_agent(business_id: str, exclude_keys: set[str] | None = None):
     mark_key_exhausted() if the call fails with a rate-limit error, and
     `exclude_keys` lets a same-turn retry avoid whichever key(s) already
     just failed (see ai.py's retry loop)."""
-    tools, pending_actions = build_tools(business_id)
+    tools, pending_actions = await build_tools(business_id)
     model, key = await build_model(exclude_keys)
     agent = create_react_agent(model, tools, prompt=_PERSONA_PROMPT + _TOOL_PROTOCOL_PROMPT)
     return agent, pending_actions, key

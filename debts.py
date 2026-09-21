@@ -172,6 +172,7 @@ async def update_debt(business_id: str, debt_id: str, body: DebtUpdate, user_id:
     payload = body.model_dump(mode="json", exclude_unset=True)
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
+    payload["edited_by"] = user_id
     result = supabase.table("debts").update(payload).eq("business_id", business_id).eq("id", debt_id).execute()
     rows = result.data or []
     if not rows:
@@ -316,7 +317,8 @@ async def create_recurring_schedule(body: RecurringScheduleCreate, user_id: str 
 @router.get("/recurring-schedules/{business_id}")
 async def list_recurring_schedules(business_id: str, user_id: str = Depends(get_current_user)):
     await _require_member(user_id, business_id)
-    return await chatlogic.fetch_recurring_schedules(business_id)
+    schedules = await chatlogic.fetch_recurring_schedules(business_id)
+    return await chatlogic.attach_logged_by(business_id, schedules)
 
 
 @router.patch("/recurring-schedules/{business_id}/{schedule_id}")
@@ -325,6 +327,7 @@ async def update_recurring_schedule(business_id: str, schedule_id: str, body: Re
     payload = body.model_dump(mode="json", exclude_unset=True)
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
+    payload["edited_by"] = user_id
     result = supabase.table("recurring_schedules").update(payload).eq("business_id", business_id).eq("id", schedule_id).execute()
     rows = result.data or []
     if not rows:

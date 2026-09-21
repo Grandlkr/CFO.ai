@@ -12,6 +12,7 @@ from debts import router as debts_router
 from inventory import router as inventory_router
 from profile import router as profile_router
 from push import router as push_router
+from services import router as services_router
 from rate_limit import RateLimitMiddleware
 
 app = FastAPI()
@@ -47,6 +48,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(db_router)
 app.include_router(ai_router)
 app.include_router(inventory_router)
+app.include_router(services_router)
 app.include_router(businesses_router)
 app.include_router(profile_router)
 app.include_router(debts_router)

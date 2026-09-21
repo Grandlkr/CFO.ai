@@ -83,6 +83,7 @@ async def update_transaction(business_id: str, transaction_id: str, transaction:
     # the path's business_id is the only one trusted here.
     payload = transaction.model_dump(mode="json", exclude_unset=True)
     payload.pop("business_id", None)
+    payload["edited_by"] = user_id
     result = supabase.table("transactions").update(payload).eq("business_id", business_id).eq("id", transaction_id).execute()
     await cache.invalidate_business(business_id)
     return result.data

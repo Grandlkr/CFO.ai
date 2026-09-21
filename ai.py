@@ -260,6 +260,12 @@ class ReportLogInput(BaseModel):
     net: float
     income_breakdown: list[dict]
     expenses_breakdown: list[dict]
+    # Same shape chatlogic.compute_top_items returns -- the client computes
+    # its own copy for the manual "Export PDF" path (see templates/
+    # Reports.html / reports.tsx), mirroring compute_report's existing
+    # client-side reimplementation. Optional/defaults to [] so an older
+    # frontend build that hasn't picked this up yet doesn't 422.
+    top_items_breakdown: list[dict] = []
     # ISO date strings -- required for "custom" (there's no "current custom
     # range" to derive), optional for weekly/monthly/quarterly where the
     # backend can derive the current period's bounds itself.
@@ -286,5 +292,6 @@ async def log_report(body: ReportLogInput, user_id: str = Depends(get_current_us
         generated_by="manual",
         period_start=body.period_start,
         period_end=body.period_end,
+        top_items=body.top_items_breakdown,
     )
     return created or {}

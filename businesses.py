@@ -1,5 +1,7 @@
+import json
 import os
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -24,6 +26,17 @@ LOGO_BUCKET = "business-logos"
 ALLOWED_LOGO_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2MB, matches the bucket's own file_size_limit
 
+# Private (not public like LOGO_BUCKET) -- an export contains full financial
+# data, so it's only ever reachable via a time-limited signed URL, never a
+# bare public one. Created via the Supabase dashboard, not SQL -- see
+# migrations/supabase_business_deletion_lifecycle.sql's header comment.
+EXPORT_BUCKET = "business-exports"
+# See migrations/supabase_business_deletion_lifecycle.sql for the full
+# lifecycle reasoning (propose -> veto window -> archive -> retention ->
+# purge, lazily advanced -- no scheduler exists in this codebase).
+VETO_WINDOW = timedelta(days=3)
+RETENTION_WINDOW = timedelta(days=21)
+
 # Set once at business creation, never changed after -- the app is priced
 # and reported in this currency for the business's whole lifetime.
 Currency = Literal["NGN", "GHS", "KES", "ZAR", "XOF", "XAF", "RWF"]
@@ -34,6 +47,11 @@ class BusinessCreate(BaseModel):
     name: str
     opening_balance: float = 0
     currency: Currency = "NGN"
+    # Set once at creation, never changed after -- same treatment as
+    # currency. 'item' (sells physical goods, the full inventory/stock
+    # model applies) or 'service' (a salon, repair shop, consultancy --
+    # no stock to track, see chatlogic.build_tools/propose_transaction).
+    business_type: Literal["item", "service"] = "item"
 
 
 @router.post("/businesses")
@@ -60,6 +78,18 @@ async def create_business(business: BusinessCreate, user_id: str = Depends(get_c
     await cache.invalidate_user_businesses(business.user_id)
     return result.data
 
+async def _fetch_user_businesses_fresh(user_id: str) -> list[dict]:
+    # "Businesses this user has access to" -- via membership, not just
+    # businesses.user_id -- so a staff member sees a co-owned business on
+    # their own list too, not only its original creator.
+    membership = supabase.table("business_members").select("business_id").eq("user_id", user_id).execute()
+    business_ids = [row["business_id"] for row in (membership.data or [])]
+    if not business_ids:
+        return []
+    result = supabase.table("businesses").select("*").in_("id", business_ids).order("created_at").execute()
+    return result.data or []
+
+
 @router.get("/businesses/{user_id}")
 async def get_businesses(user_id: str, caller_id: str = Depends(get_current_user)):
     if user_id != caller_id:
@@ -67,18 +97,37 @@ async def get_businesses(user_id: str, caller_id: str = Depends(get_current_user
     key = cache.businesses_list_key(user_id)
     cached = await cache.get_json(key)
     if cached is not None:
-        return cached
-    # "Businesses this user has access to" -- via membership, not just
-    # businesses.user_id -- so a staff member sees a co-owned business on
-    # their own list too, not only its original creator.
-    membership = supabase.table("business_members").select("business_id").eq("user_id", user_id).execute()
-    business_ids = [row["business_id"] for row in (membership.data or [])]
-    if not business_ids:
-        await cache.set_json(key, [])
-        return []
-    result = supabase.table("businesses").select("*").in_("id", business_ids).order("created_at").execute()
-    await cache.set_json(key, result.data)
-    return result.data
+        businesses = cached
+    else:
+        businesses = await _fetch_user_businesses_fresh(user_id)
+        await cache.set_json(key, businesses)
+
+    # Lazy lifecycle check -- no scheduler in this codebase, see
+    # _finalize_if_due's own docstring. If anything actually advanced
+    # (veto window or retention window passed), re-fetch fresh rather than
+    # trying to patch the cached list in place.
+    due = [b for b in businesses if b.get("status") in ("pending_deletion", "archived")]
+    if due:
+        any_changed = False
+        for business in due:
+            if await _finalize_if_due(business):
+                any_changed = True
+        if any_changed:
+            businesses = await _fetch_user_businesses_fresh(user_id)
+            await cache.set_json(key, businesses)
+
+    # Archived stays visible only to an owner (so they can restore it) --
+    # this is just the list-level view; the real access gate for every
+    # data-touching route is chatlogic.user_is_business_member's own
+    # archived-business check.
+    visible = []
+    for business in businesses:
+        if business.get("status") == "archived":
+            member = await chatlogic.get_business_member(user_id, business["id"])
+            if not member or member.get("role") != "owner":
+                continue
+        visible.append(business)
+    return visible
 
 
 @router.post("/businesses/{business_id}/logo")
@@ -152,28 +201,219 @@ def _purge_business_records(business_id: str) -> None:
         pass
 
 
+async def _build_business_export(business_id: str) -> str | None:
+    """A full, non-lossy JSON snapshot of everything scoped to this business
+    -- delivered to every co-owner the instant deletion is even proposed
+    (see delete_business below), independent of whether it's later vetoed,
+    restored, or actually purged. A recovery artifact, not a human-readable
+    report, hence JSON rather than the PDF exports used elsewhere in this
+    app. Returns None (never raises) on any failure -- a failed export must
+    never block the deletion proposal itself, the frontend just won't have
+    a link to show."""
+    try:
+        business = supabase.table("businesses").select("*").eq("id", business_id).execute().data
+        debts = supabase.table("debts").select("*").eq("business_id", business_id).execute().data or []
+        debt_ids = [d["id"] for d in debts]
+        export = {
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "business": business[0] if business else None,
+            "transactions": supabase.table("transactions").select("*").eq("business_id", business_id).execute().data,
+            "inventory_items": supabase.table("inventory_items").select("*").eq("business_id", business_id).execute().data,
+            "debts": debts,
+            "debt_payments": supabase.table("debt_payments").select("*").in_("debt_id", debt_ids).execute().data if debt_ids else [],
+            "counterparties": supabase.table("counterparties").select("*").eq("business_id", business_id).execute().data,
+            "recurring_schedules": supabase.table("recurring_schedules").select("*").eq("business_id", business_id).execute().data,
+            "business_members": supabase.table("business_members").select("*").eq("business_id", business_id).execute().data,
+        }
+        path = f"{business_id}/{uuid.uuid4().hex}.json"
+        supabase.storage.from_(EXPORT_BUCKET).upload(
+            path, json.dumps(export, default=str).encode("utf-8"), {"content-type": "application/json"}
+        )
+        signed = supabase.storage.from_(EXPORT_BUCKET).create_signed_url(path, int(RETENTION_WINDOW.total_seconds()))
+        return signed.get("signedURL") or signed.get("signedUrl")
+    except Exception:
+        return None
+
+
+async def _finalize_if_due(business: dict) -> bool:
+    """Lazily advances a business past its veto/retention deadline once
+    either has actually passed -- there's no scheduler in this codebase
+    (Render's free tier idles down between requests anyway, so a real timer
+    wouldn't reliably fire even if built), so this runs opportunistically
+    wherever a business is read, primarily GET /businesses/{user_id} (every
+    session's most common read). Returns whether anything actually changed;
+    a no-op call (nothing due yet) is cheap and safe to make speculatively."""
+    status = business.get("status")
+    now = datetime.now(timezone.utc)
+
+    if status == "pending_deletion":
+        deadline = business.get("deletion_veto_deadline")
+        if not deadline or datetime.fromisoformat(deadline) > now:
+            return False
+        purge_at = now + RETENTION_WINDOW
+        supabase.table("businesses").update({
+            "status": "archived", "deletion_veto_deadline": None, "deletion_purge_at": purge_at.isoformat(),
+        }).eq("id", business["id"]).execute()
+        supabase.table("business_deletion_requests").update({
+            "status": "archived", "archived_at": now.isoformat(),
+        }).eq("business_id", business["id"]).eq("status", "pending").execute()
+        await cache.invalidate_business(business["id"])
+        members = await chatlogic.fetch_business_members(business["id"])
+        business_name = business.get("name") or "Your business"
+        for member in members:
+            if member.get("role") == "owner":
+                await send_push_to_user(
+                    member["user_id"], "Business archived",
+                    f"{business_name} has been archived and is restorable for the next 21 days.",
+                    {"type": "business_archived", "business_id": business["id"]},
+                )
+            await cache.invalidate_user_businesses(member["user_id"])
+        return True
+
+    if status == "archived":
+        purge_at = business.get("deletion_purge_at")
+        if not purge_at or datetime.fromisoformat(purge_at) > now:
+            return False
+        # The real, final, permanent purge -- reuses the exact same cascade
+        # every other hard-delete path in this file already goes through.
+        # No explicit "mark business_deletion_requests as purged" update
+        # here (confirmed by direct testing, not just reasoned about) --
+        # business_deletion_requests.business_id is ON DELETE CASCADE, so
+        # the request row is gone the instant the businesses row below is
+        # deleted, regardless of write order. Once a business is truly,
+        # permanently gone, there's nothing left for that row to usefully
+        # reference anyway -- the audit trail's job is tracking a deletion
+        # in progress (pending/vetoed/archived/restored) while the business
+        # still exists, not surviving its own subject's permanent removal.
+        members = await chatlogic.fetch_business_members(business["id"])
+        _purge_business_records(business["id"])
+        supabase.table("businesses").delete().eq("id", business["id"]).execute()
+        await cache.invalidate_business(business["id"])
+        await cache.invalidate_business_members(business["id"])
+        for member in members:
+            await cache.invalidate_user_businesses(member["user_id"])
+        return True
+
+    return False
+
+
+@router.post("/businesses/{business_id}/deletion/veto")
+async def veto_business_deletion(business_id: str, user_id: str = Depends(get_current_user)):
+    """Any co-owner (not just whoever proposed it) can cancel a pending
+    deletion within the veto window -- see migrations/supabase_business_
+    deletion_lifecycle.sql."""
+    if not await chatlogic.user_is_business_owner(user_id, business_id):
+        raise HTTPException(status_code=403, detail="Only a business owner can cancel a pending deletion")
+    business = await chatlogic.fetch_business(business_id)
+    if not business or business.get("status") != "pending_deletion":
+        raise HTTPException(status_code=409, detail="No pending deletion to cancel")
+
+    supabase.table("businesses").update({"status": "active", "deletion_veto_deadline": None}).eq("id", business_id).execute()
+    supabase.table("business_deletion_requests").update({
+        "status": "vetoed", "vetoed_by": user_id, "vetoed_at": datetime.now(timezone.utc).isoformat(),
+    }).eq("business_id", business_id).eq("status", "pending").execute()
+    await cache.invalidate_business(business_id)
+
+    members = await chatlogic.fetch_business_members(business_id)
+    business_name = business.get("name") or "The business"
+    for member in members:
+        await send_push_to_user(
+            member["user_id"], "Deletion cancelled", f"{business_name}'s pending deletion was cancelled.",
+            {"type": "business_deletion_cancelled", "business_id": business_id},
+        )
+        await cache.invalidate_user_businesses(member["user_id"])
+    return {"ok": True, "status": "active"}
+
+
+@router.post("/businesses/{business_id}/deletion/restore")
+async def restore_business(business_id: str, user_id: str = Depends(get_current_user)):
+    """Un-archives a business within its retention window -- owner-only,
+    same reasoning as veto above. Worker access is naturally restored the
+    moment status flips back to 'active' (see chatlogic.user_is_business_
+    member's own archived-business check) -- nothing else to undo, since a
+    worker's access/data was never touched at any earlier stage."""
+    if not await chatlogic.user_is_business_owner(user_id, business_id):
+        raise HTTPException(status_code=403, detail="Only a business owner can restore an archived business")
+    business = await chatlogic.fetch_business(business_id)
+    if not business or business.get("status") != "archived":
+        raise HTTPException(status_code=409, detail="This business isn't archived")
+
+    supabase.table("businesses").update({
+        "status": "active", "deletion_veto_deadline": None, "deletion_purge_at": None,
+    }).eq("id", business_id).execute()
+    supabase.table("business_deletion_requests").update({"status": "restored"}).eq("business_id", business_id).eq("status", "archived").execute()
+    await cache.invalidate_business(business_id)
+
+    members = await chatlogic.fetch_business_members(business_id)
+    business_name = business.get("name") or "The business"
+    for member in members:
+        await send_push_to_user(
+            member["user_id"], "Business restored", f"{business_name} has been restored.",
+            {"type": "business_restored", "business_id": business_id},
+        )
+        await cache.invalidate_user_businesses(member["user_id"])
+    return {"ok": True, "status": "active"}
+
+
 @router.delete("/businesses/{business_id}")
 async def delete_business(business_id: str, user_id: str = Depends(get_current_user)):
+    """No longer an instant, single-owner-unilateral purge -- proposes
+    deletion instead: a veto window any co-owner can cancel, then archived
+    (still fully recoverable) for a retention window, then a real permanent
+    purge. See _finalize_if_due for how the lifecycle actually advances."""
     if not await chatlogic.user_is_business_owner(user_id, business_id):
-        raise HTTPException(status_code=403, detail="Only the business owner can do that")
-
-    # Fetched before the delete so every member's own businesses-list cache
-    # can be invalidated too, not just the caller's -- a co-owner/staff
-    # member would otherwise keep seeing this business on their list for up
-    # to CACHE_TTL_SECONDS after the owner deleted it.
-    members = await chatlogic.fetch_business_members(business_id)
-
-    _purge_business_records(business_id)
-
-    result = supabase.table("businesses").delete().eq("id", business_id).execute()
-    rows = result.data or []
-    if not rows:
+        raise HTTPException(status_code=403, detail="Only a business owner can do that")
+    business = await chatlogic.fetch_business(business_id)
+    if not business:
         raise HTTPException(status_code=404, detail="Business not found")
+    if business.get("status", "active") != "active":
+        raise HTTPException(status_code=409, detail="A deletion is already pending, or this business is already archived")
+
+    now = datetime.now(timezone.utc)
+    veto_deadline = now + VETO_WINDOW
+    export_url = await _build_business_export(business_id)
+
+    request_result = supabase.table("business_deletion_requests").insert({
+        "business_id": business_id,
+        "requested_by": user_id,
+        "veto_deadline": veto_deadline.isoformat(),
+        "export_path": export_url,
+    }).execute()
+    request_row = request_result.data[0] if request_result.data else None
+
+    supabase.table("businesses").update({
+        "status": "pending_deletion", "deletion_veto_deadline": veto_deadline.isoformat(),
+    }).eq("id", business_id).execute()
     await cache.invalidate_business(business_id)
-    await cache.invalidate_business_members(business_id)
+
+    # Every co-owner gets the export link and can veto; every staff member
+    # is notified too (per the product decision: notified, never empowered
+    # to block) but gets no export link and no veto endpoint access at all
+    # (chatlogic.user_is_business_owner gates both above).
+    members = await chatlogic.fetch_business_members(business_id)
+    business_name = business.get("name") or "your business"
     for member in members:
+        if member.get("role") == "owner":
+            await send_push_to_user(
+                member["user_id"], "Business deletion requested",
+                f"{business_name} will be archived in 3 days unless an owner cancels it.",
+                {
+                    "type": "business_deletion_requested", "business_id": business_id,
+                    "export_url": export_url, "veto_deadline": veto_deadline.isoformat(),
+                },
+            )
+        else:
+            await send_push_to_user(
+                member["user_id"], "Business deletion requested",
+                f"An owner has requested to delete {business_name}. It will be archived in 3 days.",
+                {"type": "business_deletion_requested", "business_id": business_id},
+            )
         await cache.invalidate_user_businesses(member["user_id"])
-    return {"ok": True}
+
+    return {
+        "ok": True, "status": "pending_deletion", "veto_deadline": veto_deadline.isoformat(),
+        "export_url": export_url, "request_id": request_row["id"] if request_row else None,
+    }
 
 
 class MemberInvite(BaseModel):

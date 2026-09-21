@@ -68,6 +68,9 @@ async def _require_can_edit_records(user_id: str, business_id: str) -> None:
 @router.post("/inventory")
 async def create_inventory(inventory: InventoryCreate, user_id: str = Depends(get_current_user)):
     await _require_member(user_id, inventory.business_id)
+    business = await chatlogic.fetch_business(inventory.business_id)
+    if (business or {}).get("business_type") == "service":
+        raise HTTPException(status_code=400, detail="This business doesn't track inventory")
     payload = inventory.model_dump(mode="json")
     payload["created_by"] = user_id
     result = supabase.table("inventory_items").insert(payload).execute()
@@ -98,6 +101,7 @@ async def update_inventory(business_id: str, inventory_id: str, inventory: Inven
     # path's business_id is the only one trusted here.
     payload = inventory.model_dump(mode="json", exclude_unset=True)
     payload.pop("business_id", None)
+    payload["edited_by"] = user_id
     result = supabase.table("inventory_items").update(payload).eq("business_id", business_id).eq("id", inventory_id).execute()
     await cache.invalidate_business(business_id)
     return result.data
@@ -122,6 +126,9 @@ async def adjust_inventory(business_id: str, inventory_id: str, body: InventoryA
     Member-level, not owner-only: this is the routine stock effect of a
     normal sale/restock, the same thing staff are already allowed to log."""
     await _require_member(user_id, business_id)
+    business = await chatlogic.fetch_business(business_id)
+    if (business or {}).get("business_type") == "service":
+        raise HTTPException(status_code=400, detail="This business doesn't track inventory")
     result = supabase.rpc(
         "adjust_inventory_quantity",
         {"p_business_id": business_id, "p_item_id": inventory_id, "p_delta": body.delta},

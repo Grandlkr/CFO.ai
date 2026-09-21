@@ -104,6 +104,10 @@ def inventory_key(business_id: str) -> str:
     return f"business:{business_id}:inventory"
 
 
+def services_key(business_id: str) -> str:
+    return f"business:{business_id}:services"
+
+
 def chat_history_key(business_id: str, user_id: str) -> str:
     """The GET /chat/history page-load shape only (chatlogic.
     fetch_chat_history_cached) -- NOT the per-turn read inside /chat/stream,
@@ -161,6 +165,7 @@ async def invalidate_business(business_id: str) -> None:
         transactions_raw_key(business_id),
         transactions_chat_key(business_id),
         inventory_key(business_id),
+        services_key(business_id),
     )
 
 
