@@ -37,6 +37,8 @@ export function RecurringScheduleCard({ schedule, currency, onPress }: Props) {
             {FREQUENCY_LABELS[schedule.frequency]}
             {overdue ? ' · Overdue' : ` · Due ${schedule.next_due_date}`}
           </Text>
+          {schedule.logged_by ? <Text style={styles.sub} numberOfLines={1}>by {schedule.logged_by}</Text> : null}
+          {schedule.edited_by_name ? <Text style={styles.sub} numberOfLines={1}>edited by {schedule.edited_by_name}</Text> : null}
         </View>
         <Text style={styles.amount}>{formatCurrency(schedule.amount_per_period, currency)}</Text>
       </View>

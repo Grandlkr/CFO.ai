@@ -27,7 +27,12 @@ export function TransactionCard({ transaction, currency, onPress }: Props) {
   // line) -- it's only ever present on a co-owned business, and adding a
   // whole extra line just for that would break every card's fixed height
   // the moment a second member shows up.
-  const subText = [quantity != null ? `Qty: ${quantity}` : null, userNote, transaction.logged_by ? `by ${transaction.logged_by}` : null]
+  const subText = [
+    quantity != null ? `Qty: ${quantity}` : null,
+    userNote,
+    transaction.logged_by ? `by ${transaction.logged_by}` : null,
+    transaction.edited_by_name ? `edited by ${transaction.edited_by_name}` : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 

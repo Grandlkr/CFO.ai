@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useMyRole } from '../hooks/useMyRole';
 import { colors, radius, spacing, typography } from '../lib/theme';
-import type { Business } from '../types';
+import type { Business, BusinessDeletionResult } from '../types';
 import { Button } from './Button';
 import { ConfirmModal } from './ConfirmModal';
 import { GeometricBadge } from './GeometricBadge';
@@ -18,18 +18,34 @@ interface Props {
   onClose: () => void;
   onRename: (businessId: string, name: string) => Promise<Business>;
   onUpdateLogo: (businessId: string, uri: string, mimeType: string, fileName: string) => Promise<Business>;
-  onDelete: (businessId: string) => Promise<void>;
+  // Deletion is never instant -- see BusinessStatus. onProposeDeletion
+  // leaves the modal open afterward, showing the new pending_deletion
+  // state (the `business` prop is looked up live from the store by the
+  // parent, so it reflects the change on the very next render).
+  onProposeDeletion: (businessId: string) => Promise<BusinessDeletionResult>;
+  onVetoDeletion: (businessId: string) => Promise<void>;
+  onRestore: (businessId: string) => Promise<void>;
+}
+
+function formatDeadline(iso: string | null): string {
+  if (!iso) return 'soon';
+  try {
+    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch {
+    return 'soon';
+  }
 }
 
 // Reached by swiping a business row left in BusinessSwitcherDrawer to reveal
 // its pencil icon (mirrors wa's three-dot menu -> same two operations:
 // rename, delete). Delete goes through ConfirmModal, same as every other
 // destructive/ambiguous decision in this app -- never a silent action.
-export function ManageBusinessModal({ visible, business, onClose, onRename, onUpdateLogo, onDelete }: Props) {
+export function ManageBusinessModal({ visible, business, onClose, onRename, onUpdateLogo, onProposeDeletion, onVetoDeletion, onRestore }: Props) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [dangerBusy, setDangerBusy] = useState(false);
+  const [dangerError, setDangerError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoUri, setLogoUri] = useState<string | null>(null);
@@ -49,6 +65,7 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
       setName(business.name);
       setLogoUri(business.logo_url);
       setError(null);
+      setDangerError(null);
     }
   }, [visible, business]);
 
@@ -102,17 +119,45 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
     }
   }
 
-  async function handleConfirmDelete() {
+  async function handleConfirmProposeDeletion() {
     if (!business) return;
     setConfirmingDelete(false);
-    setDeleting(true);
-    setError(null);
+    setDangerBusy(true);
+    setDangerError(null);
     try {
-      await onDelete(business.id);
-      onClose();
+      await onProposeDeletion(business.id);
+      // Stays open -- `business` re-derives live from the store on the
+      // next render and now shows the pending_deletion state below.
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete business.');
-      setDeleting(false);
+      setDangerError(e instanceof Error ? e.message : 'Could not request deletion.');
+    } finally {
+      setDangerBusy(false);
+    }
+  }
+
+  async function handleVetoDeletion() {
+    if (!business) return;
+    setDangerBusy(true);
+    setDangerError(null);
+    try {
+      await onVetoDeletion(business.id);
+    } catch (e) {
+      setDangerError(e instanceof Error ? e.message : 'Could not cancel the deletion.');
+    } finally {
+      setDangerBusy(false);
+    }
+  }
+
+  async function handleRestore() {
+    if (!business) return;
+    setDangerBusy(true);
+    setDangerError(null);
+    try {
+      await onRestore(business.id);
+    } catch (e) {
+      setDangerError(e instanceof Error ? e.message : 'Could not restore this business.');
+    } finally {
+      setDangerBusy(false);
     }
   }
 
@@ -149,11 +194,11 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
               {error ? <Text style={styles.error}>{error}</Text> : null}
               <View style={styles.row}>
                 <View style={styles.flexField}>
-                  <Button title="Cancel" variant="secondary" onPress={onClose} disabled={saving || deleting} />
+                  <Button title="Cancel" variant="secondary" onPress={onClose} disabled={saving || dangerBusy} />
                 </View>
                 {canManageBusiness ? (
                   <View style={styles.flexField}>
-                    <Button title="Save" onPress={handleSave} loading={saving} disabled={deleting} />
+                    <Button title="Save" onPress={handleSave} loading={saving} disabled={dangerBusy} />
                   </View>
                 ) : null}
               </View>
@@ -163,16 +208,39 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
               {isOwner ? (
                 <>
                   <View style={styles.divider} />
-                  <Text style={styles.deleteHint}>
-                    Deleting a business permanently removes its transactions, inventory, and chat history. This can't be undone.
-                  </Text>
-                  <Button
-                    title="Delete Business"
-                    variant="danger"
-                    onPress={() => setConfirmingDelete(true)}
-                    loading={deleting}
-                    disabled={saving}
-                  />
+                  {business.status === 'pending_deletion' ? (
+                    <>
+                      <Text style={styles.deleteHint}>
+                        Deletion requested — this business will be archived on {formatDeadline(business.deletion_veto_deadline)} unless
+                        it's cancelled. It stays fully usable by everyone until then.
+                      </Text>
+                      <Button title="Cancel Deletion" onPress={handleVetoDeletion} loading={dangerBusy} disabled={saving} />
+                    </>
+                  ) : business.status === 'archived' ? (
+                    <>
+                      <Text style={styles.deleteHint}>
+                        This business is archived and restorable until {formatDeadline(business.deletion_purge_at)}. After that, its
+                        data is permanently deleted.
+                      </Text>
+                      <Button title="Restore Business" onPress={handleRestore} loading={dangerBusy} disabled={saving} />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.deleteHint}>
+                        Deleting a business gives every co-owner a full data export right away, then archives it after a 3-day window
+                        any owner can cancel — it's never removed instantly. Archived data stays recoverable for 21 more days before
+                        permanent deletion.
+                      </Text>
+                      <Button
+                        title="Delete Business"
+                        variant="danger"
+                        onPress={() => setConfirmingDelete(true)}
+                        loading={dangerBusy}
+                        disabled={saving}
+                      />
+                    </>
+                  )}
+                  {dangerError ? <Text style={styles.error}>{dangerError}</Text> : null}
                 </>
               ) : null}
             </ScrollView>
@@ -182,11 +250,11 @@ export function ManageBusinessModal({ visible, business, onClose, onRename, onUp
 
       <ConfirmModal
         visible={confirmingDelete}
-        title="Delete business?"
-        message={`Delete "${business.name}"? This permanently removes its transactions, inventory, and chat history and can't be undone.`}
-        confirmLabel="Delete"
+        title="Request deletion?"
+        message={`Request deletion of "${business.name}"? Every co-owner gets a full data export right away. It archives in 3 days unless an owner cancels, and stays recoverable for 21 more days after that.`}
+        confirmLabel="Request Deletion"
         danger
-        onConfirm={handleConfirmDelete}
+        onConfirm={handleConfirmProposeDeletion}
         onCancel={() => setConfirmingDelete(false)}
       />
     </>

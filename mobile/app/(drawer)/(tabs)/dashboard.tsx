@@ -37,7 +37,9 @@ function monthDelta(thisMonth: number, lastMonth: number, hadLastMonthActivity: 
 }
 
 export default function DashboardScreen() {
-  const { profile } = useBusiness();
+  const { profile, businesses, activeBusinessId } = useBusiness();
+  const activeBusiness = businesses.find((b) => b.id === activeBusinessId) ?? null;
+  const isService = activeBusiness?.business_type === 'service';
   const { firstName } = useProfile();
   const { transactions, inventory, refreshing, isOnline, lastSyncedAt, refresh } = useLedger();
   const { debts, schedules } = useDebts();
@@ -108,7 +110,7 @@ export default function DashboardScreen() {
       transactions.filter((t) => t.type === 'expense' && t.date.slice(0, 10) === key).reduce((s, t) => s + t.amount, 0)
     );
 
-    const lowStock = inventory.filter(isLowStock);
+    const lowStock = isService ? [] : inventory.filter(isLowStock);
     const dueSoon = buildDueSoonItems(debts, schedules);
 
     return {
@@ -125,7 +127,7 @@ export default function DashboardScreen() {
       salesTrend,
       expenseTrend,
     };
-  }, [transactions, inventory, profile, debts, schedules]);
+  }, [transactions, inventory, profile, debts, schedules, isService]);
 
   // Mirrors wa's Dashboard.html: an opening balance alone (no transactions/
   // inventory yet) still counts as "something to show" -- the balance card

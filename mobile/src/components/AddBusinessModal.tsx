@@ -8,7 +8,7 @@ import { inventoryApi } from '../lib/api';
 import { CURRENCIES } from '../lib/currencies';
 import { currencySymbol } from '../lib/format';
 import { colors, radius, spacing, typography } from '../lib/theme';
-import type { Business } from '../types';
+import type { Business, BusinessType } from '../types';
 import { Button } from './Button';
 import { GeometricBadge } from './GeometricBadge';
 import { TextField } from './TextField';
@@ -28,7 +28,7 @@ function newItem(): StartingItem {
 interface Props {
   visible: boolean;
   onClose: () => void;
-  onCreate: (name: string, currency: string, openingBalance: number) => Promise<Business>;
+  onCreate: (name: string, currency: string, openingBalance: number, businessType: BusinessType) => Promise<Business>;
   onUploadLogo: (businessId: string, uri: string, mimeType: string, fileName: string) => Promise<Business>;
 }
 
@@ -39,6 +39,7 @@ interface Props {
 // either doesn't strand the user with (or make them re-submit into) a
 // duplicate business, same reasoning as the web version.
 export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: Props) {
+  const [businessType, setBusinessType] = useState<BusinessType>('item');
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('NGN');
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
@@ -51,6 +52,7 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
   const savingRef = useRef(false);
 
   function reset() {
+    setBusinessType('item');
     setName('');
     setCurrency('NGN');
     setOpeningBalance('');
@@ -99,7 +101,7 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
     setWarning(null);
     try {
       const balance = Number(openingBalance || '0') || 0;
-      const created = await onCreate(trimmed, currency, balance);
+      const created = await onCreate(trimmed, currency, balance, businessType);
 
       const warnings: string[] = [];
       if (logo) {
@@ -110,7 +112,7 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
         }
       }
 
-      const validItems = items.filter((it) => it.name.trim());
+      const validItems = businessType === 'service' ? [] : items.filter((it) => it.name.trim());
       let inventoryFailures = 0;
       for (const it of validItems) {
         try {
@@ -166,6 +168,25 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
             </Pressable>
             <Text style={styles.logoHint}>Business logo (optional)</Text>
 
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>WHAT DOES THIS BUSINESS DO?</Text>
+              <View style={styles.typeRow}>
+                <Pressable
+                  style={[styles.typeChip, businessType === 'item' && styles.typeChipActive]}
+                  onPress={() => setBusinessType('item')}
+                >
+                  <Text style={[styles.typeChipText, businessType === 'item' && styles.typeChipTextActive]}>Sells Items</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.typeChip, businessType === 'service' && styles.typeChipActive]}
+                  onPress={() => setBusinessType('service')}
+                >
+                  <Text style={[styles.typeChipText, businessType === 'service' && styles.typeChipTextActive]}>Offers Services</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.fieldHint}>Can't be changed once the business is created.</Text>
+            </View>
+
             <TextField label="Business Name" value={name} onChangeText={setName} placeholder="e.g. Ada's Fabric Shop" />
 
             <View style={styles.fieldGroup}>
@@ -186,38 +207,42 @@ export function AddBusinessModal({ visible, onClose, onCreate, onUploadLogo }: P
               placeholder="0.00"
             />
 
-            <View style={styles.divider} />
-            <Text style={styles.fieldLabel}>STARTING STOCK (OPTIONAL)</Text>
-            <Text style={styles.fieldHint}>Stock you already have — this won't affect your opening balance.</Text>
+            {businessType === 'item' ? (
+              <>
+                <View style={styles.divider} />
+                <Text style={styles.fieldLabel}>STARTING STOCK (OPTIONAL)</Text>
+                <Text style={styles.fieldHint}>Stock you already have — this won't affect your opening balance.</Text>
 
-            {items.map((it) => (
-              <View key={it.id} style={styles.itemRow}>
-                <View style={styles.itemRowTop}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <TextField label="Item name" value={it.name} onChangeText={(v) => updateItem(it.id, { name: v })} placeholder="e.g. Rice (50kg bag)" />
+                {items.map((it) => (
+                  <View key={it.id} style={styles.itemRow}>
+                    <View style={styles.itemRowTop}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <TextField label="Item name" value={it.name} onChangeText={(v) => updateItem(it.id, { name: v })} placeholder="e.g. Rice (50kg bag)" />
+                      </View>
+                      <Pressable onPress={() => removeItem(it.id)} style={styles.itemRemoveButton} hitSlop={8}>
+                        <MaterialIcons name="delete-outline" size={18} color={colors.error} />
+                      </Pressable>
+                    </View>
+                    <View style={styles.row}>
+                      <View style={styles.flexField}>
+                        <TextField label="Qty" value={it.quantity} onChangeText={(v) => updateItem(it.id, { quantity: v })} keyboardType="numeric" placeholder="0" />
+                      </View>
+                      <View style={styles.flexField}>
+                        <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
+                      </View>
+                      <View style={styles.flexField}>
+                        <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
+                      </View>
+                    </View>
                   </View>
-                  <Pressable onPress={() => removeItem(it.id)} style={styles.itemRemoveButton} hitSlop={8}>
-                    <MaterialIcons name="delete-outline" size={18} color={colors.error} />
-                  </Pressable>
-                </View>
-                <View style={styles.row}>
-                  <View style={styles.flexField}>
-                    <TextField label="Qty" value={it.quantity} onChangeText={(v) => updateItem(it.id, { quantity: v })} keyboardType="numeric" placeholder="0" />
-                  </View>
-                  <View style={styles.flexField}>
-                    <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
-                  </View>
-                  <View style={styles.flexField}>
-                    <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
-                  </View>
-                </View>
-              </View>
-            ))}
+                ))}
 
-            <Pressable style={styles.addItemButton} onPress={() => setItems((prev) => [...prev, newItem()])}>
-              <MaterialIcons name="add" size={18} color={colors.primary} />
-              <Text style={styles.addItemText}>Add item</Text>
-            </Pressable>
+                <Pressable style={styles.addItemButton} onPress={() => setItems((prev) => [...prev, newItem()])}>
+                  <MaterialIcons name="add" size={18} color={colors.primary} />
+                  <Text style={styles.addItemText}>Add item</Text>
+                </Pressable>
+              </>
+            ) : null}
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {warning ? <Text style={styles.warning}>{warning}</Text> : null}
@@ -300,6 +325,18 @@ const styles = StyleSheet.create({
   fieldGroup: { gap: spacing.xs },
   fieldLabel: { ...typography.label, color: colors.onSurfaceVariant, textTransform: 'uppercase' },
   fieldHint: { ...typography.bodySm, color: colors.onSurfaceVariant },
+  typeRow: { flexDirection: 'row', gap: spacing.sm },
+  typeChip: {
+    flex: 1,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    alignItems: 'center',
+  },
+  typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  typeChipText: { ...typography.label, color: colors.primary },
+  typeChipTextActive: { color: colors.onPrimary },
   currencyField: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useBusinessStore } from '../store/businessStore';
-import type { Business, BusinessProfile } from '../types';
+import type { Business, BusinessDeletionResult, BusinessProfile, BusinessType } from '../types';
 
 // Compatibility + convenience hook wrapping the Zustand business store, so
 // most existing screens didn't need to change: `profile` keeps the same
@@ -20,10 +20,12 @@ export function useBusiness(): {
   businesses: Business[];
   activeBusinessId: string | null;
   switchBusiness: (businessId: string) => Promise<void>;
-  addBusiness: (name: string, currency: string, openingBalance: number) => Promise<Business>;
+  addBusiness: (name: string, currency: string, openingBalance: number, businessType: BusinessType) => Promise<Business>;
   renameBusiness: (businessId: string, name: string) => Promise<Business>;
   updateBusinessLogo: (businessId: string, uri: string, mimeType: string, fileName: string) => Promise<Business>;
-  deleteBusiness: (businessId: string) => Promise<void>;
+  proposeBusinessDeletion: (businessId: string) => Promise<BusinessDeletionResult>;
+  vetoBusinessDeletion: (businessId: string) => Promise<void>;
+  restoreBusiness: (businessId: string) => Promise<void>;
 } {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
@@ -58,15 +60,14 @@ export function useBusiness(): {
       if (!userId) return Promise.resolve();
       return store.switchActive(userId, businessId);
     },
-    addBusiness: (name, currency, openingBalance) => {
+    addBusiness: (name, currency, openingBalance, businessType) => {
       if (!userId) throw new Error('Not signed in');
-      return store.createBusiness(userId, name, currency, openingBalance);
+      return store.createBusiness(userId, name, currency, openingBalance, businessType);
     },
     renameBusiness: (businessId, name) => store.renameBusiness(businessId, name),
     updateBusinessLogo: (businessId, uri, mimeType, fileName) => store.updateBusinessLogo(businessId, uri, mimeType, fileName),
-    deleteBusiness: (businessId) => {
-      if (!userId) throw new Error('Not signed in');
-      return store.deleteBusiness(userId, businessId);
-    },
+    proposeBusinessDeletion: (businessId) => store.proposeBusinessDeletion(businessId),
+    vetoBusinessDeletion: (businessId) => store.vetoBusinessDeletion(businessId),
+    restoreBusiness: (businessId) => store.restoreBusiness(businessId),
   };
 }

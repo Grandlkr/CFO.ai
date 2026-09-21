@@ -46,6 +46,7 @@ export function InventoryCard({ item, currency, onPress }: Props) {
           <Text style={styles.qty}>QTY: {String(item.quantity).padStart(2, '0')}</Text>
         </View>
         {item.logged_by ? <Text style={styles.loggedBy}>by {item.logged_by}</Text> : null}
+        {item.edited_by_name ? <Text style={styles.loggedBy}>edited by {item.edited_by_name}</Text> : null}
         <View style={styles.footer}>
           <View>
             <Text style={styles.label}>Cost Price (per unit)</Text>

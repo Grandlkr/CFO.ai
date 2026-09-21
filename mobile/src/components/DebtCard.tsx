@@ -28,6 +28,7 @@ export function DebtCard({ debt, currency, onPress }: Props) {
             {debt.due_date ? ` · Due ${debt.due_date}` : ''}
           </Text>
           {debt.logged_by ? <Text style={styles.sub} numberOfLines={1}>by {debt.logged_by}</Text> : null}
+          {debt.edited_by_name ? <Text style={styles.sub} numberOfLines={1}>edited by {debt.edited_by_name}</Text> : null}
         </View>
         <View style={styles.right}>
           <Text style={[styles.amount, { color: isReceivable ? colors.onTertiaryContainer : colors.error }]}>

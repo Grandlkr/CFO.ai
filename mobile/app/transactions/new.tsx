@@ -8,6 +8,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { useBusiness } from '../../src/hooks/useBusiness';
 import { useConfirmModal } from '../../src/hooks/useConfirmModal';
 import { useLedger } from '../../src/hooks/useLedger';
+import { useServices } from '../../src/hooks/useServices';
 import { formatCurrency } from '../../src/lib/format';
 import { findExactMatch, findNearDuplicate } from '../../src/lib/inventoryMatch';
 import { goBackOrReplace } from '../../src/lib/navigation';
@@ -23,8 +24,11 @@ type EntryOutcome = 'saved' | 'skipped' | 'invalid';
 
 export default function NewTransactionScreen() {
   const { session } = useAuth();
-  const { profile } = useBusiness();
+  const { profile, businesses, activeBusinessId } = useBusiness();
+  const activeBusiness = businesses.find((b) => b.id === activeBusinessId) ?? null;
+  const isService = activeBusiness?.business_type === 'service';
   const { inventory } = useLedger();
+  const { services } = useServices();
   const { confirm, alert, ConfirmComponent } = useConfirmModal();
 
   const [date] = useState(todayIso());
@@ -72,7 +76,7 @@ export default function NewTransactionScreen() {
       return 'invalid';
     }
 
-    const appliesInventory = entry.type === 'sale' || entry.restock;
+    const appliesInventory = !isService && (entry.type === 'sale' || entry.restock);
     let finalItemName = trimmedName;
     let match = findExactMatch(liveInventory, trimmedName);
     let createNew = false;
@@ -172,7 +176,7 @@ export default function NewTransactionScreen() {
       for (const entry of entries) {
         const outcome = await resolveAndSubmitOne(entry, session.user.id, profile.businessId, liveInventory);
         results.push(outcome);
-        if (outcome === 'saved' && (entry.type === 'sale' || entry.restock)) {
+        if (outcome === 'saved' && !isService && (entry.type === 'sale' || entry.restock)) {
           const delta = entry.type === 'sale' ? -Number(entry.quantity) : Number(entry.quantity);
           const name = entry.itemName.trim();
           const existing = liveInventory.find((i) => i.name.trim().toLowerCase() === name.toLowerCase());
@@ -217,7 +221,9 @@ export default function NewTransactionScreen() {
           value={entry}
           index={index}
           inventory={inventory}
+          services={services}
           currency={currency}
+          isService={isService}
           onChange={(patch) => updateEntry(entry.id, patch)}
           onRemove={entries.length > 1 ? () => removeEntry(entry.id) : undefined}
         />

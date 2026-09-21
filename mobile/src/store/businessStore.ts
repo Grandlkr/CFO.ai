@@ -3,7 +3,7 @@ import { businessApi } from '../lib/api';
 import { prefetchLedger } from '../lib/ledgerQuery';
 import { queryClient } from '../lib/queryClient';
 import { activeBusinessStorage, businessMetaStorage } from '../lib/storage';
-import type { Business, BusinessMeta } from '../types';
+import type { Business, BusinessDeletionResult, BusinessMeta, BusinessType } from '../types';
 
 interface BusinessStoreState {
   businesses: Business[];
@@ -32,10 +32,15 @@ interface BusinessStoreState {
   switching: boolean;
   loadForUser: (userId: string) => Promise<void>;
   switchActive: (userId: string, businessId: string) => Promise<void>;
-  createBusiness: (userId: string, name: string, currency: string, openingBalance: number) => Promise<Business>;
+  createBusiness: (userId: string, name: string, currency: string, openingBalance: number, businessType: BusinessType) => Promise<Business>;
   renameBusiness: (businessId: string, name: string) => Promise<Business>;
   updateBusinessLogo: (businessId: string, uri: string, mimeType: string, fileName: string) => Promise<Business>;
-  deleteBusiness: (userId: string, businessId: string) => Promise<void>;
+  // No longer removes the business from the list -- it stays fully usable
+  // (status flips to 'pending_deletion') until the veto window actually
+  // passes. See proposeBusinessDeletion/vetoBusinessDeletion/restoreBusiness.
+  proposeBusinessDeletion: (businessId: string) => Promise<BusinessDeletionResult>;
+  vetoBusinessDeletion: (businessId: string) => Promise<void>;
+  restoreBusiness: (businessId: string) => Promise<void>;
   reset: () => void;
 }
 
@@ -157,8 +162,8 @@ export const useBusinessStore = create<BusinessStoreState>((set, get) => ({
     }
   },
 
-  async createBusiness(userId, name, currency, openingBalance) {
-    const [created] = await businessApi.create(userId, name, currency, openingBalance);
+  async createBusiness(userId, name, currency, openingBalance, businessType) {
+    const [created] = await businessApi.create(userId, name, currency, openingBalance, businessType);
     const meta: BusinessMeta = { currency: created.currency ?? currency, openingBalance: created.opening_balance ?? openingBalance };
     await businessMetaStorage.set(userId, created.id, meta);
     await activeBusinessStorage.set(userId, created.id);
@@ -186,17 +191,36 @@ export const useBusinessStore = create<BusinessStoreState>((set, get) => ({
     return updated;
   },
 
-  async deleteBusiness(userId, businessId) {
-    await businessApi.remove(businessId);
-    const remaining = get().businesses.filter((b) => b.id !== businessId);
-    let nextActiveId = get().activeBusinessId;
-    if (nextActiveId === businessId) {
-      nextActiveId = remaining[0]?.id ?? null;
-      if (nextActiveId) await activeBusinessStorage.set(userId, nextActiveId);
-    }
-    const metaById = { ...get().metaById };
-    delete metaById[businessId];
-    set({ businesses: remaining, activeBusinessId: nextActiveId, metaById });
+  // Patches one business in place by id -- shared by all three lifecycle
+  // actions below, none of which ever remove a business from the list
+  // (that only actually happens once a lazy _finalize_if_due purge runs
+  // server-side and the next loadForUser simply doesn't return it anymore).
+  async proposeBusinessDeletion(businessId) {
+    const result = await businessApi.proposeDelete(businessId);
+    set((state) => ({
+      businesses: state.businesses.map((b) =>
+        b.id === businessId ? { ...b, status: 'pending_deletion', deletion_veto_deadline: result.veto_deadline } : b
+      ),
+    }));
+    return result;
+  },
+
+  async vetoBusinessDeletion(businessId) {
+    await businessApi.vetoDelete(businessId);
+    set((state) => ({
+      businesses: state.businesses.map((b) =>
+        b.id === businessId ? { ...b, status: 'active', deletion_veto_deadline: null } : b
+      ),
+    }));
+  },
+
+  async restoreBusiness(businessId) {
+    await businessApi.restore(businessId);
+    set((state) => ({
+      businesses: state.businesses.map((b) =>
+        b.id === businessId ? { ...b, status: 'active', deletion_veto_deadline: null, deletion_purge_at: null } : b
+      ),
+    }));
   },
 
   reset() {

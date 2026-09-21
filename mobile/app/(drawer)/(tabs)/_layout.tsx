@@ -11,7 +11,9 @@ import { colors, spacing, typography } from '../../../src/lib/theme';
 
 export default function TabsLayout() {
   const { session, loading: authLoading, signOut } = useAuth();
-  const { loading: businessLoading, loadError, retry } = useBusiness();
+  const { loading: businessLoading, loadError, retry, businesses, activeBusinessId } = useBusiness();
+  const activeBusiness = businesses.find((b) => b.id === activeBusinessId) ?? null;
+  const isService = activeBusiness?.business_type === 'service';
   const insets = useSafeAreaInsets();
 
   // A fresh/hard load landing directly on a tabs route (refresh, typed URL,
@@ -106,9 +108,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="inventory"
         options={{
-          title: 'Stock',
+          // Same tab slot and route either way (see inventory.tsx) -- a
+          // service business has no stock to track, so this becomes its
+          // Services catalog (name/price/photo) instead of being hidden.
+          title: isService ? 'Services' : 'Stock',
           header: () => <AppHeader showSwitcher={false} />,
-          tabBarIcon: ({ color, size }) => <MaterialIcons name="inventory-2" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons name={isService ? 'design-services' : 'inventory-2'} size={size} color={color} />
+          ),
         }}
       />
       <Tabs.Screen

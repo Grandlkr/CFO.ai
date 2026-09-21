@@ -10,7 +10,7 @@ import { useBusiness } from '../hooks/useBusiness';
 import { useMyRole } from '../hooks/useMyRole';
 import { accountApi } from '../lib/api';
 import { colors, radius, spacing, typography } from '../lib/theme';
-import type { Business } from '../types';
+import type { BusinessType } from '../types';
 import { AddBusinessModal } from './AddBusinessModal';
 import { ConfirmModal } from './ConfirmModal';
 import { EditProfileModal } from './EditProfileModal';
@@ -23,7 +23,17 @@ import { ManageBusinessModal } from './ManageBusinessModal';
 // react-navigation's drawer already supports edge-swipe-to-open by default).
 export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentProps) {
   const { session, signOut } = useAuth();
-  const { businesses, activeBusinessId, switchBusiness, addBusiness, renameBusiness, updateBusinessLogo, deleteBusiness } = useBusiness();
+  const {
+    businesses,
+    activeBusinessId,
+    switchBusiness,
+    addBusiness,
+    renameBusiness,
+    updateBusinessLogo,
+    proposeBusinessDeletion,
+    vetoBusinessDeletion,
+    restoreBusiness,
+  } = useBusiness();
   const insets = useSafeAreaInsets();
   // Only the active business's role is fetched here -- not one per row --
   // to avoid a chatty N-membership-lookup on every drawer open. Any other
@@ -33,7 +43,13 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
 
   const [adding, setAdding] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
-  const [managingBusiness, setManagingBusiness] = useState<Business | null>(null);
+  // Tracked by id, not the whole object -- looked up fresh from the live
+  // `businesses` array on every render, so a status change from
+  // proposeBusinessDeletion/vetoBusinessDeletion/restoreBusiness (which
+  // update the store, not this local snapshot) is reflected immediately
+  // instead of the modal showing a stale status until it's reopened.
+  const [managingBusinessId, setManagingBusinessId] = useState<string | null>(null);
+  const managingBusiness = businesses.find((b) => b.id === managingBusinessId) ?? null;
   const [confirmingDeleteAccount, setConfirmingDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
@@ -44,8 +60,8 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
     navigation.closeDrawer();
   }
 
-  async function handleCreate(name: string, currency: string, openingBalance: number) {
-    const created = await addBusiness(name, currency, openingBalance);
+  async function handleCreate(name: string, currency: string, openingBalance: number, businessType: BusinessType) {
+    const created = await addBusiness(name, currency, openingBalance, businessType);
     navigation.closeDrawer();
     return created;
   }
@@ -89,7 +105,7 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
                 style={styles.manageAction}
                 onPress={() => {
                   swipeRefs.current[b.id]?.close();
-                  setManagingBusiness(b);
+                  setManagingBusinessId(b.id);
                 }}
               >
                 <MaterialIcons name="edit" size={20} color={colors.onPrimary} />
@@ -122,6 +138,11 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
                   <Text style={[styles.businessName, isActive && styles.businessNameActive]} numberOfLines={1}>
                     {b.name}
                   </Text>
+                  {b.status === 'pending_deletion' || b.status === 'archived' ? (
+                    <View style={styles.statusPill}>
+                      <Text style={styles.statusPillText}>{b.status === 'pending_deletion' ? 'Deletion Pending' : 'Archived'}</Text>
+                    </View>
+                  ) : null}
                   {isActive && activeRole ? (
                     <View style={styles.rolePill}>
                       <Text style={styles.rolePillText}>{activeRole === 'owner' ? 'Owner' : 'Staff'}</Text>
@@ -130,7 +151,7 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
                   {isActive ? <MaterialIcons name="check" size={20} color={colors.primary} /> : null}
                 </Pressable>
                 <Pressable
-                  onPress={() => setManagingBusiness(b)}
+                  onPress={() => setManagingBusinessId(b.id)}
                   style={styles.editButton}
                   hitSlop={8}
                   accessibilityLabel={`Manage ${b.name}`}
@@ -147,10 +168,12 @@ export function BusinessSwitcherDrawer({ navigation }: DrawerContentComponentPro
       <ManageBusinessModal
         visible={managingBusiness !== null}
         business={managingBusiness}
-        onClose={() => setManagingBusiness(null)}
+        onClose={() => setManagingBusinessId(null)}
         onRename={renameBusiness}
         onUpdateLogo={updateBusinessLogo}
-        onDelete={deleteBusiness}
+        onProposeDeletion={proposeBusinessDeletion}
+        onVetoDeletion={vetoBusinessDeletion}
+        onRestore={restoreBusiness}
       />
 
       <Pressable style={styles.addButton} onPress={() => setAdding(true)}>
@@ -246,6 +269,8 @@ const styles = StyleSheet.create({
   businessNameActive: { color: colors.primary, fontWeight: '600' },
   rolePill: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.full, backgroundColor: colors.surfaceContainerLow },
   rolePillText: { ...typography.label, color: colors.onSurfaceVariant },
+  statusPill: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.full, backgroundColor: colors.errorContainer },
+  statusPillText: { ...typography.label, color: colors.onErrorContainer },
   emptyText: { ...typography.bodySm, color: colors.onSurfaceVariant, paddingVertical: spacing.sm },
   addButton: {
     flexDirection: 'row',

@@ -4,7 +4,7 @@ import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { currencySymbol, formatCurrency } from '../lib/format';
 import { findExactMatch, normalizeName } from '../lib/inventoryMatch';
 import { colors, radius, spacing, typography } from '../lib/theme';
-import type { InventoryItem, TransactionType } from '../types';
+import type { InventoryItem, Service, TransactionType } from '../types';
 import { TextField } from './TextField';
 
 export interface TransactionEntryValue {
@@ -33,13 +33,22 @@ interface Props {
   value: TransactionEntryValue;
   index: number;
   inventory: InventoryItem[];
+  // The services catalog -- only read when isService, mirrors inventory's
+  // role for an item business (name/price suggestions, see `suggestions`
+  // below). Defaults to [] so any other, older call site is unaffected.
+  services?: Service[];
   currency: string;
+  // A service business has no inventory concept at all -- no matching, no
+  // restock toggle, no "create this as an inventory item?" prompt upstream
+  // in transactions/new.tsx. Defaults to false so any other, older call
+  // site keeps today's item-business behavior.
+  isService?: boolean;
   onChange: (patch: Partial<TransactionEntryValue>) => void;
   onRemove?: () => void;
 }
 
-export function TransactionEntryForm({ value, index, inventory, currency, onChange, onRemove }: Props) {
-  const exactMatch = useMemo(() => findExactMatch(inventory, value.itemName), [inventory, value.itemName]);
+export function TransactionEntryForm({ value, index, inventory, services = [], currency, isService, onChange, onRemove }: Props) {
+  const exactMatch = useMemo(() => (isService ? null : findExactMatch(inventory, value.itemName)), [inventory, value.itemName, isService]);
 
   // Sliding indicator behind the Sale/Expense labels, same idea as wa's:
   // one element whose position IS the entire "which one is active" signal,
@@ -61,18 +70,22 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
     }).start();
   }, [value.type, slotWidth, indicatorX]);
 
+  // Same catalog-suggestion mechanism either way, just a different source
+  // list -- inventory for an item business, services for a service one.
   const suggestions = useMemo(() => {
     const q = normalizeName(value.itemName);
     if (!q) return [];
-    return inventory.filter((i) => normalizeName(i.name).includes(q) && normalizeName(i.name) !== q).slice(0, 5);
-  }, [inventory, value.itemName]);
+    const source = isService ? services : inventory;
+    return source.filter((i) => normalizeName(i.name).includes(q) && normalizeName(i.name) !== q).slice(0, 5);
+  }, [inventory, services, value.itemName, isService]);
 
   // Expense's "restock" toggle defaults to on only when the typed name
   // already matches an inventory item — typing "Rent" stays a plain expense.
   useEffect(() => {
+    if (isService) return;
     if (value.type === 'expense') onChange({ restock: Boolean(exactMatch) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exactMatch, value.type]);
+  }, [exactMatch, value.type, isService]);
 
   const qtyNum = Number(value.quantity);
   const priceNum = Number(value.unitPrice);
@@ -104,10 +117,10 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
 
       <View style={styles.field}>
         <TextField
-          label="Item / Commodity Name"
+          label={isService ? 'Service Name' : 'Item / Commodity Name'}
           value={value.itemName}
           onChangeText={(v) => onChange({ itemName: v })}
-          placeholder="e.g. Rice (50kg bag)"
+          placeholder={isService ? 'e.g. Haircut' : 'e.g. Rice (50kg bag)'}
         />
         {suggestions.length > 0 ? (
           <View style={styles.suggestions}>
@@ -115,18 +128,24 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
               <Pressable
                 key={s.id}
                 onPress={() => {
-                  // Prefill from the item's own logged price -- a Sale
-                  // suggests its sell price, an Expense (restocking that
-                  // item) suggests its cost price -- staying a plain,
-                  // still-editable value so a one-off different price is
-                  // just a normal edit, not fighting an auto-fill.
-                  const suggestedPrice = value.type === 'sale' ? s.sell_price : s.cost_price;
-                  onChange({ itemName: s.name, ...(suggestedPrice != null ? { unitPrice: String(suggestedPrice) } : {}) });
+                  // Prefill from the catalog's own logged price -- staying a
+                  // plain, still-editable value so a one-off different price
+                  // is just a normal edit, not fighting an auto-fill.
+                  if (isService) {
+                    const price = (s as Service).price;
+                    onChange({ itemName: s.name, ...(price != null ? { unitPrice: String(price) } : {}) });
+                    return;
+                  }
+                  // A Sale suggests the item's sell price, an Expense
+                  // (restocking that item) suggests its cost price.
+                  const item = s as InventoryItem;
+                  const suggestedPrice = value.type === 'sale' ? item.sell_price : item.cost_price;
+                  onChange({ itemName: item.name, ...(suggestedPrice != null ? { unitPrice: String(suggestedPrice) } : {}) });
                 }}
                 style={styles.suggestionRow}
               >
                 <Text style={styles.suggestionText}>{s.name}</Text>
-                <Text style={styles.suggestionSub}>{s.quantity} in stock</Text>
+                <Text style={styles.suggestionSub}>{isService ? formatCurrency((s as Service).price, currency) : `${(s as InventoryItem).quantity} in stock`}</Text>
               </Pressable>
             ))}
           </View>
@@ -154,7 +173,7 @@ export function TransactionEntryForm({ value, index, inventory, currency, onChan
         <Text style={styles.totalValue}>{formatCurrency(total, currency)}</Text>
       </View>
 
-      {value.type === 'expense' ? (
+      {!isService && value.type === 'expense' ? (
         <View style={styles.restockRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.restockLabel}>Restock inventory</Text>

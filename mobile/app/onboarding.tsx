@@ -16,6 +16,7 @@ import { inventoryApi } from '../src/lib/api';
 import { CURRENCIES } from '../src/lib/currencies';
 import { currencySymbol } from '../src/lib/format';
 import { colors, radius, spacing, typography } from '../src/lib/theme';
+import type { BusinessType } from '../src/types';
 
 interface StartingItem {
   id: string;
@@ -37,6 +38,7 @@ function newItem(): StartingItem {
 export default function OnboardingScreen() {
   const { addBusiness, updateBusinessLogo } = useBusiness();
   const insets = useSafeAreaInsets();
+  const [businessType, setBusinessType] = useState<BusinessType>('item');
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('NGN');
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
@@ -86,7 +88,7 @@ export default function OnboardingScreen() {
     }
     setSaving(true);
     try {
-      const created = await addBusiness(name.trim(), currency, balance);
+      const created = await addBusiness(name.trim(), currency, balance, businessType);
 
       // Business creation is the one hard-fail point -- logo upload and
       // starting stock are best-effort so a hiccup in either doesn't strand
@@ -101,7 +103,7 @@ export default function OnboardingScreen() {
         }
       }
 
-      const validItems = items.filter((it) => it.name.trim());
+      const validItems = businessType === 'service' ? [] : items.filter((it) => it.name.trim());
       let inventoryFailures = 0;
       for (const it of validItems) {
         try {
@@ -176,6 +178,25 @@ export default function OnboardingScreen() {
           </Pressable>
           <Text style={styles.logoHint}>Business logo (optional)</Text>
 
+          <View style={{ gap: spacing.xs }}>
+            <Text style={styles.fieldLabel}>WHAT DOES THIS BUSINESS DO?</Text>
+            <View style={styles.row}>
+              <Pressable
+                style={[styles.typeChip, businessType === 'item' && styles.typeChipActive]}
+                onPress={() => setBusinessType('item')}
+              >
+                <Text style={[styles.typeChipText, businessType === 'item' && styles.typeChipTextActive]}>Sells Items</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.typeChip, businessType === 'service' && styles.typeChipActive]}
+                onPress={() => setBusinessType('service')}
+              >
+                <Text style={[styles.typeChipText, businessType === 'service' && styles.typeChipTextActive]}>Offers Services</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.fieldHint}>Can't be changed once the business is created.</Text>
+          </View>
+
           <TextField label="Business Name" value={name} onChangeText={setName} placeholder="e.g. Ada's Provisions Store" />
 
           {/* Currency + opening balance collapsed into one row -- currency
@@ -204,40 +225,42 @@ export default function OnboardingScreen() {
           <Text style={styles.fieldHint}>Currency can't be changed once the business is created.</Text>
         </View>
 
-        <View style={styles.form}>
-          <View style={styles.divider} />
-          <Text style={styles.fieldLabel}>STARTING STOCK (OPTIONAL)</Text>
-          <Text style={styles.fieldHint}>Stock you already have — this won't affect your opening balance.</Text>
+        {businessType === 'item' ? (
+          <View style={styles.form}>
+            <View style={styles.divider} />
+            <Text style={styles.fieldLabel}>STARTING STOCK (OPTIONAL)</Text>
+            <Text style={styles.fieldHint}>Stock you already have — this won't affect your opening balance.</Text>
 
-          {items.map((it) => (
-            <View key={it.id} style={styles.itemRow}>
-              <View style={styles.itemRowTop}>
-                <View style={styles.itemNameField}>
-                  <TextField label="Item name" value={it.name} onChangeText={(v) => updateItem(it.id, { name: v })} placeholder="e.g. Rice (50kg bag)" />
+            {items.map((it) => (
+              <View key={it.id} style={styles.itemRow}>
+                <View style={styles.itemRowTop}>
+                  <View style={styles.itemNameField}>
+                    <TextField label="Item name" value={it.name} onChangeText={(v) => updateItem(it.id, { name: v })} placeholder="e.g. Rice (50kg bag)" />
+                  </View>
+                  <Pressable onPress={() => removeItem(it.id)} style={styles.itemRemoveButton} hitSlop={8}>
+                    <MaterialIcons name="delete-outline" size={18} color={colors.error} />
+                  </Pressable>
                 </View>
-                <Pressable onPress={() => removeItem(it.id)} style={styles.itemRemoveButton} hitSlop={8}>
-                  <MaterialIcons name="delete-outline" size={18} color={colors.error} />
-                </Pressable>
+                <View style={styles.row}>
+                  <View style={styles.flexField}>
+                    <TextField label="Qty" value={it.quantity} onChangeText={(v) => updateItem(it.id, { quantity: v })} keyboardType="numeric" placeholder="0" />
+                  </View>
+                  <View style={styles.flexField}>
+                    <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
+                  </View>
+                  <View style={styles.flexField}>
+                    <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
+                  </View>
+                </View>
               </View>
-              <View style={styles.row}>
-                <View style={styles.flexField}>
-                  <TextField label="Qty" value={it.quantity} onChangeText={(v) => updateItem(it.id, { quantity: v })} keyboardType="numeric" placeholder="0" />
-                </View>
-                <View style={styles.flexField}>
-                  <TextField label="Cost" value={it.costPrice} onChangeText={(v) => updateItem(it.id, { costPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
-                </View>
-                <View style={styles.flexField}>
-                  <TextField label="Sell" value={it.sellPrice} onChangeText={(v) => updateItem(it.id, { sellPrice: v })} keyboardType="decimal-pad" prefix={currencySymbol(currency)} placeholder="0.00" />
-                </View>
-              </View>
-            </View>
-          ))}
+            ))}
 
-          <Pressable style={styles.addItemButton} onPress={() => setItems((prev) => [...prev, newItem()])}>
-            <MaterialIcons name="add" size={18} color={colors.primary} />
-            <Text style={styles.addItemText}>Add item</Text>
-          </Pressable>
-        </View>
+            <Pressable style={styles.addItemButton} onPress={() => setItems((prev) => [...prev, newItem()])}>
+              <MaterialIcons name="add" size={18} color={colors.primary} />
+              <Text style={styles.addItemText}>Add item</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <Card style={styles.explainer}>
           <View style={styles.explainerHeader}>
@@ -245,9 +268,9 @@ export default function OnboardingScreen() {
             <Text style={styles.explainerTitle}>How entries work</Text>
           </View>
           <Text style={styles.explainerText}>
-            Every Sale or Expense you log names an item. A Sale automatically reduces that item's stock in
-            Inventory; a restock Expense automatically increases it. If an item isn't in Inventory yet, or a sale
-            would exceed what's in stock, Òwò always asks you to confirm first — nothing changes silently.
+            {businessType === 'item'
+              ? "Every Sale or Expense you log names an item. A Sale automatically reduces that item's stock in Inventory; a restock Expense automatically increases it. If an item isn't in Inventory yet, or a sale would exceed what's in stock, Òwò always asks you to confirm first — nothing changes silently."
+              : 'Every Sale or Expense you log names the service or cost involved. There\'s no stock to track, so nothing else happens automatically — just a clean record of what came in and went out.'}
           </Text>
         </Card>
 
@@ -332,6 +355,17 @@ const styles = StyleSheet.create({
   balanceFlexField: { flex: 1, minWidth: 0 },
   fieldLabel: { ...typography.label, color: colors.onSurfaceVariant, textTransform: 'uppercase' },
   fieldHint: { ...typography.bodySm, color: colors.onSurfaceVariant },
+  typeChip: {
+    flex: 1,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    alignItems: 'center',
+  },
+  typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  typeChipText: { ...typography.label, color: colors.primary },
+  typeChipTextActive: { color: colors.onPrimary },
   currencyField: {
     flexDirection: 'row',
     alignItems: 'center',

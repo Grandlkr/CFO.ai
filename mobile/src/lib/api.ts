@@ -3,8 +3,10 @@ import { Platform } from 'react-native';
 import { supabase } from './supabase';
 import type {
   Business,
+  BusinessDeletionResult,
   BusinessMember,
   BusinessRole,
+  BusinessType,
   Counterparty,
   Debt,
   DebtDirection,
@@ -17,6 +19,9 @@ import type {
   RecurringFrequency,
   RecurringSchedule,
   ReportHistoryEntry,
+  Service,
+  ServiceCreate,
+  TopItemEntry,
   Transaction,
   TransactionCreate,
   TransactionType,
@@ -237,6 +242,7 @@ export const reportsApi = {
     net: number;
     income_breakdown: { category: string; amount: number }[];
     expenses_breakdown: { category: string; amount: number }[];
+    top_items_breakdown?: TopItemEntry[];
     // ISO date strings -- required for 'custom' (no "current custom range"
     // to derive), optional otherwise (the backend derives the current
     // weekly/monthly/quarterly period's bounds itself if omitted).
@@ -277,16 +283,45 @@ export const inventoryApi = {
   },
 };
 
+// The service-business counterpart to inventoryApi -- same shape, no
+// adjust() (services have no quantity to atomically increment/decrement).
+export const servicesApi = {
+  list: (businessId: string) => request<Service[]>(`/services/${businessId}`),
+  create: (payload: ServiceCreate) =>
+    request<Service[]>('/services', { method: 'POST', body: JSON.stringify(payload) }),
+  update: (businessId: string, id: string, payload: Partial<ServiceCreate>) =>
+    request<Service[]>(`/services/${businessId}/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  remove: (businessId: string, id: string) =>
+    request<Service[]>(`/services/${businessId}/${id}`, { method: 'DELETE' }),
+  uploadImage: async (businessId: string, serviceId: string, uri: string, mimeType: string, fileName: string) => {
+    const form = new FormData();
+    await appendFilePart(form, 'file', uri, mimeType, fileName);
+    return requestForm<Service>(`/services/${businessId}/${serviceId}/image`, form);
+  },
+};
+
 export const businessApi = {
   list: (userId: string) => request<Business[]>(`/businesses/${userId}`),
-  create: (userId: string, name: string, currency?: string, openingBalance?: number) =>
+  create: (userId: string, name: string, currency?: string, openingBalance?: number, businessType?: BusinessType) =>
     request<Business[]>('/businesses', {
       method: 'POST',
-      body: JSON.stringify({ user_id: userId, name, currency: currency ?? 'NGN', opening_balance: openingBalance ?? 0 }),
+      body: JSON.stringify({
+        user_id: userId, name, currency: currency ?? 'NGN', opening_balance: openingBalance ?? 0,
+        business_type: businessType ?? 'item',
+      }),
     }),
   update: (businessId: string, name: string) =>
     request<Business>(`/businesses/${businessId}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
-  remove: (businessId: string) => request<{ ok: boolean }>(`/businesses/${businessId}`, { method: 'DELETE' }),
+  // No longer an instant delete -- proposes deletion instead: a 3-day veto
+  // window any co-owner can cancel, then a 21-day recoverable archive, then
+  // a real permanent purge. The endpoint itself is unchanged (DELETE
+  // /businesses/{id}), only its effect.
+  proposeDelete: (businessId: string) => request<BusinessDeletionResult>(`/businesses/${businessId}`, { method: 'DELETE' }),
+  vetoDelete: (businessId: string) => request<{ ok: boolean; status: 'active' }>(`/businesses/${businessId}/deletion/veto`, { method: 'POST' }),
+  restore: (businessId: string) => request<{ ok: boolean; status: 'active' }>(`/businesses/${businessId}/deletion/restore`, { method: 'POST' }),
   // `uri` is a local file:// (or content://) URI from expo-image-picker on
   // native, or a blob:/data: URI on web -- see appendFilePart's note for why
   // both need different handling (native's FormData takes {uri,name,type}

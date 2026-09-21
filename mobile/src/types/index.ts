@@ -15,6 +15,9 @@ export interface Transaction {
   // one member (see chatlogic.attach_logged_by on the backend); absent
   // entirely on a solo business, never a bare uuid.
   logged_by?: string | null;
+  // Who last PATCHed this row, if anyone -- same conditional presence as
+  // logged_by, null/absent when never edited since edited_by shipped.
+  edited_by_name?: string | null;
 }
 
 export interface TransactionCreate {
@@ -37,6 +40,7 @@ export interface InventoryItem {
   image_url?: string | null;
   // Same conditional-attribution field as Transaction.logged_by above.
   logged_by?: string | null;
+  edited_by_name?: string | null;
 }
 
 export interface InventoryCreate {
@@ -49,20 +53,65 @@ export interface InventoryCreate {
   image_url?: string | null;
 }
 
+// The service-business counterpart to InventoryItem -- no quantity, no
+// cost/sell split, just what's offered and its one price.
+export interface Service {
+  id: string;
+  business_id: string;
+  name: string;
+  price: number;
+  image_url?: string | null;
+  logged_by?: string | null;
+  edited_by_name?: string | null;
+}
+
+export interface ServiceCreate {
+  business_id: string;
+  name: string;
+  price: number;
+  image_url?: string | null;
+}
+
 // A real row from the backend's `businesses` table (see businesses.py).
 // currency/opening_balance/logo_url are real columns, and businesses.py's
 // create endpoint now accepts them (see businessApi.create) -- BusinessMeta
 // below is still what most screens read from day-to-day, but it's seeded
 // from this real row now rather than being the only source of truth.
+export type BusinessType = 'item' | 'service';
+
+// 'pending_deletion' behaves exactly like 'active' for access purposes
+// (staff keep full read/write) -- access is only ever revoked once
+// 'archived' actually finalizes, and only for non-owners. See
+// migrations/supabase_business_deletion_lifecycle.sql and chatlogic.
+// user_is_business_member's own docstring.
+export type BusinessStatus = 'active' | 'pending_deletion' | 'archived';
+
 export interface Business {
   id: string;
   user_id: string;
   name: string;
   currency: string;
   opening_balance: number;
+  // Set once at creation, never changed after -- same treatment as
+  // currency. 'service' hides Inventory/Stock and the Low Stock card, and
+  // the chat agent gets no inventory tools at all for it.
+  business_type: BusinessType;
+  status: BusinessStatus;
+  deletion_veto_deadline: string | null;
+  deletion_purge_at: string | null;
   logo_url: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// Returned by businessApi.proposeDelete -- deletion is never instant, see
+// BusinessStatus above.
+export interface BusinessDeletionResult {
+  ok: boolean;
+  status: 'pending_deletion';
+  veto_deadline: string;
+  export_url: string | null;
+  request_id: string | null;
 }
 
 // Local-only until businesses.py's create endpoint accepts currency/opening
@@ -153,6 +202,7 @@ export interface Debt {
   description: string | null;
   created_at: string;
   logged_by?: string | null;
+  edited_by_name?: string | null;
 }
 
 export interface DebtPayment {
@@ -183,6 +233,8 @@ export interface RecurringSchedule {
   end_date: string | null;
   active: boolean;
   created_at: string;
+  logged_by?: string | null;
+  edited_by_name?: string | null;
 }
 
 export interface DashboardInsight {
@@ -294,6 +346,18 @@ export interface ReportHistoryEntry {
   net_profit: number;
   income_breakdown: { category: string; amount: number }[];
   expenses_breakdown: { category: string; amount: number }[];
+  top_items_breakdown: TopItemEntry[];
   generated_by: 'manual' | 'chat';
   generated_at: string;
+}
+
+// Mirrors chatlogic.compute_top_items's shape exactly -- cost/margin are
+// only ever populated for an item-based business with that item's cost
+// price on file, null otherwise (never faked, see business_type on Business).
+export interface TopItemEntry {
+  name: string;
+  count: number;
+  revenue: number;
+  cost: number | null;
+  margin: number | null;
 }

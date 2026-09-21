@@ -5,14 +5,27 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 import { EmptyState } from '../../../src/components/EmptyState';
 import { InventoryCard } from '../../../src/components/InventoryCard';
 import { OfflineBanner } from '../../../src/components/OfflineBanner';
+import { ServiceCard } from '../../../src/components/ServiceCard';
 import { StatCard } from '../../../src/components/StatCard';
 import { useBusiness } from '../../../src/hooks/useBusiness';
 import { useLedger } from '../../../src/hooks/useLedger';
+import { useServices } from '../../../src/hooks/useServices';
 import { formatCurrency } from '../../../src/lib/format';
 import { isLowStock } from '../../../src/lib/inventoryMatch';
 import { colors, radius, spacing, typography } from '../../../src/lib/theme';
 
+// Same tab slot/route for both business types -- see (tabs)/_layout.tsx.
+// A service business has nothing to track here, so this renders its
+// Services catalog (name/price/photo) instead of Stock.
 export default function InventoryScreen() {
+  const { profile, businesses, activeBusinessId } = useBusiness();
+  const activeBusiness = businesses.find((b) => b.id === activeBusinessId) ?? null;
+  const isService = activeBusiness?.business_type === 'service';
+
+  return isService ? <ServicesContent /> : <StockContent />;
+}
+
+function StockContent() {
   const { profile } = useBusiness();
   const { inventory, refreshing, isOnline, lastSyncedAt, refresh } = useLedger();
   const currency = profile?.currency ?? 'NGN';
@@ -63,6 +76,51 @@ export default function InventoryScreen() {
           }
           renderItem={({ item }) => (
             <InventoryCard item={item} currency={currency} onPress={() => router.push(`/inventory/new?id=${item.id}`)} />
+          )}
+        />
+      )}
+    </View>
+  );
+}
+
+function ServicesContent() {
+  const { profile } = useBusiness();
+  const { services, refreshing, refresh } = useServices();
+  const currency = profile?.currency ?? 'NGN';
+
+  return (
+    <View style={styles.flex}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Services</Text>
+        <Pressable style={styles.addButton} onPress={() => router.push('/inventory/new')}>
+          <MaterialIcons name="add" size={18} color={colors.onPrimary} />
+          <Text style={styles.addButtonText}>Add Service</Text>
+        </Pressable>
+      </View>
+
+      {!profile ? (
+        <EmptyState icon="storefront" title="Add your first business" message="Switch or add a business to start listing services." />
+      ) : services.length === 0 ? (
+        <EmptyState
+          icon="design-services"
+          title="No services yet"
+          message="List the services this business offers so Òwò can suggest their price automatically."
+          actionLabel="Add First Service"
+          onAction={() => router.push('/inventory/new')}
+        />
+      ) : (
+        <FlatList
+          data={services}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.list}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh()} />}
+          ListHeaderComponent={
+            <View style={styles.statsRow}>
+              <StatCard label="Total Services" value={String(services.length)} icon="design-services" />
+            </View>
+          }
+          renderItem={({ item }) => (
+            <ServiceCard service={item} currency={currency} onPress={() => router.push(`/inventory/new?id=${item.id}`)} />
           )}
         />
       )}

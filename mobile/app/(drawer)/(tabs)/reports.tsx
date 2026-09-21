@@ -12,10 +12,12 @@ import { useBusiness } from '../../../src/hooks/useBusiness';
 import { useLedger } from '../../../src/hooks/useLedger';
 import { reportsApi } from '../../../src/lib/api';
 import { formatCurrency } from '../../../src/lib/format';
+import { findExactMatch } from '../../../src/lib/inventoryMatch';
 import { notifyReportReady } from '../../../src/lib/notify';
 import { colors, radius, spacing, typography } from '../../../src/lib/theme';
+import { decodeNote } from '../../../src/lib/txNote';
 import { useToastStore } from '../../../src/store/toastStore';
-import type { ReportHistoryEntry } from '../../../src/types';
+import type { InventoryItem, ReportHistoryEntry, TopItemEntry } from '../../../src/types';
 
 type Period = 'weekly' | 'monthly' | 'quarterly' | 'custom';
 
@@ -81,9 +83,50 @@ function periodHeading(period: Period, bounds: { start: Date; end: Date } | null
   return bounds ? `${fmtDate(bounds.start)} – ${fmtDate(bounds.end)}` : 'Custom Range';
 }
 
+// Mirrors chatlogic.compute_top_items exactly -- same grouping-by-category,
+// same "only an item business with a resolvable inventory cost_price gets
+// cost/margin, never faked otherwise" rule. Plain exact-name match, not the
+// full ambiguous-match resolution writes need -- fine for a read-only cost
+// lookup: no confident match just means no margin shown.
+function computeTopItems(
+  transactions: { type: string; date: string; category: string; amount: number; note: string | null }[],
+  bounds: { start: Date; end: Date } | null,
+  inventory: InventoryItem[],
+  isItemBusiness: boolean
+): TopItemEntry[] {
+  const inPeriod = transactions.filter((t) => t.type === 'sale' && isInPeriod(t.date, bounds));
+  const grouped = new Map<string, { count: number; revenue: number; qty: number }>();
+  for (const t of inPeriod) {
+    const row = grouped.get(t.category) ?? { count: 0, revenue: 0, qty: 0 };
+    row.count += 1;
+    row.revenue += t.amount;
+    if (isItemBusiness) {
+      const decoded = decodeNote(t.note);
+      if (decoded.quantity != null) row.qty += decoded.quantity;
+    }
+    grouped.set(t.category, row);
+  }
+  const results: TopItemEntry[] = Array.from(grouped.entries()).map(([name, row]) => {
+    let cost: number | null = null;
+    let margin: number | null = null;
+    if (isItemBusiness) {
+      const match = findExactMatch(inventory, name);
+      if (match && match.cost_price) {
+        cost = Math.round(match.cost_price * row.qty * 100) / 100;
+        margin = Math.round((row.revenue - cost) * 100) / 100;
+      }
+    }
+    return { name, count: row.count, revenue: Math.round(row.revenue * 100) / 100, cost, margin };
+  });
+  results.sort((a, b) => b.revenue - a.revenue);
+  return results.slice(0, 10);
+}
+
 export default function ReportsScreen() {
-  const { profile } = useBusiness();
-  const { transactions, isOnline, lastSyncedAt } = useLedger();
+  const { profile, businesses, activeBusinessId } = useBusiness();
+  const activeBusiness = businesses.find((b) => b.id === activeBusinessId) ?? null;
+  const isItemBusiness = activeBusiness?.business_type !== 'service';
+  const { transactions, inventory, isOnline, lastSyncedAt } = useLedger();
   const [period, setPeriod] = useState<Period>('monthly');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -118,6 +161,11 @@ export default function ReportsScreen() {
     return { income, expenses, totalIncome, totalExpenses, net: totalIncome - totalExpenses };
   }, [transactions, bounds]);
 
+  const topItems = useMemo(
+    () => computeTopItems(transactions, bounds, inventory, isItemBusiness),
+    [transactions, bounds, inventory, isItemBusiness]
+  );
+
   const isEmpty = transactions.length === 0;
 
   async function handleExport() {
@@ -135,6 +183,8 @@ export default function ReportsScreen() {
         currency,
         periodLabel: label,
         report,
+        topItems,
+        isItemBusiness,
       });
       if (Platform.OS === 'web') {
         // expo-print's web implementation just opens the browser's print
@@ -160,6 +210,7 @@ export default function ReportsScreen() {
           net: report.net,
           income_breakdown: report.income.map(([category, amount]) => ({ category, amount })),
           expenses_breakdown: report.expenses.map(([category, amount]) => ({ category, amount })),
+          top_items_breakdown: topItems,
           period_start: bounds ? isoDate(bounds.start) : undefined,
           period_end: bounds ? isoDate(bounds.end) : undefined,
         });
@@ -194,7 +245,14 @@ export default function ReportsScreen() {
         totalExpenses: entry.total_expenses,
         net: entry.net_profit,
       };
-      const html = buildReportHtml({ businessName: profile.name, currency, periodLabel: entry.period_label, report: historyReport });
+      const html = buildReportHtml({
+        businessName: profile.name,
+        currency,
+        periodLabel: entry.period_label,
+        report: historyReport,
+        topItems: entry.top_items_breakdown || [],
+        isItemBusiness,
+      });
       if (Platform.OS === 'web') {
         await Print.printToFileAsync({ html });
       } else {
@@ -263,6 +321,7 @@ export default function ReportsScreen() {
           <Card style={styles.reportCard}>
             <Section title="Sales" tint={colors.onTertiaryContainer} rows={report.income} currency={currency} total={report.totalIncome} totalLabel="Total Sales" />
             <Section title="Expenses" tint={colors.error} rows={report.expenses} currency={currency} total={report.totalExpenses} totalLabel="Total Expenses" />
+            <TopItemsSection title={isItemBusiness ? 'Top Items' : 'Top Services'} items={topItems} currency={currency} />
             <View style={styles.netBox}>
               {/* flex: 1 is load-bearing -- RN's default flexShrink is 0
                   (unlike web CSS's 1), so without this a large net-profit
@@ -364,19 +423,57 @@ function Section({
   );
 }
 
+function TopItemsSection({ title, items, currency }: { title: string; items: TopItemEntry[]; currency: string }) {
+  return (
+    <View style={styles.section}>
+      <Text style={[styles.sectionTitle, { color: colors.secondary }]}>{title}</Text>
+      {items.length === 0 ? (
+        <Text style={styles.emptyRow}>Nothing sold this period.</Text>
+      ) : (
+        items.map((item, i) => (
+          <View key={item.name + i} style={styles.row}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.rowLabel}>{item.name}</Text>
+              <Text style={styles.topItemCount}>{item.count} {item.count === 1 ? 'sale' : 'sales'}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.rowValue}>{formatCurrency(item.revenue, currency)}</Text>
+              {item.margin != null ? (
+                <Text style={[styles.topItemMargin, { color: item.margin >= 0 ? colors.onTertiaryContainer : colors.error }]}>
+                  {item.margin >= 0 ? 'Margin ' : 'Loss '}{formatCurrency(Math.abs(item.margin), currency)}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
 function buildReportHtml({
   businessName,
   currency,
   periodLabel,
   report,
+  topItems,
+  isItemBusiness,
 }: {
   businessName: string;
   currency: string;
   periodLabel: string;
   report: { income: [string, number][]; expenses: [string, number][]; totalIncome: number; totalExpenses: number; net: number };
+  topItems: TopItemEntry[];
+  isItemBusiness: boolean;
 }): string {
   const rows = (items: [string, number][]) =>
     items.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td style="text-align:right">${formatCurrency(v, currency)}</td></tr>`).join('');
+  const topItemRows = topItems
+    .map((item) => {
+      const marginLabel = item.margin != null ? ` (margin ${formatCurrency(item.margin, currency)})` : '';
+      return `<tr><td>${escapeHtml(item.name)} (${item.count} ${item.count === 1 ? 'sale' : 'sales'})</td><td style="text-align:right">${formatCurrency(item.revenue, currency)}${escapeHtml(marginLabel)}</td></tr>`;
+    })
+    .join('');
   return `
     <html>
       <head><meta charset="utf-8" /><style>
@@ -395,6 +492,8 @@ function buildReportHtml({
         <h2>Expenses</h2>
         <table>${rows(report.expenses)}</table>
         <p><strong>Total Expenses: ${formatCurrency(report.totalExpenses, currency)}</strong></p>
+        <h2>${isItemBusiness ? 'Top Items' : 'Top Services'}</h2>
+        <table>${topItemRows || '<tr><td>Nothing sold this period.</td><td></td></tr>'}</table>
         <div class="net">Net Profit: ${formatCurrency(report.net, currency)}</div>
       </body>
     </html>
@@ -445,6 +544,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingBottom: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant },
   rowLabel: { ...typography.bodySm, color: colors.onSurfaceVariant },
   rowValue: { ...typography.mono, color: colors.primary },
+  topItemCount: { ...typography.label, color: colors.onSurfaceVariant },
+  topItemMargin: { ...typography.label },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: spacing.xs },
   totalLabel: { ...typography.title, color: colors.primary },
   totalValue: { ...typography.headlineSm, color: colors.primary },
