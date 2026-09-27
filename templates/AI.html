@@ -98,7 +98,7 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=16"></script>
+<script src="/static/owo-app.js?v=18"></script>
 <script src="/static/owo-business-switcher.js?v=22"></script>
 <!-- Main Content Canvas -->
 <main class="flex-grow overflow-y-auto px-margin-mobile py-stack-lg scroll-smooth relative" id="chat-container">
@@ -484,12 +484,24 @@
             onError: function (msg) {
                 showThinking(false);
                 clearStreamingBubble();
-                messages = messages.concat([{
-                    id: 'err-' + Date.now(), role: 'ai',
-                    text: "Sorry, I couldn't reach Òwò's brain just now. Please try again.",
-                    createdAt: new Date().toISOString(),
-                }]);
-                renderMessages();
+                // The user's own turn never actually made it (nothing was
+                // persisted server-side either -- append_chat_message runs
+                // inside the same request that failed) -- pulling the
+                // optimistic bubble back out and giving the typed text back
+                // to the box is what actually lets them retry/edit, instead
+                // of it sitting in history looking sent while nothing
+                // happened. A toast carries the failure now instead of an
+                // AI-bubble reply, which would otherwise look like an
+                // answer to a message no longer visible above it.
+                messages = messages.filter(function (m) { return m.id !== userMessage.id; });
+                userInput.value = text;
+                userInput.style.height = '';
+                userInput.style.height = userInput.scrollHeight + 'px';
+                // Not just renderMessages() -- if that failed message was
+                // the very first one, this correctly falls back to the
+                // empty/welcome state instead of showing a blank list.
+                updateVisibleState();
+                Owo.showToast("Couldn't reach Òwò -- your message is back in the box, try again.", 'error');
             },
             onDone: function () {
                 showThinking(false);
@@ -539,6 +551,7 @@
         currentBusiness = business;
         var results = await Promise.all([
             Owo.chatApi.history(business.id, { signal: signal }).catch(function () { return []; }),
+            Owo.chatApi.pending(business.id, { signal: signal }).catch(function () { return null; }),
             Owo.transactionsApi.list(business.id, { signal: signal }).catch(function () { return []; }),
             Owo.inventoryApi.list(business.id, { signal: signal }).catch(function () { return []; }),
         ]);
@@ -548,15 +561,19 @@
         // Server-persisted history (chat_messages), replacing the old
         // per-device localStorage copy -- same conversation now follows the
         // business across devices/reinstalls instead of staying local.
-        // Any proposal card from a previous session doesn't survive a reload
-        // (proposals are intentionally in-memory-only, not persisted) -- the
-        // AI's own reply describing what it proposed is still in the
-        // history, the user just needs to re-ask for a fresh confirm card.
         messages = results[0].map(function (row) {
             return { id: row.id, role: row.role === 'user' ? 'user' : 'ai', text: row.content, createdAt: row.created_at };
         });
-        currentTransactions = results[1];
-        currentInventory = results[2];
+        // Restores the confirm/cancel card if one was left unresolved --
+        // still lost on a server restart or past the 30-min TTL (see
+        // chatlogic.get_pending_proposal_for_user), just not merely by
+        // leaving /chat and coming back within that window anymore.
+        var pending = results[1];
+        if (pending) {
+            messages.push({ id: pending.proposal_id, kind: 'proposal', proposalId: pending.proposal_id, items: pending.items || [], resolved: null });
+        }
+        currentTransactions = results[2];
+        currentInventory = results[3];
         updateVisibleState();
     }
 

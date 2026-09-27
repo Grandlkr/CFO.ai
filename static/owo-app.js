@@ -375,6 +375,13 @@
     history: function (businessId, options) {
       return request('/chat/history/' + businessId, options);
     },
+    // The caller's own still-unresolved proposal for this business, if any
+    // -- null if there isn't one. Called alongside history() on page load
+    // so a confirm/cancel card survives leaving /chat and coming back, see
+    // ai.py's own route docstring for the exact scope.
+    pending: function (businessId, options) {
+      return request('/chat/pending/' + businessId, options);
+    },
     stream: streamChat,
     streamInsight: streamInsight,
     confirmProposal: function (proposalId) {
@@ -475,6 +482,15 @@
     const m = note.match(NOTE_PREFIX_RE);
     if (!m) return { quantity: null, unitPrice: null, userNote: note };
     return { quantity: Number(m[1]), unitPrice: Number(m[2]), userNote: note.slice(m[0].length) };
+  }
+
+  // A short, stable, user-facing reference for a transaction -- mirrors
+  // chatlogic.short_transaction_id exactly (see its own docstring for why
+  // this isn't a sequential/positional number). Shown next to a
+  // transaction so a chat citation like "TXN-8C473A59" can actually be
+  // found and verified against the real ledger, not just trusted blindly.
+  function shortTransactionId(id) {
+    return 'TXN-' + id.split('-')[0].toUpperCase();
   }
 
   // -- Inventory matching ------------------------------------------------
@@ -1098,6 +1114,7 @@
     reportsApi: reportsApi,
     encodeNote: encodeNote,
     decodeNote: decodeNote,
+    shortTransactionId: shortTransactionId,
     LOW_STOCK_THRESHOLD: LOW_STOCK_THRESHOLD,
     DUE_SOON_THRESHOLD_DAYS: DUE_SOON_THRESHOLD_DAYS,
     buildDueSoonItems: buildDueSoonItems,

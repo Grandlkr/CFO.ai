@@ -81,7 +81,7 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=16"></script>
+<script src="/static/owo-app.js?v=18"></script>
 <script src="/static/owo-business-switcher.js?v=22"></script>
 <!-- Main Content -->
 <main class="flex-grow w-full max-w-container-max-width mx-auto px-margin-mobile py-stack-md pb-24 md:pb-8 md:max-w-6xl md:px-12 md:py-8">
@@ -790,6 +790,7 @@
                 (decoded.userNote ? '<p class="font-body-md text-body-md max-md:text-wp-body-sm text-on-surface-variant max-md:text-wp-on-surface-variant truncate">' + Owo.escapeHtml(decoded.userNote) + '</p>' : '') +
                 (t.logged_by ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">by ' + Owo.escapeHtml(t.logged_by) + '</p>' : '') +
                 (t.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">edited by ' + Owo.escapeHtml(t.edited_by_name) + '</p>' : '') +
+                '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">' + Owo.shortTransactionId(t.id) + '</p>' +
                 '</div></div>' +
                 '<div class="text-right shrink-0"><p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p></div>' +
                 '</div>';
