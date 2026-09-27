@@ -154,6 +154,17 @@ def businesses_list_key(user_id: str) -> str:
     return f"user:{user_id}:businesses"
 
 
+def profile_name_key(user_id: str) -> str:
+    """A user's display name (profiles.full_name) -- backs chatlogic.
+    fetch_profiles, which turns a transaction/inventory row's created_by/
+    edited_by uuid into a name for multi-member businesses' logged_by/
+    edited_by_name fields. Keyed by user account, not by business: the same
+    name applies on every business that user is a member of, and this is
+    looked up on nearly every get_transactions/get_inventory chat-tool call
+    on a multi-member business, not just once per page load."""
+    return f"user:{user_id}:profile_name"
+
+
 async def invalidate_business(business_id: str) -> None:
     """Call after any write to a business's own row, or its transactions or
     inventory rows -- clears all of it rather than requiring callers to know
@@ -196,3 +207,10 @@ async def invalidate_debts(business_id: str) -> None:
 
 async def invalidate_recurring_schedules(business_id: str) -> None:
     await delete(recurring_schedules_key(business_id))
+
+
+async def invalidate_profile_name(user_id: str) -> None:
+    """Call after a user changes their own full_name (profile.py's PATCH
+    /profile) -- otherwise every business they're a member of keeps
+    attributing their rows to the old name until the TTL lapses."""
+    await delete(profile_name_key(user_id))

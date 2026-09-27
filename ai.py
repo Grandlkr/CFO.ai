@@ -57,14 +57,20 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
                 # still shares every bit of reasoning the real chat uses.
                 history_messages = [chatlogic.HumanMessage(content=chatlogic.INSIGHT_PROMPT)]
             else:
-                # Persisted before the agent runs -- the user's own message is
-                # durably saved even if the model call itself fails below.
-                # Scoped to this specific user, not the whole business: chat
-                # is a private conversation per member, even on a co-owned
-                # business (see chatlogic's chat-history docstring).
-                await chatlogic.append_chat_message(body.business_id, user_id, "user", body.message)
+                # Read the PRIOR history first, then append the user's new
+                # message on top in memory -- avoids a second round-trip that
+                # used to re-fetch the whole history right after inserting
+                # into it, purely to see the row just written come back.
+                # Still persisted before the agent runs (below), so the
+                # message is durably saved even if the model call itself
+                # fails. Scoped to this specific user, not the whole
+                # business: chat is a private conversation per member, even
+                # on a co-owned business (see chatlogic's chat-history
+                # docstring).
                 history_rows = chatlogic.fetch_chat_history(body.business_id, user_id)
                 history_messages = chatlogic.history_to_messages(history_rows)
+                history_messages.append(chatlogic.HumanMessage(content=body.message))
+                await chatlogic.append_chat_message(body.business_id, user_id, "user", body.message)
 
             reply_text = ""
             pending_actions: list[dict] = []

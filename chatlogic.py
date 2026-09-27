@@ -477,13 +477,38 @@ async def business_member_count(business_id: str) -> int:
 async def fetch_profiles(user_ids: list[str | None]) -> dict[str, str]:
     """user_id -> full_name, for however many of the given ids actually
     resolve to a profile. Used to turn a bare created_by uuid into a name a
-    human (or the chat agent) can actually use."""
+    human (or the chat agent) can actually use.
+
+    Cached per user (a name changes rarely -- see profile.py's PATCH
+    /profile, the one write path that invalidates this), not per business:
+    the same member's name is looked up here on nearly every
+    get_transactions/get_inventory chat-tool call on a multi-member
+    business (see attach_logged_by), so this was a blocking Supabase round
+    trip mid-conversation on top of everything else that turn already needed.
+    An id with NO matching profiles row is deliberately left uncached (and
+    absent from the returned dict, same as before) rather than caching a
+    placeholder -- that's a rare/edge case (e.g. a stale created_by from a
+    deleted account), not worth the added complexity of caching "not
+    found"."""
     unique_ids = list({uid for uid in user_ids if uid})
     if not unique_ids:
         return {}
-    result = supabase.table("profiles").select("id, full_name").in_("id", unique_ids).execute()
-    rows = cast(list[dict], result.data or [])
-    return {r["id"]: r.get("full_name") or "A team member" for r in rows}
+    names: dict[str, str] = {}
+    uncached_ids = []
+    for uid in unique_ids:
+        cached = await cache.get_json(cache.profile_name_key(uid))
+        if cached is not None:
+            names[uid] = cached
+        else:
+            uncached_ids.append(uid)
+    if uncached_ids:
+        result = supabase.table("profiles").select("id, full_name").in_("id", uncached_ids).execute()
+        rows = cast(list[dict], result.data or [])
+        for r in rows:
+            name = r.get("full_name") or "A team member"
+            names[r["id"]] = name
+            await cache.set_json(cache.profile_name_key(r["id"]), name)
+    return names
 
 
 async def attach_logged_by(business_id: str, rows: list[dict]) -> list[dict]:
@@ -765,10 +790,11 @@ async def append_chat_message(business_id: str, user_id: str, role: str, content
 
 # Cached separately from plain fetch_chat_history -- only the page-load path
 # (GET /chat/history, ai.py) goes through this. /chat/stream's internal read
-# always calls fetch_chat_history directly, uncached: it runs immediately
-# after append_chat_message appends the user's new message in the SAME
-# request and must see that write, and it uses a different limit (40, vs
-# this function's fixed 200) -- caching only this one shape keeps the key
+# always calls fetch_chat_history directly, uncached: it reads the PRIOR
+# history (the new user message is appended in memory afterward, not
+# re-fetched -- see ai.py's chat_stream), uses a different limit (40, vs
+# this function's fixed 200), and every chat turn invalidates this cache
+# anyway (append_chat_message) -- caching only this one shape keeps the key
 # unambiguous without encoding the limit into it.
 CHAT_HISTORY_PAGE_LIMIT = 200
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from supabase import Client, create_client
 
+import cache
 from auth import get_current_user
 
 load_dotenv()
@@ -48,4 +49,8 @@ async def update_own_profile(body: ProfileUpdate, user_id: str = Depends(get_cur
         raise HTTPException(status_code=400, detail="Name cannot be empty")
     result = supabase.table("profiles").upsert({"id": user_id, "full_name": full_name}).execute()
     rows = cast(list[dict], result.data or [])
+    # Otherwise every business this user is a member of keeps attributing
+    # their rows to the old name (see cache.profile_name_key) until the TTL
+    # lapses -- this is the one write path that can change it.
+    await cache.invalidate_profile_name(user_id)
     return rows[0] if rows else {"id": user_id, "full_name": full_name}
