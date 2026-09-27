@@ -224,6 +224,22 @@ async def chat_history(business_id: str, user_id: str = Depends(get_current_user
     return await chatlogic.fetch_chat_history_cached(business_id, user_id)
 
 
+@router.get("/chat/pending/{business_id}")
+async def chat_pending_proposal(business_id: str, user_id: str = Depends(get_current_user)):
+    """The caller's own still-unresolved proposal for this business, if
+    any -- called alongside /chat/history on page load so a confirm/cancel
+    card survives leaving the chat screen and coming back, not just a fresh
+    server-restart-free page reload right after the model proposed it. See
+    chatlogic.get_pending_proposal_for_user's own docstring for the exact
+    scope (process-lifetime + TTL, same as confirming/discarding it)."""
+    if not await chatlogic.user_is_business_member(user_id, business_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this business")
+    entry = chatlogic.get_pending_proposal_for_user(business_id, user_id)
+    if not entry:
+        return None
+    return {"proposal_id": entry["id"], "items": entry["items"]}
+
+
 @router.post("/chat/actions/{proposal_id}/confirm")
 async def confirm_proposal(proposal_id: str, user_id: str = Depends(get_current_user)):
     entry = chatlogic.get_pending_proposal(proposal_id)
@@ -242,7 +258,7 @@ async def discard_proposal_endpoint(proposal_id: str, user_id: str = Depends(get
     entry = chatlogic.get_pending_proposal(proposal_id)
     if entry and not await chatlogic.user_is_business_member(user_id, entry["business_id"]):
         raise HTTPException(status_code=403, detail="Not authorized for this business")
-    chatlogic.discard_proposal(proposal_id)
+    await chatlogic.discard_proposal(proposal_id)
     return {"ok": True}
 
 
