@@ -13,6 +13,7 @@ import { useAuth } from '../../../src/context/AuthContext';
 import { useBusiness } from '../../../src/hooks/useBusiness';
 import { useLedger } from '../../../src/hooks/useLedger';
 import { chatApi } from '../../../src/lib/api';
+import { useToastStore } from '../../../src/store/toastStore';
 import { colors, radius, spacing, typography } from '../../../src/lib/theme';
 import type { ChatInvoiceReady, ChatMessage, ChatProposal, ChatReportReady } from '../../../src/types';
 
@@ -52,17 +53,25 @@ export default function ChatScreen() {
     }
     setLoaded(false);
     let cancelled = false; // guards an out-of-order resolution if businessId changes again before this finishes
-    chatApi
-      .history(businessId)
-      .then((rows) => {
+    Promise.all([chatApi.history(businessId), chatApi.pending(businessId).catch(() => null)])
+      .then(([rows, pending]) => {
         if (cancelled) return;
-        setItems(
-          rows.map((r) => ({
-            id: r.id,
-            kind: 'text' as const,
-            message: { id: r.id, role: r.role === 'user' ? 'user' : ('ai' as const), text: r.content, createdAt: r.created_at },
-          }))
-        );
+        const next: ChatItem[] = rows.map((r) => ({
+          id: r.id,
+          kind: 'text' as const,
+          message: { id: r.id, role: r.role === 'user' ? 'user' : ('ai' as const), text: r.content, createdAt: r.created_at },
+        }));
+        // Restores the confirm/cancel card if one was left unresolved --
+        // see chatApi.pending's own comment for the exact scope (still
+        // lost on a server restart or past the 30-min TTL).
+        if (pending) {
+          next.push({
+            id: pending.proposal_id,
+            kind: 'proposal',
+            proposal: { proposalId: pending.proposal_id, items: pending.items || [], resolved: null },
+          });
+        }
+        setItems(next);
       })
       .catch(() => {
         if (!cancelled) setItems([]);
@@ -92,10 +101,10 @@ export default function ChatScreen() {
     setInput('');
     setSending(true);
 
-    const now = Date.now();
+    const localId = `local-${Date.now()}`;
     setItems((prev) => [
       ...prev,
-      { id: `local-${now}`, kind: 'text', message: { id: `local-${now}`, role: 'user', text, createdAt: new Date().toISOString() } },
+      { id: localId, kind: 'text', message: { id: localId, role: 'user', text, createdAt: new Date().toISOString() } },
     ]);
 
     let streamed = '';
@@ -131,20 +140,20 @@ export default function ChatScreen() {
       },
       onError: () => {
         setStreamingText(null);
-        const errId = `err-${Date.now()}`;
-        setItems((prev) => [
-          ...prev,
-          {
-            id: errId,
-            kind: 'text',
-            message: {
-              id: errId,
-              role: 'ai',
-              text: isOnline ? "Sorry, I couldn't reach Òwò's brain just now. Please try again." : "You're offline, so I can't answer right now — I'll be here when you're back online.",
-              createdAt: new Date().toISOString(),
-            },
-          },
-        ]);
+        // The user's own turn never actually made it (nothing was persisted
+        // server-side either -- append_chat_message runs inside the same
+        // request that failed) -- pulling the optimistic bubble back out
+        // and giving the typed text back to the input is what actually lets
+        // them retry/edit, instead of it sitting in history looking sent
+        // while nothing happened. A toast carries the failure now instead
+        // of an AI-bubble reply, which would otherwise look like an answer
+        // to a message no longer visible above it.
+        setItems((prev) => prev.filter((it) => it.id !== localId));
+        setInput(text);
+        useToastStore.getState().show(
+          isOnline ? "Couldn't reach Òwò -- your message is back in the box, try again." : "You're offline -- your message is back in the box, I'll be here when you're back.",
+          'error'
+        );
       },
       onDone: () => {
         setStreamingText(null);

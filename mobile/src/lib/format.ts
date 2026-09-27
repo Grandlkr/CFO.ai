@@ -97,3 +97,12 @@ export function formatDateGroup(iso: string): string {
   if (sameDay(d, yesterday)) return 'Yesterday';
   return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 }
+
+// A short, stable, user-facing reference for a transaction -- mirrors
+// chatlogic.short_transaction_id exactly (see its own docstring for why
+// this isn't a sequential/positional number). Shown next to a transaction
+// so a chat citation like "TXN-8C473A59" can actually be found and
+// verified against the real ledger, not just trusted blindly.
+export function shortTransactionId(id: string): string {
+  return 'TXN-' + id.split('-')[0].toUpperCase();
+}

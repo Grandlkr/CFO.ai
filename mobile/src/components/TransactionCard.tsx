@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatCurrency } from '../lib/format';
+import { formatCurrency, shortTransactionId } from '../lib/format';
 import { colors, radius, spacing, typography } from '../lib/theme';
 import type { Transaction } from '../types';
 import { decodeNote } from '../lib/txNote';
@@ -32,6 +32,7 @@ export function TransactionCard({ transaction, currency, onPress }: Props) {
     userNote,
     transaction.logged_by ? `by ${transaction.logged_by}` : null,
     transaction.edited_by_name ? `edited by ${transaction.edited_by_name}` : null,
+    shortTransactionId(transaction.id),
   ]
     .filter(Boolean)
     .join(' · ');

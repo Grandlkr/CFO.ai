@@ -7,6 +7,7 @@ import type {
   BusinessMember,
   BusinessRole,
   BusinessType,
+  ChatProposalItem,
   Counterparty,
   Debt,
   DebtDirection,
@@ -473,6 +474,16 @@ async function runChatStream(body: { business_id: string; message?: string; insi
 
 export const chatApi = {
   history: (businessId: string) => request<{ id: string; role: string; content: string; created_at: string }[]>(`/chat/history/${businessId}`),
+
+  // The caller's own still-unresolved proposal for this business, if any --
+  // null otherwise. Called alongside history() so a confirm/cancel card
+  // survives leaving the chat screen and coming back (a cold start, the app
+  // getting backgrounded and killed, ...), not just a fresh in-memory
+  // reload right after the model proposed it. See ai.py's route docstring
+  // for the exact scope (process-lifetime + 30-min TTL, same as
+  // confirming/discarding it).
+  pending: (businessId: string) =>
+    request<{ proposal_id: string; items: ChatProposalItem[] } | null>(`/chat/pending/${businessId}`),
 
   confirmProposal: (proposalId: string) =>
     request<{ kind: string; record: unknown }>(`/chat/actions/${proposalId}/confirm`, { method: 'POST' }),
