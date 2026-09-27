@@ -1,0 +1,7 @@
+/* Build input for static/owo-tailwind.css -- see tailwind.config.js and
+   package.json's build:css script. Never edit the compiled output by hand;
+   edit static/owo-tailwind-config.js (the theme) or the templates/JS
+   (content that actually uses a class) and rebuild instead. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

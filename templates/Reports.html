@@ -7,11 +7,10 @@
 <title>Profit &amp; Loss Summary - Òwò</title>
 <link href="/static/favicon.png" rel="icon" type="image/png"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="/static/owo-tailwind.css?v=1" rel="stylesheet"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/>
 <style>
         .material-symbols-outlined {
             font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
@@ -21,8 +20,6 @@
             background-color: rgba(251, 248, 250, 0.8);
         }
     </style>
-<script src="/static/owo-tailwind-config.js?v=1"></script>
-<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
 <link href="/static/manifest.json" rel="manifest"/>
 <meta content="#2E3A5C" name="theme-color"/>
 <link href="/static/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
@@ -57,7 +54,7 @@
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=16"></script>
-<script src="/static/owo-business-switcher.js?v=17"></script>
+<script src="/static/owo-business-switcher.js?v=22"></script>
 <main class="px-margin-mobile py-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:py-8">
 <!-- No business yet -->
 <section class="hidden flex flex-col items-center text-center py-stack-lg gap-stack-sm" id="repNoBusiness">
@@ -215,25 +212,25 @@
 </main>
 <!-- Bottom Navigation Bar (from Shared Components JSON) -->
 <nav class="fixed bottom-0 w-full z-50 bg-wp-primary border-t border-wp-primary shadow-sm md:hidden">
-<div class="flex justify-around items-center px-4 py-2">
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/dashboard">
+<div class="flex items-center px-2 py-2">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
 <span class="font-label-md text-wp-label">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/transactions">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
 <span class="font-label-md text-wp-label">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/chat">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
 <span class="font-label-md text-wp-label">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" data-mobile-nav="inventory" href="/inventory">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-transform duration-150 scale-95" data-mobile-nav="inventory" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
 <span class="font-label-md text-wp-label">Stock</span>
 </a>
 <!-- Active State for Reports -->
-<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150 scale-95" href="/reports">
+<a class="flex-1 flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150 scale-95" href="/reports">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">assessment</span>
 <span class="font-label-md text-wp-label">Reports</span>
 </a>
@@ -721,12 +718,15 @@
         renderHistory(rows, currentBusiness.currency || 'NGN');
     }
 
-    async function load(business) {
+    async function load(business, signal) {
         currentBusiness = business;
-        currentTransactions = await Owo.transactionsApi.list(business.id).catch(function () { return []; });
+        currentTransactions = await Owo.transactionsApi.list(business.id, { signal: signal }).catch(function () { return []; });
         currentInventory = business.business_type === 'item'
-            ? await Owo.inventoryApi.list(business.id).catch(function () { return []; })
+            ? await Owo.inventoryApi.list(business.id, { signal: signal }).catch(function () { return []; })
             : [];
+        // A newer business switch cancelled this one -- don't overwrite
+        // whatever that newer switch already rendered.
+        if (signal && signal.aborted) return;
         if (currentTransactions.length === 0) {
             showState('empty');
             return;
@@ -743,7 +743,7 @@
     });
     Owo.onBusinessChanged(function (ctx) {
         if (!ctx.business) { showState('no-business'); return; }
-        load(ctx.business);
+        return load(ctx.business, ctx.signal);
     });
 })();
 </script>

@@ -17,7 +17,7 @@
 // Bump CACHE_VERSION whenever the precached asset list changes -- same
 // manual-bump convention as the `?v=N` query params on script tags
 // throughout the templates.
-const CACHE_VERSION = 'owo-shell-v7';
+const CACHE_VERSION = 'owo-shell-v14';
 
 // Separate cache, separate lifetime -- business logos and inventory item
 // photos (Supabase Storage, a different origin entirely, so the app-shell
@@ -47,10 +47,10 @@ const SHELL_URLS = [
   '/static/owo-app.js',
   '/static/owo-business-switcher.js',
   '/static/owo-sayings.js',
-  '/static/owo-tailwind-config.js',
+  '/static/owo-tailwind.css',
   '/static/favicon.png',
-  '/static/images/plant.png',
-  '/static/images/pattern.png',
+  '/static/images/plant.webp',
+  '/static/images/pattern.webp',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
   '/static/apple-touch-icon.png',

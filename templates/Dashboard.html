@@ -7,10 +7,9 @@
 <title>Òwò - Dashboard</title>
 <link href="/static/favicon.png" rel="icon" type="image/png"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="/static/owo-tailwind.css?v=1" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/>
 <style>
         .material-symbols-outlined {
             font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
@@ -61,8 +60,6 @@
             scrollbar-width: none;
         }
     </style>
-<script src="/static/owo-tailwind-config.js?v=1"></script>
-<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
 <link href="/static/manifest.json" rel="manifest"/>
 <meta content="#2E3A5C" name="theme-color"/>
 <link href="/static/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
@@ -99,7 +96,7 @@
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=16"></script>
-<script src="/static/owo-business-switcher.js?v=17"></script>
+<script src="/static/owo-business-switcher.js?v=22"></script>
 <script src="/static/owo-sayings.js?v=1"></script>
 <main class="px-margin-mobile md:px-12 md:py-10 space-y-stack-lg mt-stack-md md:mt-0 md:max-w-6xl">
 <!-- Welcome Section -->
@@ -276,24 +273,24 @@
 </div>
 </main>
 <!-- Bottom Navigation Bar (mobile/tablet only) -->
-<nav class="fixed bottom-0 left-0 w-full bg-wp-primary border-t border-wp-primary z-50 flex justify-around items-center px-4 py-2 shadow-sm md:hidden">
-<a class="flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150" href="/dashboard">
+<nav class="fixed bottom-0 left-0 w-full bg-wp-primary border-t border-wp-primary z-50 flex items-center px-2 py-2 shadow-sm md:hidden">
+<a class="flex-1 flex flex-col items-center justify-center text-wp-gold p-2 transition-transform duration-150" href="/dashboard">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">dashboard</span>
 <span class="font-label-md text-wp-label">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/transactions">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
 <span class="font-label-md text-wp-label">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/chat">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/chat">
 <span class="material-symbols-outlined">smart_toy</span>
 <span class="font-label-md text-wp-label">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" data-mobile-nav="inventory" href="/inventory">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" data-mobile-nav="inventory" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
 <span class="font-label-md text-wp-label">Stock</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/reports">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 transition-colors duration-200" href="/reports">
 <span class="material-symbols-outlined">assessment</span>
 <span class="font-label-md text-wp-label">Reports</span>
 </a>
@@ -459,16 +456,20 @@
             return profileNamePromise;
         }
 
-        async function render(business) {
+        async function render(business, signal) {
             firstName().then(function (name) {
                 document.getElementById('dashWelcome').textContent = name ? 'Welcome back, ' + name : 'Welcome back';
             });
             const [transactions, inventory, debts, schedules] = await Promise.all([
-                Owo.transactionsApi.list(business.id).catch(function () { return []; }),
-                Owo.inventoryApi.list(business.id).catch(function () { return []; }),
-                Owo.debtsApi.list(business.id).catch(function () { return []; }),
-                Owo.recurringSchedulesApi.list(business.id).catch(function () { return []; }),
+                Owo.transactionsApi.list(business.id, { signal: signal }).catch(function () { return []; }),
+                Owo.inventoryApi.list(business.id, { signal: signal }).catch(function () { return []; }),
+                Owo.debtsApi.list(business.id, { signal: signal }).catch(function () { return []; }),
+                Owo.recurringSchedulesApi.list(business.id, { signal: signal }).catch(function () { return []; }),
             ]);
+            // A newer business switch cancelled this one while it was still
+            // loading -- don't render its (now-meaningless) results over
+            // whatever the newer switch already put on screen.
+            if (signal && signal.aborted) return;
 
             // An opening balance set at business creation is real data worth
             // showing even before a single transaction exists -- without this
@@ -588,7 +589,7 @@
         });
         Owo.onBusinessChanged(function (ctx) {
             if (!ctx.business) { showState('no-business'); return; }
-            render(ctx.business);
+            return render(ctx.business, ctx.signal);
         });
     })();
     </script>

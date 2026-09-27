@@ -181,8 +181,8 @@
     // Just the caller's own membership row on this business -- lighter than
     // list() when a screen only needs to know its own role/permissions
     // (role pill, showing/hiding owner- or permission-gated actions).
-    getMine: function (businessId) {
-      return request('/businesses/' + businessId + '/members/me');
+    getMine: function (businessId, options) {
+      return request('/businesses/' + businessId + '/members/me', options);
     },
     invite: function (businessId, email, role) {
       return request('/businesses/' + businessId + '/members', {
@@ -211,8 +211,11 @@
   };
 
   const transactionsApi = {
-    list: function (businessId) {
-      return request('/transactions/' + businessId).then(function (rows) {
+    // `options` is forwarded straight to fetch() (via request()) -- pass
+    // { signal } from a business-switch AbortController so a superseded
+    // request cancels instead of resolving late and racing a newer one.
+    list: function (businessId, options) {
+      return request('/transactions/' + businessId, options).then(function (rows) {
         return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
       });
     },
@@ -246,8 +249,8 @@
     // Each row: { id, business_id, counterparty_id, counterparty_name,
     // direction, origin, principal_amount, total_repayable_amount,
     // amount_paid, outstanding, status, due_date, description, logged_by? }
-    list: function (businessId) {
-      return request('/debts/' + businessId);
+    list: function (businessId, options) {
+      return request('/debts/' + businessId, options);
     },
     create: function (payload) {
       return request('/debts', { method: 'POST', body: JSON.stringify(payload) });
@@ -275,8 +278,8 @@
   };
 
   const recurringSchedulesApi = {
-    list: function (businessId) {
-      return request('/recurring-schedules/' + businessId);
+    list: function (businessId, options) {
+      return request('/recurring-schedules/' + businessId, options);
     },
     create: function (payload) {
       return request('/recurring-schedules', { method: 'POST', body: JSON.stringify(payload) });
@@ -369,8 +372,8 @@
   }
 
   const chatApi = {
-    history: function (businessId) {
-      return request('/chat/history/' + businessId);
+    history: function (businessId, options) {
+      return request('/chat/history/' + businessId, options);
     },
     stream: streamChat,
     streamInsight: streamInsight,
@@ -383,8 +386,8 @@
   };
 
   const inventoryApi = {
-    list: function (businessId) {
-      return request('/inventory/' + businessId);
+    list: function (businessId, options) {
+      return request('/inventory/' + businessId, options);
     },
     create: function (payload) {
       return request('/inventory', { method: 'POST', body: JSON.stringify(payload) });
@@ -419,8 +422,8 @@
   };
 
   const servicesApi = {
-    list: function (businessId) {
-      return request('/services/' + businessId);
+    list: function (businessId, options) {
+      return request('/services/' + businessId, options);
     },
     create: function (payload) {
       return request('/services', { method: 'POST', body: JSON.stringify(payload) });
@@ -449,8 +452,8 @@
   };
 
   const reportsApi = {
-    history: function (businessId) {
-      return request('/reports/history/' + businessId);
+    history: function (businessId, options) {
+      return request('/reports/history/' + businessId, options);
     },
     log: function (payload) {
       return request('/reports/log', { method: 'POST', body: JSON.stringify(payload) });

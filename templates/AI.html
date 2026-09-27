@@ -7,12 +7,9 @@
 <title>Òwò</title>
 <link href="/static/favicon.png" rel="icon" type="image/png"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="/static/owo-tailwind.css?v=1" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<script src="/static/owo-tailwind-config.js?v=1"></script>
-<script id="tailwind-config">tailwind.config = window.OwoTailwindConfig;</script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/>
 <style>
         body { font-family: 'DM Sans', sans-serif; }
         .material-symbols-outlined {
@@ -102,7 +99,7 @@
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
 <script src="/static/owo-app.js?v=16"></script>
-<script src="/static/owo-business-switcher.js?v=17"></script>
+<script src="/static/owo-business-switcher.js?v=22"></script>
 <!-- Main Content Canvas -->
 <main class="flex-grow overflow-y-auto px-margin-mobile py-stack-lg scroll-smooth relative" id="chat-container">
 <!-- No business yet -->
@@ -136,24 +133,24 @@
 </footer>
 <!-- Bottom Navigation Bar (Active: AI Chat) (mobile/tablet only) -->
 <nav class="w-full bg-wp-primary border-t border-wp-primary shadow-sm md:hidden">
-<div class="flex justify-around items-center px-4 py-2">
-<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/dashboard">
+<div class="flex items-center px-2 py-2">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/dashboard">
 <span class="material-symbols-outlined">dashboard</span>
 <span class="font-label-md text-wp-label mt-1">Dashboard</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/transactions">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/transactions">
 <span class="material-symbols-outlined">receipt_long</span>
 <span class="font-label-md text-wp-label mt-1">Activity</span>
 </a>
-<a class="flex flex-col items-center justify-center text-wp-gold p-2 scale-95 transition-transform duration-150" href="/chat">
+<a class="flex-1 flex flex-col items-center justify-center text-wp-gold p-2 scale-95 transition-transform duration-150" href="/chat">
 <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
 <span class="font-label-md text-wp-label mt-1">Òwò</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" data-mobile-nav="inventory" href="/inventory">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" data-mobile-nav="inventory" href="/inventory">
 <span class="material-symbols-outlined">inventory_2</span>
 <span class="font-label-md text-wp-label mt-1">Stock</span>
 </a>
-<a class="flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/reports">
+<a class="flex-1 flex flex-col items-center justify-center text-white/55 p-2 scale-95 transition-transform duration-150" href="/reports">
 <span class="material-symbols-outlined">assessment</span>
 <span class="font-label-md text-wp-label mt-1">Reports</span>
 </a>
@@ -537,14 +534,17 @@
         userInput.style.height = '';
         userInput.style.height = userInput.scrollHeight + 'px';
     });
-    async function load(userId, business) {
+    async function load(userId, business, signal) {
         currentUserId = userId;
         currentBusiness = business;
         var results = await Promise.all([
-            Owo.chatApi.history(business.id).catch(function () { return []; }),
-            Owo.transactionsApi.list(business.id).catch(function () { return []; }),
-            Owo.inventoryApi.list(business.id).catch(function () { return []; }),
+            Owo.chatApi.history(business.id, { signal: signal }).catch(function () { return []; }),
+            Owo.transactionsApi.list(business.id, { signal: signal }).catch(function () { return []; }),
+            Owo.inventoryApi.list(business.id, { signal: signal }).catch(function () { return []; }),
         ]);
+        // A newer business switch cancelled this one -- don't overwrite
+        // whatever that newer switch already rendered.
+        if (signal && signal.aborted) return;
         // Server-persisted history (chat_messages), replacing the old
         // per-device localStorage copy -- same conversation now follows the
         // business across devices/reinstalls instead of staying local.
@@ -567,7 +567,7 @@
     });
     Owo.onBusinessChanged(function (ctx) {
         if (!ctx.business) { showState('no-business'); setInputEnabled(false); return; }
-        load(ctx.userId, ctx.business);
+        return load(ctx.userId, ctx.business, ctx.signal);
     });
 })();
 </script>

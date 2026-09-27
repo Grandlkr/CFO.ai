@@ -9,6 +9,9 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
+# Node (root package.json -- wa's Tailwind CSS build, see tailwind.config.js)
+node_modules/
+
 # Virtual environments
 .venv/
 venv/

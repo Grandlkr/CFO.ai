@@ -49,3 +49,30 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
+
+  wa-css:
+    name: wa (Tailwind CSS is up to date)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build static/owo-tailwind.css
+        run: npm run build:css
+      # static/owo-tailwind.css is a committed, generated file (see
+      # package.json's build:css script and tailwind.config.js) -- not built
+      # at deploy time, so nothing regenerates it automatically. This catches
+      # the case where a template/JS class or static/owo-tailwind-config.js's
+      # theme changed but the compiled CSS wasn't rebuilt and committed to
+      # match, which would otherwise silently ship stale/missing styles.
+      - name: Fail if the committed CSS is out of date
+        run: |
+          if ! git diff --exit-code -- static/owo-tailwind.css; then
+            echo "::error::static/owo-tailwind.css is out of date -- run 'npm run build:css' and commit the result."
+            exit 1
+          fi

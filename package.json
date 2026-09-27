@@ -1,0 +1,13 @@
+{
+  "name": "owo-wa-css",
+  "private": true,
+  "description": "Build tooling for wa's compiled Tailwind CSS -- see tailwind.config.js and static/owo-tailwind-src.css. Not a runtime dependency of the FastAPI app; only needed to regenerate static/owo-tailwind.css after a template or static/owo-tailwind-config.js change.",
+  "scripts": {
+    "build:css": "tailwindcss -i ./static/owo-tailwind-src.css -o ./static/owo-tailwind.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/container-queries": "^0.1.1",
+    "@tailwindcss/forms": "^0.5.7",
+    "tailwindcss": "^3.4.1"
+  }
+}

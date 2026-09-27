@@ -1,10 +1,14 @@
-// Shared Tailwind config for every wa page -- palette (Adire Indigo /
-// Camwood / Parchment / Gold / Forest Green), radii, spacing, and the type
-// scale. Previously each of the 5 templates carried its own byte-for-byte
-// copy of this object inline, so every retheme was a 5-file lockstep edit
-// (confirmed identical via diff before extracting this). Each template now
-// just does `tailwind.config = window.OwoTailwindConfig;` after loading
-// this file -- one place to edit going forward.
+// The single source of truth for wa's Tailwind theme -- palette (Adire
+// Indigo / Camwood / Parchment / Gold / Forest Green), radii, spacing, and
+// the type scale. Used in exactly one place now: required directly by the
+// root tailwind.config.js at build time (`npm run build:css`, see
+// package.json), which compiles it into static/owo-tailwind.css -- the
+// stylesheet every template links to. This file is no longer loaded in the
+// browser at all (no template has a <script src="/static/owo-tailwind-
+// config.js"> tag anymore) -- the module.exports branch below is what
+// actually runs. The `typeof window` branch only exists as a defensive
+// fallback in case something ever re-adds a browser <script> tag for this
+// file by mistake; it is not the live path.
 //
 // `wp-*` tokens below are a SECOND, additive palette/radius/type scale --
 // copied verbatim from mobile/src/lib/theme.ts (the Expo/React Native app,
@@ -13,7 +17,7 @@
 // by desktop chrome. Never repurpose an existing bare token name for this --
 // add a new `wp-` one instead, so `bg-primary` etc. keep meaning exactly
 // what they meant before this existed.
-window.OwoTailwindConfig = {
+var OwoTailwindConfig = {
   darkMode: "class",
   theme: {
     extend: {
@@ -146,3 +150,9 @@ window.OwoTailwindConfig = {
     }
   }
 };
+
+if (typeof module === "object" && module.exports) {
+  module.exports = OwoTailwindConfig;
+} else if (typeof window !== "undefined") {
+  window.OwoTailwindConfig = OwoTailwindConfig;
+}

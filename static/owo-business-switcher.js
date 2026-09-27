@@ -23,6 +23,16 @@
   let readyCallbacks = [];
   let changeCallbacks = [];
   let isReady = false;
+  // -- Business-switch cancellation/staleness guard ---------------------
+  // switchGeneration increments on every switch; a callback only gets to
+  // hide the loading screen if it's still the MOST RECENT switch when its
+  // data finishes loading -- otherwise a slow, now-superseded switch could
+  // drop the mask (or worse, its stale response could render) after a
+  // faster later switch already finished. currentSwitchController is
+  // aborted at the start of the next switch so an old switch's in-flight
+  // requests are actually cancelled, not just ignored once they resolve.
+  let switchGeneration = 0;
+  let currentSwitchController = null;
 
   function activeKey(uid) {
     return 'owo_active_business:' + uid;
@@ -99,9 +109,23 @@
     readyCallbacks.forEach(function (cb) { cb({ userId: userId, business: activeBusiness }); });
     readyCallbacks = [];
   }
-  function fireChanged() {
+  // Returns a promise that resolves once every registered page callback's
+  // own returned promise has settled (success or failure) -- lets a caller
+  // that cares (the switch handler below) wait for real data instead of
+  // firing callbacks and moving on. `signal` is threaded through to each
+  // callback so it can cancel its own in-flight fetches; callers that don't
+  // care about cancellation (business rename, create, delete/restore) can
+  // still call this with no signal exactly as before.
+  function fireChanged(signal) {
     applyBusinessTypeUI(activeBusiness && activeBusiness.business_type);
-    changeCallbacks.forEach(function (cb) { cb({ userId: userId, business: activeBusiness }); });
+    const pending = changeCallbacks.map(function (cb) {
+      try {
+        return Promise.resolve(cb({ userId: userId, business: activeBusiness, signal: signal }));
+      } catch (e) {
+        return Promise.resolve();
+      }
+    });
+    return Promise.allSettled(pending);
   }
 
   function refreshActiveRole() {
@@ -216,13 +240,29 @@
         // ~1.2s minimum before hideLoadingScreen actually fades it, so a
         // switch never flashes even when everything below resolves fast.
         if (window.Owo && Owo.showLoadingScreen) Owo.showLoadingScreen();
+
+        const mySwitch = ++switchGeneration;
+        // Cancel the PREVIOUS switch's still-in-flight requests -- without
+        // this, a slow request for the business being switched AWAY from
+        // could resolve after this switch's own data and silently overwrite
+        // it with the wrong business's numbers.
+        if (currentSwitchController) currentSwitchController.abort();
+        const controller = new AbortController();
+        currentSwitchController = controller;
+
         activeBusiness = b;
         try { localStorage.setItem(activeKey(userId), b.id); } catch (e) {}
         renderList();
         updateHeaderLabel();
         refreshActiveRole();
-        fireChanged();
-        if (window.Owo && Owo.hideLoadingScreen) Owo.hideLoadingScreen();
+        fireChanged(controller.signal).then(function () {
+          // Only hide the mask if THIS is still the most recent switch --
+          // if a newer switch started before this one's data arrived, that
+          // newer switch owns hiding the screen once IT finishes, not us.
+          if (mySwitch === switchGeneration && window.Owo && Owo.hideLoadingScreen) {
+            Owo.hideLoadingScreen();
+          }
+        });
       }
       onSwitched();
     });
@@ -730,6 +770,17 @@
   // active (offer to propose deletion), pending_deletion (offer to cancel,
   // any owner), archived (offer to restore, still within retention).
   let dangerZoneBusy = false;
+  // Buttons here are addressed by [data-danger-action], not a per-render
+  // getElementById().addEventListener() -- this content gets rebuilt via
+  // innerHTML on every propose/veto/restore (see applyDangerZoneResult), and
+  // re-attaching a listener to a freshly-created node right after building
+  // it is exactly the kind of thing that occasionally loses a race (a click
+  // landing between the old node being replaced and the new one's listener
+  // going on) -- reported as "the Cancel button doesn't reliably register."
+  // The single delegated listener wired once in wireManageModal (on the
+  // stable #manageBizDangerZoneContent container, which itself is never
+  // replaced) doesn't have that race: it's already listening before any
+  // button here has ever existed.
   function renderDangerZone() {
     const container = document.getElementById('manageBizDangerZoneContent');
     if (!container || !manageTargetBusiness) return;
@@ -741,23 +792,20 @@
         '<p class="font-body-md text-body-md text-on-surface-variant px-1">Deletion requested — this business will be archived on ' +
         formatDeadline(manageTargetBusiness.deletion_veto_deadline) +
         ' unless it\'s cancelled. It stays fully usable by everyone until then.</p>' +
-        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-secondary-container text-secondary" id="manageBizCancelDeletion">Cancel Deletion</button>' +
+        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-secondary text-on-secondary disabled:opacity-40" data-danger-action="cancel">Cancel Deletion</button>' +
         errHtml;
-      document.getElementById('manageBizCancelDeletion').addEventListener('click', handleCancelDeletion);
     } else if (status === 'archived') {
       container.innerHTML =
         '<p class="font-body-md text-body-md text-on-surface-variant px-1">This business is archived and restorable until ' +
         formatDeadline(manageTargetBusiness.deletion_purge_at) +
         '. After that, its data is permanently deleted.</p>' +
-        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary" id="manageBizRestore">Restore Business</button>' +
+        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-primary text-on-primary disabled:opacity-40" data-danger-action="restore">Restore Business</button>' +
         errHtml;
-      document.getElementById('manageBizRestore').addEventListener('click', handleRestore);
     } else {
       container.innerHTML =
         '<p class="font-body-md text-body-md text-on-surface-variant px-1">Deleting a business gives every co-owner a full data export immediately, then archives it after a 3-day window any owner can cancel — it\'s never removed instantly. Archived data stays recoverable for 21 more days before permanent deletion.</p>' +
-        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-error-container text-on-error-container" id="manageBizDelete">Delete Business</button>' +
+        '<button type="button" class="w-full py-3 rounded-xl font-title-lg text-title-lg bg-error text-on-error disabled:opacity-40" data-danger-action="delete">Delete Business</button>' +
         errHtml;
-      document.getElementById('manageBizDelete').addEventListener('click', handleProposeDeletion);
     }
   }
 
@@ -779,6 +827,20 @@
     }
   }
 
+  // Toggles a danger-zone button's own spinner (see renderDangerZone's
+  // markup) + disabled state together -- on a successful action the whole
+  // container gets rebuilt by applyDangerZoneResult anyway (spinner hidden
+  // by construction on the fresh button), so resetting this unconditionally
+  // in each handler's `finally` is only ever visibly needed on the error
+  // path, where the button stays in place.
+  // Greys out (disabled:opacity-40, see renderDangerZone's markup) rather
+  // than swapping in a spinner -- just disabled+dimmed from the moment of
+  // the click until the request settles.
+  function setDangerButtonLoading(btn, isLoading) {
+    if (!btn) return;
+    btn.disabled = isLoading;
+  }
+
   async function handleProposeDeletion() {
     if (dangerZoneBusy || !manageTargetBusiness) return;
     const target = manageTargetBusiness;
@@ -786,8 +848,8 @@
       return;
     }
     dangerZoneBusy = true;
-    const btn = document.getElementById('manageBizDelete');
-    if (btn) btn.disabled = true;
+    const btn = document.querySelector('[data-danger-action="delete"]');
+    setDangerButtonLoading(btn, true);
     try {
       const result = await Owo.businessApi.remove(target.id);
       applyDangerZoneResult({ status: 'pending_deletion', deletion_veto_deadline: result.veto_deadline });
@@ -796,6 +858,7 @@
       showDangerZoneError('Could not request deletion — ' + e.message);
     } finally {
       dangerZoneBusy = false;
+      setDangerButtonLoading(btn, false);
     }
   }
 
@@ -803,8 +866,8 @@
     if (dangerZoneBusy || !manageTargetBusiness) return;
     const target = manageTargetBusiness;
     dangerZoneBusy = true;
-    const btn = document.getElementById('manageBizCancelDeletion');
-    if (btn) btn.disabled = true;
+    const btn = document.querySelector('[data-danger-action="cancel"]');
+    setDangerButtonLoading(btn, true);
     try {
       await Owo.businessApi.vetoDelete(target.id);
       applyDangerZoneResult({ status: 'active', deletion_veto_deadline: null });
@@ -813,6 +876,7 @@
       showDangerZoneError('Could not cancel — ' + e.message);
     } finally {
       dangerZoneBusy = false;
+      setDangerButtonLoading(btn, false);
     }
   }
 
@@ -820,8 +884,8 @@
     if (dangerZoneBusy || !manageTargetBusiness) return;
     const target = manageTargetBusiness;
     dangerZoneBusy = true;
-    const btn = document.getElementById('manageBizRestore');
-    if (btn) btn.disabled = true;
+    const btn = document.querySelector('[data-danger-action="restore"]');
+    setDangerButtonLoading(btn, true);
     try {
       await Owo.businessApi.restore(target.id);
       applyDangerZoneResult({ status: 'active', deletion_veto_deadline: null, deletion_purge_at: null });
@@ -830,6 +894,7 @@
       showDangerZoneError('Could not restore — ' + e.message);
     } finally {
       dangerZoneBusy = false;
+      setDangerButtonLoading(btn, false);
     }
   }
 
@@ -997,11 +1062,19 @@
       }
     });
 
-    // Delete/Cancel Deletion/Restore is wired inside renderDangerZone instead
-    // -- that button is rebuilt dynamically per business status, so it can't
-    // be wired once here at modal-build time (it may not exist in the DOM
-    // yet, or may be a different button entirely, the next time this modal
-    // opens for a different business).
+    // One delegated listener for Delete/Cancel Deletion/Restore, wired once
+    // here rather than re-attached to a freshly-built button every time
+    // renderDangerZone rebuilds this content (per business status) -- see
+    // renderDangerZone's own comment for why that per-render approach could
+    // occasionally miss a click.
+    document.getElementById('manageBizDangerZoneContent').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-danger-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-danger-action');
+      if (action === 'delete') handleProposeDeletion();
+      else if (action === 'cancel') handleCancelDeletion();
+      else if (action === 'restore') handleRestore();
+    });
 
     document.querySelectorAll('#manageBizInviteRoleToggle button').forEach(function (btn) {
       btn.addEventListener('click', function () {
