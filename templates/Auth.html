@@ -126,6 +126,16 @@
 </button>
 </div>
 </div>
+<div class="space-y-2">
+<label class="font-label-md text-label-md text-on-surface-variant" for="signup-password-confirm">Confirm Password</label>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">lock</span>
+<input class="w-full pl-10 pr-10 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg focus:ring-2 focus:ring-primary focus:border-primary transition-all font-body-md text-body-md text-on-surface outline-none" id="signup-password-confirm" placeholder="Re-enter your password" type="password"/>
+<button class="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary" type="button" tabindex="-1" data-toggle-password="signup-password-confirm" aria-label="Show password">
+<span class="material-symbols-outlined text-[20px]">visibility</span>
+</button>
+</div>
+</div>
 <p class="hidden font-body-md text-body-md" id="signup-message" role="alert"></p>
 <p class="text-[11px] text-on-surface-variant leading-tight">
                         By creating an account, you agree to our <a class="text-primary hover:underline font-medium" href="#">Terms of Service</a> and <a class="text-primary hover:underline font-medium" href="#">Privacy Policy</a>.
@@ -155,23 +165,7 @@
 </button>
 <button class="w-full text-center font-label-md text-label-md text-primary hover:underline py-1" id="backToLoginLink" type="button">Back to login</button>
 </form>
-<!-- Social Auth Separator -->
-<div class="mt-8 flex items-center gap-4">
-<div class="h-px flex-grow bg-outline-variant"></div>
-<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-widest">Or continue with</span>
-<div class="h-px flex-grow bg-outline-variant"></div>
-</div>
-<div class="mt-6 grid grid-cols-2 gap-4">
-<button class="flex items-center justify-center gap-2 px-4 py-2 border border-outline-variant rounded-lg hover:bg-surface-container-low transition-colors font-body-md text-body-md">
-<img alt="Google" class="w-4 h-4" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB3HPx96PXVvOfZGskTgajvevi_-SgnRodwCCWIDryyf9ZggwhCc719GONBZ04tnOhw57r-Z-4HVwhWEDmasupn_30Kic8RzoDaZGb4WRlRtKNq6IANDr-TEsfj50Wxu6aUUqp9revDEofOIJKmtYE8mJREqkPRrE9uR6r1GVSKqOAv2fRi3tpIzKTfBjssudSVPudHuVHXMzCLE26aJJwOzPlgXoYx8x1XLMjqHwEUHaWqG2eFp_PRZg"/>
-                        Google
-                    </button>
-<button class="flex items-center justify-center gap-2 px-4 py-2 border border-outline-variant rounded-lg hover:bg-surface-container-low transition-colors font-body-md text-body-md">
-<img alt="Apple" class="w-4 h-4" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBivZhgUJRZK757dyRpTizyQq8VNdCGbD7IiQjaS4ator6W9BdUekBbhA7a57I4syNeXZbW9IJzc3f6GXjoXSclP34VCxrKTvqXaQah_mq917PKd86v3MxWj18f7QkyYbW64UUcwCRy0_xDnvi_G3loOrhR_pUi1-qXebhgKCSU_720v4MI5-yRSFE1pK0CFYKBY-JXX98FEus9NNlzQIl3z8T4owOhkyESQJGrS9RMORr-AIEbxtJr4g"/>
-                        Apple
-                    </button>
-</div>
-</div>
+
 <!-- Trust Badges / Footer Info -->
 <div class="mt-stack-lg grid grid-cols-3 gap-stack-md opacity-70 grayscale">
 <div class="flex flex-col items-center">

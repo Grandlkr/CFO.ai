@@ -13,6 +13,7 @@ export default function SignupScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -20,12 +21,16 @@ export default function SignupScreen() {
   async function handleSignup() {
     setError(null);
     setInfo(null);
-    if (!fullName.trim() || !email.trim() || !password) {
+    if (!fullName.trim() || !email.trim() || !password || !passwordConfirm) {
       setError('Please fill in your name, email, and password.');
       return;
     }
     if (password.length < 6) {
       setError('Your password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== passwordConfirm) {
+      setError('Passwords do not match.');
       return;
     }
     setLoading(true);
@@ -78,6 +83,13 @@ export default function SignupScreen() {
             onChangeText={setPassword}
             secureTextEntry
             placeholder="At least 6 characters"
+          />
+          <TextField
+            label="Confirm Password"
+            value={passwordConfirm}
+            onChangeText={setPasswordConfirm}
+            secureTextEntry
+            placeholder="Re-enter your password"
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {info ? <Text style={styles.info}>{info}</Text> : null}

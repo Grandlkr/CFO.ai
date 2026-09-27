@@ -37,7 +37,7 @@
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
         /* Thinking indicator: Gemini genuinely takes 10-15s+ to reply -- without
            this, that latency reads as the app being broken rather than just
-           working slowly, and a second Enter/click during that wait would
+           working slowly, and a second Send click during that wait would
            otherwise look like it silently did nothing. */
         .thinking-dot { width: 7px; height: 7px; border-radius: 4px; background: #6B5D4A; display: inline-block; animation: thinking-pulse 1.05s ease-in-out infinite; }
         .thinking-dot:nth-child(2) { animation-delay: 0.15s; }
@@ -177,7 +177,7 @@
     var currentTransactions = [];
     var currentInventory = [];
     var messages = [];
-    var sending = false; // synchronous re-entrancy guard against double-fired click/Enter events
+    var sending = false; // synchronous re-entrancy guard against a double-fired Send click
 
     var bubbleStyles = {
         user: {
@@ -420,9 +420,9 @@
 
     // The input footer sits outside the <main> state sections (it's visible
     // in every state, including "no business"), so it needs its own guard --
-    // without this, typing and hitting Send/Enter with no active business
-    // silently no-ops inside handleSend, with the text just sitting there and
-    // no explanation why.
+    // without this, typing and hitting Send with no active business silently
+    // no-ops inside handleSend, with the text just sitting there and no
+    // explanation why.
     function setInputEnabled(enabled) {
         userInput.disabled = !enabled;
         sendBtn.disabled = !enabled;
@@ -445,8 +445,8 @@
     }
 
     async function handleSend() {
-        if (sending) return; // Òwò can take 10-15s+ to reply; the disabled input below is
-                              // what actually stops a second Enter/click during that wait --
+        if (sending) return; // Òwò can take 10-15s+ to reply; the disabled Send button below is
+                              // what actually stops a second click during that wait --
                               // this guard alone, with no visual feedback, just looked broken.
         var text = userInput.value.trim();
         if (!text || !currentBusiness) return;
@@ -537,13 +537,6 @@
         userInput.style.height = '';
         userInput.style.height = userInput.scrollHeight + 'px';
     });
-    userInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            handleSend();
-        }
-    });
-
     async function load(userId, business) {
         currentUserId = userId;
         currentBusiness = business;

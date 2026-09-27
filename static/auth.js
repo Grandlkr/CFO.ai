@@ -22,6 +22,7 @@ const loginSubmitBtn = loginForm ? loginForm.querySelector('button[type="submit"
 const signupNameInput = document.getElementById('signup-name');
 const signupEmailInput = document.getElementById('signup-email');
 const signupPasswordInput = document.getElementById('signup-password');
+const signupPasswordConfirmInput = document.getElementById('signup-password-confirm');
 const signupMessage = document.getElementById('signup-message');
 const signupSubmitBtn = signupForm ? signupForm.querySelector('button[type="submit"]') : null;
 
@@ -151,8 +152,9 @@ if (signupForm) {
         const fullName = signupNameInput.value.trim();
         const email = signupEmailInput.value.trim();
         const password = signupPasswordInput.value;
+        const passwordConfirm = signupPasswordConfirmInput.value;
 
-        if (!fullName || !email || !password) {
+        if (!fullName || !email || !password || !passwordConfirm) {
             showMessage(signupMessage, 'Please fill in your name, email, and password.');
             return;
         }
@@ -162,6 +164,10 @@ if (signupForm) {
         }
         if (password.length < MIN_PASSWORD_LENGTH) {
             showMessage(signupMessage, `Your password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+            return;
+        }
+        if (password !== passwordConfirm) {
+            showMessage(signupMessage, 'Passwords do not match.');
             return;
         }
 
