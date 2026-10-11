@@ -141,6 +141,13 @@ async def chat_stream(body: ChatStreamInput, user_id: str = Depends(get_current_
                                 # confirmation step of its own.
                                 any_output_emitted = True
                                 yield _sse("invoice", parsed)
+                            elif isinstance(parsed, dict) and parsed.get("type") == "clarification_ready":
+                                # ask_to_clarify_item -- not a write, nothing
+                                # to confirm; this just needs to reach the
+                                # user as its own persistent card rather than
+                                # being folded into reply_text.
+                                any_output_emitted = True
+                                yield _sse("clarification", parsed)
                     break  # this attempt's astream ran to completion -- done, don't try another key
                 except ModelRateLimitError:
                     await chatlogic.mark_key_exhausted(key)

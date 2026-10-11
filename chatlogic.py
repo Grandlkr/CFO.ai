@@ -1029,6 +1029,13 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
         await cache.invalidate_business(business_id)
         return {"kind": "inventory_adjustment", "record": updated}
 
+    if kind == "service_adjustment":
+        changes = dict(payload["changes"], edited_by=user_id)
+        result = supabase.table("services").update(changes).eq("id", payload["service_id"]).execute()
+        updated = result.data[0] if result.data else None
+        await cache.invalidate_business(business_id)
+        return {"kind": "service_adjustment", "record": updated}
+
     if kind == "debt":
         # Counterparty resolution is deferred to here, not done at propose
         # time -- same reasoning as a new inventory item in the "transaction"
@@ -1400,6 +1407,57 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         return json.dumps(items, default=str)
 
     @tool
+    async def propose_service_adjustment(service_name: str, new_price: float | None = None, new_name: str | None = None) -> str:
+        """Prepare an edit to an EXISTING service's price and/or name --
+        this does NOT save anything. Use this when the user wants to
+        re-price or rename a service already in the catalog (e.g. "bump
+        the haircut price to 3000" or "rename 'cut' to 'Haircut'"). Only
+        pass the field(s) that should change; leave the rest unset. This
+        tool fuzzy-matches a short or partial name the same way
+        propose_transaction does -- if the result includes an "ambiguous"
+        list, call ask_to_clarify_item with those candidates instead of
+        guessing. If nothing matches at all, the result includes every
+        service's real name -- match the user's wording against that
+        list yourself (an informal reference or description can mean a
+        real service even if it shares no substring with its stored
+        name) and retry with the exact stored name, or call
+        ask_to_clarify_item with that full list if you genuinely can't
+        tell."""
+        services_catalog = await fetch_services(business_id)
+        service, ambiguous = find_item_match(services_catalog, service_name)
+        if not service:
+            payload: dict = {"type": "error", "message": f"No service matching '{service_name}' was found."}
+            if ambiguous:
+                payload["ambiguous"] = [{"name": i["name"], "price": i["price"]} for i in ambiguous]
+                payload["message"] += " Did the user mean one of these? Ask before proceeding."
+            else:
+                payload["available_services"] = [i["name"] for i in services_catalog]
+            return json.dumps(payload)
+
+        changes: dict = {}
+        change_parts: list[str] = []
+        if new_price is not None:
+            changes["price"] = new_price
+            change_parts.append(f"price {service['price']} → {new_price}")
+        if new_name is not None:
+            changes["name"] = new_name
+            change_parts.append(f"name '{service['name']}' → '{new_name}'")
+        if not changes:
+            return json.dumps({"type": "error", "message": "No fields to change were provided."})
+
+        summary = f"Update {service['name']}: " + ", ".join(change_parts)
+        payload = {"service_id": service["id"], "service_name": service["name"], "changes": changes}
+        pending_actions.append({
+            "action": "adjust_service",
+            "kind": "service_adjustment",
+            "payload": payload,
+            "summary": summary,
+            "details": payload,
+            "warnings": [],
+        })
+        return json.dumps({"type": "queued", "summary": summary, "warnings": []})
+
+    @tool
     async def get_report(period: str = "monthly", period_start: str = "", period_end: str = "") -> str:
         """Compute a Profit & Loss summary for this business: income and
         expenses grouped by category, totals, and net profit, plus top_items
@@ -1447,7 +1505,7 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         prepared it for their approval. This tool identifies the inventory
         item itself (fuzzy-matches a short name like "rice" to "Rice (50kg
         bag)" when unambiguous) -- if the result includes an "ambiguous"
-        list, STOP and ask the user which item they meant instead of
+        list, call ask_to_clarify_item with those candidates instead of
         guessing or calling this again blindly. If it returns a
         "type": "error" for insufficient stock, that sale is BLOCKED, not
         just a warning -- tell the user plainly and ask them to adjust the
@@ -1614,8 +1672,11 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         that should change; leave the rest as null/unset. This tool
         fuzzy-matches a short name like "rice" to "Rice (50kg bag)" when
         there's exactly one reasonable match -- if the result includes an
-        "ambiguous" list, STOP and ask the user which item they meant
-        instead of guessing."""
+        "ambiguous" list, call ask_to_clarify_item with those candidates
+        instead of guessing. If nothing matches at all, the result
+        includes available_items (the full current inventory) -- match
+        the user's wording against that list yourself first, and only
+        call ask_to_clarify_item if you genuinely can't tell."""
         inventory = await fetch_inventory(business_id)
         item, ambiguous = find_item_match(inventory, item_name)
         if not item:
@@ -1625,6 +1686,15 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
                 payload["ambiguous"] = [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous]
                 message += " Did the user mean one of these? Ask before proceeding."
                 payload["message"] = message
+            else:
+                # Not even a substring/typo-near miss -- the model's own
+                # judgment is the only thing left that can resolve an
+                # informal reference ("the rice", "that drink I sell") this
+                # literal-string matcher was never going to catch. Match the
+                # user's wording against this list yourself and retry with
+                # the exact stored name, rather than reporting "not found"
+                # on the first miss.
+                payload["available_items"] = [i["name"] for i in inventory]
             return json.dumps(payload)
 
         changes: dict = {}
@@ -2037,9 +2107,41 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         })
         return json.dumps({"type": "queued", "summary": summary, "warnings": []})
 
+    @tool
+    async def ask_to_clarify_item(candidates: list[str], context: str) -> str:
+        """Call this INSTEAD OF asking in plain text whenever a matching
+        tool (propose_transaction, propose_inventory_adjustment,
+        propose_service_adjustment) came back ambiguous, or with no match
+        at all, and you need the user to pick which real item/service they
+        meant -- or confirm it's genuinely a new one you haven't seen
+        before. This shows the user a clickable card that stays visible in
+        the conversation; don't also restate the candidate list in your
+        own reply text, the card already shows it -- keep your reply to
+        one short sentence of framing at most, or none at all.
+
+        candidates: the REAL stored names only, in relevance order -- the
+        tool's own "ambiguous" list if it had one, otherwise its
+        "available_items"/"available_services" list (the full catalog) on
+        a total miss. Never invent a name that wasn't actually returned by
+        a tool.
+
+        context: a short plain-language restatement of what the user
+        originally asked for (e.g. "restock to 20 units" or "sale of 2 at
+        ₦500 each"), shown on the card so they still know what they're
+        picking for.
+
+        Whatever the user clicks comes back to you as their next message,
+        same as if they'd typed it -- resolve the original request from
+        there exactly as you would any other reply."""
+        return json.dumps({
+            "type": "clarification_ready",
+            "candidates": candidates,
+            "context": context,
+        })
+
     tools = [
         get_transactions, get_report,
-        propose_transaction,
+        propose_transaction, ask_to_clarify_item,
         generate_report, generate_invoice,
         get_debts, get_recurring_schedules,
         propose_credit_sale, propose_credit_purchase, propose_loan,
@@ -2051,7 +2153,7 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
     if business_type != "service":
         tools += [get_inventory, propose_inventory_item, propose_inventory_adjustment]
     else:
-        tools += [get_services]
+        tools += [get_services, propose_service_adjustment]
     return tools, pending_actions
 
 
@@ -2153,9 +2255,41 @@ propose_transaction resolves the item/service name itself, including \
 short/partial names ("rice" for an item actually named "Rice (50kg bag)") \
 -- you don't need an exact match. If a tool result includes an "ambiguous" \
 list, it means more than one item/service could be meant (or a \
-close-but-not-certain match) -- STOP and ask the user which one, listing \
-the candidates, instead of guessing or calling the tool again with the \
-same name.
+close-but-not-certain match) -- call ask_to_clarify_item with those \
+candidates instead of guessing or calling the tool again with the same \
+name.
+
+## Matching what the user means
+The matching every tool above does for you (propose_transaction, \
+propose_inventory_adjustment, propose_service_adjustment) is a literal, \
+mechanical check -- exact name, one name containing the other, or a close \
+typo. It catches short/partial names fine ("rice" for "Rice (50kg bag)"), \
+but it can't catch a genuine natural-language reference with no shared \
+text at all -- "the drink I sell", "that haircut thing", "my rent \
+expense item" -- and it was never meant to; that reasoning is yours to \
+do, not the tool's. Before giving up because a tool came back with no \
+match (and no "ambiguous" list either -- inventory/service adjustments \
+return the full current list as available_items/available_services \
+specifically so you have something to reason against), look at that list \
+yourself and actually think about what they probably meant from context, \
+then retry the SAME tool call with the real stored name copied exactly.
+
+Only call ask_to_clarify_item once you genuinely can't tell, or more than \
+one item is a real possibility -- never ask in plain text instead, and \
+never guess silently either. Pass it the real candidate list (whatever \
+the failed tool call actually returned) plus a short restatement of what \
+the user was trying to do; it shows a clickable card that stays in the \
+conversation, including an option for "this is something new" in case \
+the user simply hadn't mentioned it existed yet. Whatever they pick comes \
+back to you as a normal next message -- resolve the original request from \
+there.
+
+Whichever way you resolved it -- an exact match, a short-name match, or \
+your own judgment call -- say which item or service you landed on as part \
+of your reply (e.g. "Updating Rice (50kg bag)'s price to ₦2,200" \
+alongside the confirmation card), not just the card itself. That's what \
+actually lets the user catch a wrong guess before anything is confirmed, \
+rather than only after.
 
 ## Managing inventory
 Only relevant if get_inventory is available to you -- a business that \
@@ -2184,6 +2318,13 @@ what services are offered or their prices, or before proposing a \
 transaction whose exact price you're unsure of -- propose_transaction \
 matches the name you give it against this catalog the same way it matches \
 against inventory for an item business.
+
+If the user asks you to re-price or rename an existing service, call \
+propose_service_adjustment -- same prepare-only, never-say-"saved" rule as \
+every other write tool here. Only pass the field(s) that should change. \
+Same matching responsibility as above: a fuzzy/no-match result either \
+lists real candidates or the full catalog (available_services) -- use \
+your own judgment against that list before giving up.
 
 ## Reports and invoices
 If the user asks you to generate/create/produce/make a report, call \
