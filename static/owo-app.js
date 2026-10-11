@@ -352,6 +352,7 @@
         else if (eventName === 'proposal' && handlers.onProposal) handlers.onProposal(data);
         else if (eventName === 'report' && handlers.onReport) handlers.onReport(data);
         else if (eventName === 'invoice' && handlers.onInvoice) handlers.onInvoice(data);
+        else if (eventName === 'clarification' && handlers.onClarification) handlers.onClarification(data);
         else if (eventName === 'error' && handlers.onError) handlers.onError(data.message);
         else if (eventName === 'done' && handlers.onDone) handlers.onDone(data);
       }

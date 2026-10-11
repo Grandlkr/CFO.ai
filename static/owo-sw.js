@@ -17,7 +17,7 @@
 // Bump CACHE_VERSION whenever the precached asset list changes -- same
 // manual-bump convention as the `?v=N` query params on script tags
 // throughout the templates.
-const CACHE_VERSION = 'owo-shell-v16';
+const CACHE_VERSION = 'owo-shell-v17';
 
 // Separate cache, separate lifetime -- business logos and inventory item
 // photos (Supabase Storage, a different origin entirely, so the app-shell

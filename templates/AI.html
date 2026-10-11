@@ -98,7 +98,7 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=18"></script>
+<script src="/static/owo-app.js?v=19"></script>
 <script src="/static/owo-business-switcher.js?v=22"></script>
 <!-- Main Content Canvas -->
 <main class="flex-grow overflow-y-auto px-margin-mobile py-stack-lg scroll-smooth relative" id="chat-container">
@@ -198,9 +198,30 @@
         messageList.classList.toggle('hidden', state !== 'messages');
     }
 
+    // Same grouping wording/logic as Transactions.html's formatDateGroup --
+    // operates on a full ISO datetime (every message/card has createdAt),
+    // not just a plain date string, but the day-bucketing is identical.
+    function formatDateGroup(iso) {
+        var d = new Date(iso);
+        var today = new Date();
+        var yest = new Date();
+        yest.setDate(today.getDate() - 1);
+        function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+        if (sameDay(d, today)) return 'Today';
+        if (sameDay(d, yest)) return 'Yesterday';
+        return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+    }
+    function formatTime(iso) {
+        return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    function cardTimeHtml(iso) {
+        return '<span class="font-label-md text-wp-label text-wp-outline mt-2 block">' + formatTime(iso) + '</span>';
+    }
+
     function itemKindLabel(item) {
         if (item.action === 'create_transaction') return (item.details.type === 'sale' ? 'Sale' : 'Expense');
         if (item.action === 'adjust_inventory') return 'Inventory Update';
+        if (item.action === 'adjust_service') return 'Service Update';
         return 'New Inventory Item';
     }
 
@@ -244,7 +265,7 @@
         }
         wrapper.innerHTML =
             '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%]">' +
-            itemsHtml + actionsHtml +
+            itemsHtml + actionsHtml + cardTimeHtml(m.createdAt) +
             '</div>';
         return wrapper;
     }
@@ -254,13 +275,15 @@
         wrapper.dataset.msg = '1';
         wrapper.className = 'flex flex-col gap-2 items-start';
         wrapper.innerHTML =
-            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%] flex items-center gap-3">' +
+            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%]">' +
+            '<div class="flex items-center gap-3">' +
             '<div class="w-10 h-10 rounded-full bg-wp-secondary-container flex items-center justify-center shrink-0">' +
             '<span class="material-symbols-outlined text-wp-secondary text-[20px]">assessment</span></div>' +
             '<div class="flex-1">' +
             '<p class="font-body-lg text-body-lg text-wp-primary">' + Owo.escapeHtml(m.periodLabel) + ' report is ready</p>' +
             '<a class="font-label-md text-wp-label text-wp-primary underline" href="/reports">View in Reports →</a>' +
-            '</div></div>';
+            '</div></div>' + cardTimeHtml(m.createdAt) +
+            '</div>';
         return wrapper;
     }
 
@@ -284,6 +307,7 @@
             '</div></div>' +
             '<button class="py-2 rounded-lg bg-wp-primary text-wp-on-primary font-title-lg text-wp-title flex items-center justify-center gap-2" data-print-invoice type="button">' +
             '<span class="material-symbols-outlined text-[18px]">ios_share</span>Download / Print Invoice</button>' +
+            cardTimeHtml(m.createdAt) +
             '</div>';
         wrapper.querySelector('[data-print-invoice]').addEventListener('click', function () {
             Owo.printInvoice({
@@ -301,11 +325,58 @@
         return wrapper;
     }
 
+    // ask_to_clarify_item -- the model wasn't sure which real item/service
+    // was meant (or whether one exists at all) and asked the user to pick
+    // from a card instead of guessing or asking in plain text. Resolving
+    // it (a candidate, or "something new") sends that choice right back as
+    // the user's own next message -- same /chat/stream pipeline, no special
+    // resume logic needed, since the model still has the original request's
+    // full context in the conversation. The card itself keeps whichever
+    // choice was made visible (same resolved-state pattern as a proposal
+    // card), never just disappearing, so it's always clear what the user
+    // told it.
+    function renderClarificationCard(m) {
+        var wrapper = document.createElement('div');
+        wrapper.dataset.msg = '1';
+        wrapper.dataset.clarificationId = m.id;
+        wrapper.className = 'flex flex-col gap-2 items-start';
+
+        var body;
+        if (m.resolved) {
+            body = '<p class="font-label-md text-wp-label text-wp-forest flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">check_circle</span> You said: ' + Owo.escapeHtml(m.resolved) + '</p>';
+        } else {
+            var candidatesHtml = m.candidates.map(function (name) {
+                return '<button class="w-full text-left py-2.5 px-3 rounded-lg bg-wp-surface-container-low hover:bg-wp-surface-container-high text-wp-primary font-body-md text-body-md transition-colors" data-pick-candidate="' + Owo.escapeHtml(name) + '" type="button">' + Owo.escapeHtml(name) + '</button>';
+            }).join('');
+            body =
+                (m.context ? '<p class="font-body-md text-body-md text-wp-on-surface-variant mb-2">' + Owo.escapeHtml(m.context) + '</p>' : '') +
+                '<p class="font-label-md text-wp-label text-wp-forest uppercase tracking-widest mb-1">Which one did you mean?</p>' +
+                '<div class="flex flex-col gap-1.5">' + candidatesHtml +
+                '<button class="w-full text-left py-2.5 px-3 rounded-lg border border-dashed border-wp-outline-variant text-wp-on-surface-variant font-body-md text-body-md" data-pick-other type="button">None of these — it\'s something new</button>' +
+                '</div>';
+        }
+        wrapper.innerHTML =
+            '<div class="ai-bubble p-4 rounded-xl rounded-tl-none shadow-sm max-w-[90%]">' +
+            body + cardTimeHtml(m.createdAt) +
+            '</div>';
+        return wrapper;
+    }
+
     function renderMessages() {
         var nodes = messageList.querySelectorAll('[data-msg]');
         nodes.forEach(function (n) { n.remove(); });
         var footer = messageList.lastElementChild; // the h-32 spacer
+        var lastGroup = '';
         messages.forEach(function (m) {
+            var group = formatDateGroup(m.createdAt);
+            if (group !== lastGroup) {
+                var header = document.createElement('div');
+                header.dataset.msg = '1';
+                header.className = 'flex justify-center py-1';
+                header.innerHTML = '<span class="font-label-md text-wp-label text-wp-on-surface-variant uppercase tracking-wider bg-wp-surface-container-low px-3 py-1 rounded-full">' + group + '</span>';
+                messageList.insertBefore(header, footer);
+                lastGroup = group;
+            }
             if (m.kind === 'proposal') {
                 messageList.insertBefore(renderProposalCard(m), footer);
                 return;
@@ -316,6 +387,10 @@
             }
             if (m.kind === 'invoice') {
                 messageList.insertBefore(renderInvoiceCard(m), footer);
+                return;
+            }
+            if (m.kind === 'clarification') {
+                messageList.insertBefore(renderClarificationCard(m), footer);
                 return;
             }
             var style = bubbleStyles[m.role];
@@ -371,6 +446,24 @@
             m.resolveError = err.message;
         }
         renderMessages();
+    });
+
+    // Resolving a clarification card just sends the chosen candidate (or
+    // "something new") as a normal next message -- see
+    // renderClarificationCard's own comment for why that's enough, no
+    // special resume-the-original-tool-call logic needed.
+    messageList.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-pick-candidate], [data-pick-other]');
+        if (!btn) return;
+        var card = btn.closest('[data-clarification-id]');
+        if (!card) return;
+        var m = messages.filter(function (x) { return x.id === card.dataset.clarificationId; })[0];
+        if (!m || m.resolved) return;
+        var isOther = btn.hasAttribute('data-pick-other');
+        var picked = isOther ? "it's something new" : btn.getAttribute('data-pick-candidate');
+        m.resolved = picked;
+        renderMessages();
+        handleSend(isOther ? "None of those — it's something new, please add it." : picked);
     });
 
     function showThinking(show) {
@@ -441,15 +534,20 @@
         renderMessages();
     }
 
-    async function handleSend() {
+    // overrideText lets a clarification card's button send a choice as the
+    // next message without the user having typed it -- see that card's own
+    // click handler.
+    async function handleSend(overrideText) {
         if (sending) return; // Òwò can take 10-15s+ to reply; the disabled Send button below is
                               // what actually stops a second click during that wait --
                               // this guard alone, with no visual feedback, just looked broken.
-        var text = userInput.value.trim();
+        var text = (typeof overrideText === 'string' ? overrideText : userInput.value).trim();
         if (!text || !currentBusiness) return;
         sending = true;
-        userInput.value = '';
-        userInput.style.height = 'auto';
+        if (typeof overrideText !== 'string') {
+            userInput.value = '';
+            userInput.style.height = 'auto';
+        }
         setInputEnabled(false);
 
         // Optimistic -- the server persists the user turn itself on its end;
@@ -465,6 +563,7 @@
         var proposalReceived = null;
         var reportReceived = null;
         var invoiceReceived = null;
+        var clarificationReceived = null;
 
         await Owo.chatApi.stream(currentBusiness.id, text, {
             onToken: function (chunk) {
@@ -480,6 +579,9 @@
             },
             onInvoice: function (data) {
                 invoiceReceived = data;
+            },
+            onClarification: function (data) {
+                clarificationReceived = data;
             },
             onError: function (msg) {
                 showThinking(false);
@@ -516,6 +618,7 @@
                         proposalId: proposalReceived.proposal_id,
                         items: proposalReceived.items || [],
                         resolved: null,
+                        createdAt: new Date().toISOString(),
                     }]);
                 }
                 if (reportReceived) {
@@ -523,6 +626,7 @@
                         id: 'report-' + (reportReceived.report_id || Date.now()),
                         kind: 'report',
                         periodLabel: reportReceived.period_label,
+                        createdAt: new Date().toISOString(),
                     }]);
                 }
                 if (invoiceReceived) {
@@ -530,6 +634,17 @@
                         id: 'invoice-' + Date.now(),
                         kind: 'invoice',
                         invoice: invoiceReceived,
+                        createdAt: new Date().toISOString(),
+                    }]);
+                }
+                if (clarificationReceived) {
+                    messages = messages.concat([{
+                        id: 'clarify-' + Date.now(),
+                        kind: 'clarification',
+                        candidates: clarificationReceived.candidates || [],
+                        context: clarificationReceived.context || '',
+                        resolved: null,
+                        createdAt: new Date().toISOString(),
                     }]);
                 }
                 renderMessages();
