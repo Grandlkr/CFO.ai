@@ -263,7 +263,7 @@ export interface ChatMessage {
 // shows as ONE card with ONE Confirm/Cancel, mirroring chatlogic.py's
 // build_tools/store_proposal on the backend.
 export interface ChatProposalItem {
-  action: 'create_transaction' | 'create_inventory_item' | 'adjust_inventory';
+  action: 'create_transaction' | 'create_inventory_item' | 'adjust_inventory' | 'adjust_service';
   summary: string;
   details: Record<string, unknown>;
   warnings: string[];

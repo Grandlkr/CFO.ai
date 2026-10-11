@@ -8,6 +8,7 @@ import type { ChatProposal, ChatProposalItem } from '../types';
 function itemKindLabel(item: ChatProposalItem): string {
   if (item.action === 'create_transaction') return (item.details as { type?: string }).type === 'sale' ? 'Sale' : 'Expense';
   if (item.action === 'adjust_inventory') return 'Inventory Update';
+  if (item.action === 'adjust_service') return 'Service Update';
   return 'New Inventory Item';
 }
 
