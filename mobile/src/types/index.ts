@@ -18,6 +18,12 @@ export interface Transaction {
   // Who last PATCHed this row, if anyone -- same conditional presence as
   // logged_by, null/absent when never edited since edited_by shipped.
   edited_by_name?: string | null;
+  // Set by the DB on insert/every update respectively -- updated_at only
+  // ever differs from created_at once a real edit has happened. Optional
+  // since an optimistic client-built row (before the server round trip)
+  // never has these.
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface TransactionCreate {

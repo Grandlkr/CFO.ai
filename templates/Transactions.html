@@ -204,12 +204,20 @@
 <div class="relative w-full max-w-md bg-background max-md:bg-wp-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-md:border-wp-outline-variant max-h-[85vh] overflow-y-auto" id="formContainer">
 <div class="w-12 h-1 bg-outline-variant max-md:bg-wp-outline-variant mx-auto mb-6 rounded-full"></div>
 <div class="flex justify-between items-center mb-8">
-<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">New Transaction</h2>
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary" id="txFormTitle">New Transaction</h2>
 <button class="text-on-surface-variant max-md:text-wp-on-surface-variant hover:text-primary transition-colors" id="closeFormBtn" type="button">
 <span class="material-symbols-outlined" data-icon="close">close</span>
 </button>
 </div>
 <div class="space-y-6">
+<!-- Edit info -- only shown when editing an existing transaction (see
+     openModal(transaction)/resetForm) -- who logged it and when, and who
+     last edited it and when, if ever. Never shown for a brand-new entry,
+     there's nothing to report yet. -->
+<div class="hidden bg-surface-container-low max-md:bg-wp-surface-container-low rounded-xl max-md:rounded-wp-md p-4 space-y-1" id="txEditInfo">
+<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant" id="txEditInfoLogged"></p>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant" id="txEditInfoEdited"></p>
+</div>
 <!-- Toggle Switch -- a real sliding indicator (one element, one class
      toggled on it) rather than recoloring both buttons' backgrounds, so
      there's exactly one place that can ever disagree with `type` instead of
@@ -264,6 +272,13 @@
 <label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Note (Optional)</label>
 <textarea class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none h-20 resize-none" id="txNote" placeholder="What was this for?"></textarea>
 </div>
+<!-- Date -- only shown when editing (see openModal/resetForm); a new
+     entry is always logged as today, same as before. -->
+<div class="hidden space-y-2" id="txDateField">
+<label class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant px-1">Date</label>
+<input class="w-full bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md px-4 py-3 text-body-lg" id="txDate" type="date"/>
+</div>
+<p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="txReadOnlyHint">Only the business owner can edit an existing transaction — ask them to make this change.</p>
 <p class="hidden font-label-md text-label-md max-md:text-wp-label text-error max-md:text-wp-error" id="txError"></p>
 <!-- Action Button -->
 <button class="w-full bg-primary max-md:bg-wp-primary text-on-primary max-md:text-wp-on-primary font-title-lg py-4 rounded-xl max-md:rounded-wp-md shadow-lg active:scale-[0.98] transition-transform mt-4" id="txSubmit" type="button">
@@ -452,6 +467,10 @@
     const formModal = document.getElementById('formModal');
     const modalBackdrop = document.getElementById('modalBackdrop');
     const formContainer = document.getElementById('formContainer');
+    const formTitle = document.getElementById('txFormTitle');
+    const editInfo = document.getElementById('txEditInfo');
+    const editInfoLogged = document.getElementById('txEditInfoLogged');
+    const editInfoEdited = document.getElementById('txEditInfoEdited');
     const toggleSale = document.getElementById('toggleSale');
     const toggleExpense = document.getElementById('toggleExpense');
     const typeIndicator = document.getElementById('txTypeIndicator');
@@ -465,6 +484,9 @@
     const restockCheckbox = document.getElementById('txRestock');
     const restockHint = document.getElementById('txRestockHint');
     const noteInput = document.getElementById('txNote');
+    const dateField = document.getElementById('txDateField');
+    const dateInput = document.getElementById('txDate');
+    const readOnlyHint = document.getElementById('txReadOnlyHint');
     const errorEl = document.getElementById('txError');
     const submitBtn = document.getElementById('txSubmit');
     const transactionList = document.getElementById('transactionList');
@@ -480,6 +502,12 @@
     // just leave this element alone unconditionally.
     window.__txHasTransactions = function () { return currentTransactions.length > 0; };
     let submitting = false;
+    let editingTransaction = null;
+    // Set once per business load (see loadAndRender) -- any member can log
+    // a NEW transaction, but editing an existing one needs can_edit_records,
+    // same gate as db.py's own PATCH route. null while still loading, same
+    // fail-safe-closed default Inventory.html uses.
+    let currentPermissions = null;
 
     Owo.attachNumberFormatting(quantityInput);
     Owo.attachNumberFormatting(unitPriceInput);
@@ -580,14 +608,63 @@
         if (!isService && type === 'expense') updateRestockDefault();
     });
 
-    function resetForm() {
-        setType('sale');
-        itemNameInput.value = '';
-        quantityInput.value = '';
-        unitPriceInput.value = '';
-        noteInput.value = '';
+    function formatFullDateTime(iso) {
+        if (!iso) return 'an unknown time';
+        return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+
+    // transaction is undefined/null for a brand-new entry, or a real row
+    // (from currentTransactions) to edit -- see openModal's own callers.
+    function resetForm(transaction) {
+        editingTransaction = transaction || null;
+        const isEditing = !!editingTransaction;
+        const decoded = isEditing ? Owo.decodeNote(editingTransaction.note) : null;
+
+        setType(isEditing ? editingTransaction.type : 'sale');
+        itemNameInput.value = isEditing ? editingTransaction.category : '';
+        quantityInput.value = isEditing && decoded.quantity != null ? Owo.formatGroupedNumber(String(decoded.quantity)) : '';
+        unitPriceInput.value = isEditing && decoded.unitPrice != null ? Owo.formatGroupedNumber(String(decoded.unitPrice)) : '';
+        noteInput.value = isEditing ? (decoded.userNote || '') : '';
         suggestionsBox.classList.add('hidden');
         errorEl.classList.add('hidden');
+
+        formTitle.textContent = isEditing ? 'Edit Transaction' : 'New Transaction';
+        submitBtn.textContent = isEditing ? 'Save Changes' : 'Save Transaction';
+
+        // Suggestions/restock/new-item logic only matters for a brand-new
+        // entry -- editing just corrects the record itself, it never
+        // touches inventory (db.py's PATCH route doesn't either, unlike
+        // create()).
+        if (isEditing) restockRow.classList.add('hidden');
+        dateField.classList.toggle('hidden', !isEditing);
+        if (isEditing) dateInput.value = editingTransaction.date;
+
+        if (isEditing) {
+            editInfo.classList.remove('hidden');
+            editInfoLogged.textContent = 'Logged' + (editingTransaction.logged_by ? ' by ' + editingTransaction.logged_by : '') + ' on ' + formatFullDateTime(editingTransaction.created_at);
+            // updated_at is set by a DB trigger on every PATCH, so it only
+            // ever differs from created_at once a real edit has happened --
+            // a never-edited row has no second line to show.
+            if (editingTransaction.edited_by_name || editingTransaction.updated_at !== editingTransaction.created_at) {
+                editInfoEdited.textContent = 'Last edited' + (editingTransaction.edited_by_name ? ' by ' + editingTransaction.edited_by_name : '') + ' on ' + formatFullDateTime(editingTransaction.updated_at);
+                editInfoEdited.classList.remove('hidden');
+            } else {
+                editInfoEdited.classList.add('hidden');
+            }
+        } else {
+            editInfo.classList.add('hidden');
+        }
+
+        // Any member can log a NEW transaction -- editing an existing one
+        // needs can_edit_records, same gate as db.py's own PATCH route.
+        // currentPermissions is null while still loading -- fails closed
+        // (read-only) rather than briefly allowing an edit it might not
+        // actually be entitled to, same pattern Inventory.html uses.
+        const readOnly = isEditing && !(currentPermissions && currentPermissions.can_edit_records);
+        [itemNameInput, quantityInput, unitPriceInput, noteInput, dateInput, toggleSale, toggleExpense].forEach(function (el) { el.disabled = readOnly; });
+        submitBtn.classList.toggle('hidden', readOnly);
+        readOnlyHint.classList.toggle('hidden', !readOnly);
+
         const active = Owo.getActiveBusiness();
         const itemNameLabel = document.getElementById('txItemNameLabel');
         if (active && active.business_type === 'service') {
@@ -606,8 +683,10 @@
         updateTotal();
     }
 
-    function openModal() {
-        resetForm();
+    // transaction is omitted entirely for the "+" (new transaction) button;
+    // the pen-icon delegated click handler below passes the real row.
+    function openModal(transaction) {
+        resetForm(transaction);
         formModal.classList.remove('invisible');
         modalBackdrop.classList.add('opacity-100');
         formContainer.classList.remove('translate-y-full');
@@ -637,6 +716,17 @@
     closeFormBtn.addEventListener('click', closeModal);
     modalBackdrop.addEventListener('click', closeModal);
 
+    // Delegated so it keeps working as transactionList is fully re-rendered
+    // on every load/reload -- opens the same form modal as "+", just
+    // pre-filled and in edit mode (see resetForm/openModal).
+    transactionList.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-edit-tx]');
+        if (!btn) return;
+        const tx = currentTransactions.filter(function (t) { return t.id === btn.getAttribute('data-edit-tx'); })[0];
+        if (!tx) return;
+        openModal(tx);
+    });
+
     function showError(msg) {
         errorEl.textContent = msg;
         errorEl.classList.remove('hidden');
@@ -655,6 +745,29 @@
         if (!business) { showError('No business selected.'); return; }
 
         submitting = true;
+
+        // Editing an existing transaction only ever corrects the record
+        // itself -- no inventory matching/oversell/loss-below-cost checks,
+        // no restock effect, none of that -- db.py's PATCH route doesn't
+        // touch inventory at all, unlike POST /transactions.
+        if (editingTransaction) {
+            try {
+                const amount = Math.round(qty * price * 100) / 100;
+                const note = Owo.encodeNote(qty, price, noteInput.value.trim() || undefined);
+                await Owo.transactionsApi.update(business.id, editingTransaction.id, {
+                    type: type, amount: amount, category: name,
+                    date: dateInput.value || editingTransaction.date, note: note,
+                });
+                closeModal();
+                await loadAndRender(business);
+            } catch (e) {
+                showError(e.message || 'Something went wrong.');
+            } finally {
+                submitting = false;
+            }
+            return;
+        }
+
         try {
             const isService = business.business_type === 'service';
             const appliesInventory = !isService && (type === 'sale' || restockCheckbox.checked);
@@ -792,7 +905,11 @@
                 (t.edited_by_name ? '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">edited by ' + Owo.escapeHtml(t.edited_by_name) + '</p>' : '') +
                 '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant truncate">' + Owo.shortTransactionId(t.id) + '</p>' +
                 '</div></div>' +
-                '<div class="text-right shrink-0"><p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p></div>' +
+                '<div class="text-right shrink-0 flex flex-col items-end gap-1">' +
+                '<p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p>' +
+                '<button class="text-on-surface-variant/60 max-md:text-wp-on-surface-variant/60 hover:text-primary max-md:hover:text-wp-primary transition-colors" data-edit-tx="' + t.id + '" type="button" aria-label="Edit transaction" title="Edit transaction">' +
+                '<span class="material-symbols-outlined text-[18px]">edit</span></button>' +
+                '</div>' +
                 '</div>';
             transactionList.appendChild(card);
         });
@@ -803,6 +920,7 @@
         const results = await Promise.all([
             Owo.transactionsApi.list(business.id, { signal: signal }).catch(function () { return []; }),
             (isService ? Owo.servicesApi.list(business.id, { signal: signal }) : Owo.inventoryApi.list(business.id, { signal: signal })).catch(function () { return []; }),
+            Owo.membersApi.getMine(business.id, { signal: signal }).then(function (m) { return m.permissions; }).catch(function () { return null; }),
         ]);
         // A newer business switch cancelled this one -- don't overwrite
         // whatever that newer switch already rendered.
@@ -810,6 +928,7 @@
         currentTransactions = results[0];
         currentInventory = isService ? [] : results[1];
         currentServices = isService ? results[1] : [];
+        currentPermissions = results[2];
         renderTransactions(business);
     }
 

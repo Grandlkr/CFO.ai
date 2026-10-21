@@ -225,6 +225,15 @@
         return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
       });
     },
+    // Edits the record itself only -- the PATCH route (db.py) never touches
+    // inventory, unlike create() above, so this never re-runs any of the
+    // stock-matching/oversell/restock logic a new transaction goes through.
+    update: function (businessId, id, payload) {
+      const apiPayload = Object.assign({}, payload, payload.type ? { type: toApiType(payload.type) } : {});
+      return request('/transactions/' + businessId + '/' + id, { method: 'PATCH', body: JSON.stringify(apiPayload) }).then(function (rows) {
+        return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
+      });
+    },
   };
 
   // -- Credit sales/purchases, loans, recurring schedules -------------------
