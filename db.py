@@ -85,8 +85,36 @@ async def update_transaction(business_id: str, transaction_id: str, transaction:
     payload.pop("business_id", None)
     payload["edited_by"] = user_id
     result = supabase.table("transactions").update(payload).eq("business_id", business_id).eq("id", transaction_id).execute()
+    try:
+        # Append-only audit log (see migrations/supabase_transaction_edit_history.sql)
+        # -- best-effort, same as push.py's send calls: never let a logging
+        # side effect fail the edit the user actually asked for.
+        supabase.table("transaction_edit_history").insert({
+            "transaction_id": transaction_id,
+            "business_id": business_id,
+            "edited_by": user_id,
+        }).execute()
+    except Exception:
+        pass
     await cache.invalidate_business(business_id)
     return result.data
+
+@router.get("/transactions/{business_id}/{transaction_id}/history")
+async def get_transaction_edit_history(business_id: str, transaction_id: str, user_id: str = Depends(get_current_user)):
+    await _require_member(user_id, business_id)
+    result = (
+        supabase.table("transaction_edit_history")
+        .select("*")
+        .eq("business_id", business_id)
+        .eq("transaction_id", transaction_id)
+        .order("edited_at", desc=True)
+        .execute()
+    )
+    rows = result.data or []
+    names = await chatlogic.fetch_profiles([r.get("edited_by") for r in rows])
+    for r in rows:
+        r["edited_by_name"] = names.get(r.get("edited_by")) or "A team member"
+    return rows
 
 @router.delete("/transactions/{business_id}/{transaction_id}")
 async def delete_transaction(business_id: str, transaction_id: str, user_id: str = Depends(get_current_user)):

@@ -234,6 +234,11 @@
         return rows.map(function (r) { return Object.assign({}, r, { type: fromApiType(r.type) }); });
       });
     },
+    // Every past edit (newest first), not just the last one -- see
+    // migrations/supabase_transaction_edit_history.sql.
+    history: function (businessId, id) {
+      return request('/transactions/' + businessId + '/' + id + '/history');
+    },
   };
 
   // -- Credit sales/purchases, loans, recurring schedules -------------------

@@ -81,7 +81,7 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=19"></script>
+<script src="/static/owo-app.js?v=20"></script>
 <script src="/static/owo-business-switcher.js?v=22"></script>
 <!-- Main Content -->
 <main class="flex-grow w-full max-w-container-max-width mx-auto px-margin-mobile py-stack-md pb-24 md:pb-8 md:max-w-6xl md:px-12 md:py-8">
@@ -216,7 +216,12 @@
      there's nothing to report yet. -->
 <div class="hidden bg-surface-container-low max-md:bg-wp-surface-container-low rounded-xl max-md:rounded-wp-md p-4 space-y-1" id="txEditInfo">
 <p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant" id="txEditInfoLogged"></p>
-<p class="hidden font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant" id="txEditInfoEdited"></p>
+<!-- Up to 3 most recent edits (newest first); "See all" opens txHistoryModal
+     with the full list -- see loadEditHistory/renderEditHistoryPreview. -->
+<div class="hidden space-y-1 pt-1" id="txEditHistoryWrap">
+<div class="space-y-0.5" id="txEditHistoryList"></div>
+<button class="hidden font-label-md text-label-md max-md:text-wp-label text-primary max-md:text-wp-primary underline" id="txEditHistorySeeAll" type="button">See all</button>
+</div>
 </div>
 <!-- Toggle Switch -- a real sliding indicator (one element, one class
      toggled on it) rather than recoloring both buttons' backgrounds, so
@@ -285,6 +290,21 @@
                     Save Transaction
                 </button>
 </div>
+</div>
+</div>
+<!-- Transaction Edit History Overlay -- the "See all" destination for
+     txEditHistorySeeAll above; same slide-up pattern as debtDetailModal. -->
+<div class="fixed inset-0 z-50 flex items-end justify-center invisible" id="txHistoryModal">
+<div class="absolute inset-0 modal-overlay opacity-0 transition-opacity duration-300" id="txHistoryBackdrop"></div>
+<div class="relative w-full max-w-md bg-background max-md:bg-wp-background rounded-t-[32px] p-8 shadow-2xl translate-y-full transition-transform duration-300 border-t border-outline-variant max-md:border-wp-outline-variant max-h-[85vh] overflow-y-auto" id="txHistoryContainer">
+<div class="w-12 h-1 bg-outline-variant max-md:bg-wp-outline-variant mx-auto mb-6 rounded-full"></div>
+<div class="flex justify-between items-center mb-6">
+<h2 class="font-headline-md text-headline-md max-md:text-wp-headline-sm text-primary max-md:text-wp-primary">Edit History</h2>
+<button class="text-on-surface-variant max-md:text-wp-on-surface-variant hover:text-primary transition-colors" id="closeTxHistoryBtn" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<div class="space-y-2" id="txHistoryFullList"></div>
 </div>
 </div>
 <!-- Invoice Overlay -->
@@ -470,7 +490,14 @@
     const formTitle = document.getElementById('txFormTitle');
     const editInfo = document.getElementById('txEditInfo');
     const editInfoLogged = document.getElementById('txEditInfoLogged');
-    const editInfoEdited = document.getElementById('txEditInfoEdited');
+    const historyWrap = document.getElementById('txEditHistoryWrap');
+    const historyList = document.getElementById('txEditHistoryList');
+    const historySeeAllBtn = document.getElementById('txEditHistorySeeAll');
+    const txHistoryModal = document.getElementById('txHistoryModal');
+    const txHistoryBackdrop = document.getElementById('txHistoryBackdrop');
+    const txHistoryContainer = document.getElementById('txHistoryContainer');
+    const closeTxHistoryBtn = document.getElementById('closeTxHistoryBtn');
+    const txHistoryFullList = document.getElementById('txHistoryFullList');
     const toggleSale = document.getElementById('toggleSale');
     const toggleExpense = document.getElementById('toggleExpense');
     const typeIndicator = document.getElementById('txTypeIndicator');
@@ -508,6 +535,9 @@
     // same gate as db.py's own PATCH route. null while still loading, same
     // fail-safe-closed default Inventory.html uses.
     let currentPermissions = null;
+    // Newest-first; populated asynchronously by loadEditHistory once a real
+    // (not brand-new) transaction's modal opens -- see its own comment.
+    let editHistoryEntries = [];
 
     Owo.attachNumberFormatting(quantityInput);
     Owo.attachNumberFormatting(unitPriceInput);
@@ -642,17 +672,10 @@
         if (isEditing) {
             editInfo.classList.remove('hidden');
             editInfoLogged.textContent = 'Logged' + (editingTransaction.logged_by ? ' by ' + editingTransaction.logged_by : '') + ' on ' + formatFullDateTime(editingTransaction.created_at);
-            // updated_at is set by a DB trigger on every PATCH, so it only
-            // ever differs from created_at once a real edit has happened --
-            // a never-edited row has no second line to show.
-            if (editingTransaction.edited_by_name || editingTransaction.updated_at !== editingTransaction.created_at) {
-                editInfoEdited.textContent = 'Last edited' + (editingTransaction.edited_by_name ? ' by ' + editingTransaction.edited_by_name : '') + ' on ' + formatFullDateTime(editingTransaction.updated_at);
-                editInfoEdited.classList.remove('hidden');
-            } else {
-                editInfoEdited.classList.add('hidden');
-            }
         } else {
             editInfo.classList.add('hidden');
+            editHistoryEntries = [];
+            historyWrap.classList.add('hidden');
         }
 
         // Any member can log a NEW transaction -- editing an existing one
@@ -683,6 +706,56 @@
         updateTotal();
     }
 
+    function formatHistoryLine(h) {
+        return 'Edited by ' + Owo.escapeHtml(h.edited_by_name || 'A team member') + ' on ' + formatFullDateTime(h.edited_at);
+    }
+
+    function renderEditHistoryPreview() {
+        if (editHistoryEntries.length === 0) {
+            historyWrap.classList.add('hidden');
+            return;
+        }
+        historyWrap.classList.remove('hidden');
+        historyList.innerHTML = editHistoryEntries.slice(0, 3).map(function (h) {
+            return '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">' + formatHistoryLine(h) + '</p>';
+        }).join('');
+        historySeeAllBtn.classList.toggle('hidden', editHistoryEntries.length <= 3);
+    }
+
+    // Fetched separately from resetForm (which stays synchronous) since this
+    // is a network round trip -- the modal opens immediately with just the
+    // "Logged by" line, and the history section fades in once this resolves.
+    function loadEditHistory(transaction) {
+        editHistoryEntries = [];
+        historyWrap.classList.add('hidden');
+        const business = Owo.getActiveBusiness();
+        if (!business) return;
+        Owo.transactionsApi.history(business.id, transaction.id).then(function (entries) {
+            // The modal may have been closed and reopened for a different
+            // row (or a new, non-editing entry) by the time this resolves.
+            if (editingTransaction !== transaction) return;
+            editHistoryEntries = entries || [];
+            renderEditHistoryPreview();
+        }).catch(function () { /* secondary info only -- no error UI needed */ });
+    }
+
+    function openHistoryModal() {
+        txHistoryFullList.innerHTML = editHistoryEntries.map(function (h) {
+            return '<p class="font-label-md text-label-md max-md:text-wp-label text-on-surface-variant max-md:text-wp-on-surface-variant">' + formatHistoryLine(h) + '</p>';
+        }).join('');
+        txHistoryModal.classList.remove('invisible');
+        txHistoryBackdrop.classList.add('opacity-100');
+        txHistoryContainer.classList.remove('translate-y-full');
+    }
+    function closeHistoryModal() {
+        txHistoryBackdrop.classList.remove('opacity-100');
+        txHistoryContainer.classList.add('translate-y-full');
+        setTimeout(function () { txHistoryModal.classList.add('invisible'); }, 300);
+    }
+    historySeeAllBtn.addEventListener('click', openHistoryModal);
+    closeTxHistoryBtn.addEventListener('click', closeHistoryModal);
+    txHistoryBackdrop.addEventListener('click', closeHistoryModal);
+
     // transaction is omitted entirely for the "+" (new transaction) button;
     // the pen-icon delegated click handler below passes the real row.
     function openModal(transaction) {
@@ -691,6 +764,7 @@
         modalBackdrop.classList.add('opacity-100');
         formContainer.classList.remove('translate-y-full');
         document.body.style.overflow = 'hidden';
+        if (transaction) loadEditHistory(transaction);
     }
     function closeModal() {
         modalBackdrop.classList.remove('opacity-100');
@@ -908,7 +982,7 @@
                 '<div class="text-right shrink-0 flex flex-col items-end gap-1">' +
                 '<p class="font-headline-md text-headline-md max-md:text-wp-title [font-variant-numeric:tabular-nums] ' + amountTone + '">' + (isSale ? '+' : '-') + Owo.formatCurrency(t.amount, business.currency) + '</p>' +
                 '<button class="text-on-surface-variant/60 max-md:text-wp-on-surface-variant/60 hover:text-primary max-md:hover:text-wp-primary transition-colors" data-edit-tx="' + t.id + '" type="button" aria-label="Edit transaction" title="Edit transaction">' +
-                '<span class="material-symbols-outlined text-[18px]">edit</span></button>' +
+                '<span class="material-symbols-outlined text-[15px]">edit</span></button>' +
                 '</div>' +
                 '</div>';
             transactionList.appendChild(card);
