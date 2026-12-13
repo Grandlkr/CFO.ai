@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from datetime import date as Date
 from dotenv import load_dotenv
-from supabase import create_client, Client
+from supabase import AsyncClient
 
 import cache
 import chatlogic
@@ -13,7 +13,10 @@ load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 router = APIRouter()
 
@@ -56,7 +59,7 @@ async def create_transaction(transaction: TransactionCreate, user_id: str = Depe
     await _require_member(user_id, transaction.business_id)
     payload = transaction.model_dump(mode="json")
     payload["created_by"] = user_id
-    result = supabase.table("transactions").insert(payload).execute()
+    result = await supabase.table("transactions").insert(payload).execute()
     await cache.invalidate_business(transaction.business_id)
     return result.data
 
@@ -67,7 +70,7 @@ async def get_transactions(business_id: str, user_id: str = Depends(get_current_
     cached = await cache.get_json(key)
     rows = cached if cached is not None else None
     if rows is None:
-        result = supabase.table("transactions").select("*").eq("business_id", business_id).execute()
+        result = await supabase.table("transactions").select("*").eq("business_id", business_id).execute()
         rows = result.data
         await cache.set_json(key, rows)
     # Applied AFTER the cache read/write, on this request's own fresh copy --
@@ -84,12 +87,16 @@ async def update_transaction(business_id: str, transaction_id: str, transaction:
     payload = transaction.model_dump(mode="json", exclude_unset=True)
     payload.pop("business_id", None)
     payload["edited_by"] = user_id
-    result = supabase.table("transactions").update(payload).eq("business_id", business_id).eq("id", transaction_id).execute()
+    result = await supabase.table("transactions").update(payload).eq("business_id", business_id).eq("id", transaction_id).execute()
+    # Nothing matched (wrong id, or another business's row): a 404, not a
+    # 200 with [] -- and no edit-history row for an edit that never happened.
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Transaction not found")
     try:
         # Append-only audit log (see migrations/supabase_transaction_edit_history.sql)
         # -- best-effort, same as push.py's send calls: never let a logging
         # side effect fail the edit the user actually asked for.
-        supabase.table("transaction_edit_history").insert({
+        await supabase.table("transaction_edit_history").insert({
             "transaction_id": transaction_id,
             "business_id": business_id,
             "edited_by": user_id,
@@ -103,7 +110,7 @@ async def update_transaction(business_id: str, transaction_id: str, transaction:
 async def get_transaction_edit_history(business_id: str, transaction_id: str, user_id: str = Depends(get_current_user)):
     await _require_member(user_id, business_id)
     result = (
-        supabase.table("transaction_edit_history")
+        await supabase.table("transaction_edit_history")
         .select("*")
         .eq("business_id", business_id)
         .eq("transaction_id", transaction_id)
@@ -119,6 +126,8 @@ async def get_transaction_edit_history(business_id: str, transaction_id: str, us
 @router.delete("/transactions/{business_id}/{transaction_id}")
 async def delete_transaction(business_id: str, transaction_id: str, user_id: str = Depends(get_current_user)):
     await _require_can_edit_records(user_id, business_id)
-    result = supabase.table("transactions").delete().eq("business_id", business_id).eq("id", transaction_id).execute()
+    result = await supabase.table("transactions").delete().eq("business_id", business_id).eq("id", transaction_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Transaction not found")
     await cache.invalidate_business(business_id)
     return result.data

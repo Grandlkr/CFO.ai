@@ -9,7 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="/static/owo-tailwind.css?v=1" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&amp;family=DM+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="/static/owo-icons.css?v=1" rel="stylesheet"/>
 <style>
         body { font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
         .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
@@ -39,7 +39,7 @@
 <button class="flex items-center gap-3 open-biz-drawer" type="button">
 <div class="relative w-10 h-10 rounded-full bg-wp-primary overflow-hidden flex items-center justify-center shrink-0 biz-mobile-avatar">
 <span class="material-symbols-outlined text-wp-on-primary biz-mobile-avatar-icon">storefront</span>
-<img class="hidden absolute inset-0 w-full h-full object-cover biz-mobile-avatar-img" alt=""/>
+<img class="hidden absolute inset-0 w-full h-full object-cover biz-mobile-avatar-img" alt="" crossorigin="anonymous"/>
 </div>
 <span class="text-left">
 <span class="font-headline-md text-wp-headline-sm text-wp-primary block leading-none" id="invHeaderTitle">Stock</span>
@@ -54,8 +54,8 @@
 </header>
 {% include "_biz_drawer.html" %}
 {% include "_offline_banner.html" %}
-<script src="/static/owo-app.js?v=20"></script>
-<script src="/static/owo-business-switcher.js?v=22"></script>
+<script src="/static/owo-app.js?v=21"></script>
+<script src="/static/owo-business-switcher.js?v=23"></script>
 <!-- Main Content Canvas -->
 <main class="px-margin-mobile pt-stack-md space-y-stack-md max-w-container-max-width mx-auto md:max-w-6xl md:px-12 md:pt-8">
 
@@ -129,7 +129,7 @@
 <button type="button" class="w-full flex items-center gap-4 bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-dashed border-outline-variant max-md:border-wp-outline-variant rounded-xl max-md:rounded-wp-md p-4 hover:bg-surface-container-low transition-colors" id="invItemImagePicker">
 <div class="w-16 h-16 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container overflow-hidden flex items-center justify-center shrink-0" id="invItemImagePreviewWrap">
 <span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[28px]" id="invItemImagePlaceholder">add_a_photo</span>
-<img class="hidden w-full h-full object-cover" id="invItemImagePreview"/>
+<img class="hidden w-full h-full object-cover" id="invItemImagePreview" crossorigin="anonymous"/>
 </div>
 <span class="font-body-md text-body-md max-md:text-wp-body text-on-surface-variant max-md:text-wp-on-surface-variant" id="invItemImageLabel">Add a photo (optional)</span>
 </button>
@@ -391,7 +391,7 @@
                     ' p-stack-md rounded-xl max-md:rounded-wp-lg transition-all hover:shadow-sm cursor-pointer';
                 card.title = exhausted ? 'Out of stock -- tap to restock' : 'Tap to edit';
                 const thumb = item.image_url
-                    ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" src="' + Owo.escapeHtml(item.image_url) + '"/>'
+                    ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" crossorigin="anonymous" src="' + Owo.escapeHtml(item.image_url) + '"/>'
                     : '<div class="w-12 h-12 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[22px]">inventory_2</span></div>';
                 card.innerHTML =
                     '<div class="flex justify-between items-start gap-3">' +
@@ -433,7 +433,7 @@
                 card.className = 'bg-surface-container-lowest max-md:bg-wp-surface-container-lowest border border-outline-variant max-md:border-wp-outline-variant p-stack-md rounded-xl max-md:rounded-wp-lg transition-all hover:shadow-sm cursor-pointer';
                 card.title = 'Tap to edit';
                 const thumb = service.image_url
-                    ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" src="' + Owo.escapeHtml(service.image_url) + '"/>'
+                    ? '<img class="w-12 h-12 rounded-lg max-md:rounded-wp-sm object-cover shrink-0" crossorigin="anonymous" src="' + Owo.escapeHtml(service.image_url) + '"/>'
                     : '<div class="w-12 h-12 rounded-lg max-md:rounded-wp-sm bg-surface-container max-md:bg-wp-surface-container flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant max-md:text-wp-on-surface-variant text-[22px]">design_services</span></div>';
                 card.innerHTML =
                     '<div class="flex justify-between items-start gap-3">' +

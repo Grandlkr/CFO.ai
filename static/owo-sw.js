@@ -17,7 +17,7 @@
 // Bump CACHE_VERSION whenever the precached asset list changes -- same
 // manual-bump convention as the `?v=N` query params on script tags
 // throughout the templates.
-const CACHE_VERSION = 'owo-shell-v18';
+const CACHE_VERSION = 'owo-shell-v20';
 
 // Separate cache, separate lifetime -- business logos and inventory item
 // photos (Supabase Storage, a different origin entirely, so the app-shell
@@ -29,13 +29,46 @@ const CACHE_VERSION = 'owo-shell-v18';
 // picture that's since been replaced by a different URL, which simply
 // isn't requested anymore. This is what makes "switch business, switch
 // back, switch to Stock" not re-fetch the same logo/photo every single
-// time. No eviction policy yet -- fine while this is a handful of images
-// per business, would want one if that stops being true.
-const IMAGE_CACHE = 'owo-images-v1';
+// time.
+//
+// Bounded two ways, so it can't grow forever on a small device:
+//  - a replaced image is dropped as soon as its replacement is cached: each
+//    logo lives under <bucket>/<business_id>/ and each photo under
+//    <bucket>/<business_id>/<item_id>/, and only the current file there is
+//    ever requested again, so older siblings in the same folder are dead;
+//  - a hard cap of IMAGE_CACHE_MAX_ENTRIES, trimming the oldest first.
+// v2: v1 was full of opaque (no-CORS) responses, which Chrome bills at
+// several MB each against the storage quota. The <img> tags now carry
+// crossorigin="anonymous" (Supabase Storage sends CORS headers), so new
+// entries are normal, correctly-sized responses; v1 is dropped on activate.
+const IMAGE_CACHE = 'owo-images-v2';
+const IMAGE_CACHE_MAX_ENTRIES = 150;
 const SUPABASE_STORAGE_HOST = 'twymrdyknhrijlzwpvpt.supabase.co';
 
 function isCacheableStorageImage(url) {
   return url.hostname === SUPABASE_STORAGE_HOST && url.pathname.startsWith('/storage/v1/object/public/');
+}
+
+function storageFolder(pathname) {
+  return pathname.slice(0, pathname.lastIndexOf('/') + 1);
+}
+
+// Runs after a new image is put: drop older files from the same folder
+// (replaced logo/photo), then trim to the cap, oldest first -- cache.keys()
+// returns entries in insertion order.
+function pruneImageCache(cache, newUrl) {
+  const folder = storageFolder(newUrl.pathname);
+  return cache.keys().then((keys) => {
+    const stale = keys.filter((k) => {
+      const u = new URL(k.url);
+      return u.pathname !== newUrl.pathname && storageFolder(u.pathname) === folder;
+    });
+    return Promise.all(stale.map((k) => cache.delete(k))).then(() => cache.keys());
+  }).then((keys) => {
+    const excess = keys.length - IMAGE_CACHE_MAX_ENTRIES;
+    if (excess <= 0) return;
+    return Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+  });
 }
 
 const SHELL_URLS = [
@@ -48,6 +81,10 @@ const SHELL_URLS = [
   '/static/owo-business-switcher.js',
   '/static/owo-sayings.js',
   '/static/owo-tailwind.css',
+  // Self-hosted icon font subset -- see scripts/build_icon_font.py. Precached
+  // so icons render offline instead of as raw ligature text.
+  '/static/owo-icons.css?v=1',
+  '/static/fonts/material-symbols-outlined.woff2',
   '/static/favicon.png',
   '/static/images/plant.webp',
   '/static/images/pattern.webp',
@@ -72,7 +109,7 @@ self.addEventListener('activate', (event) => {
 });
 
 function isAppShellRequest(url) {
-  // Same-origin only -- a cross-origin request (Supabase, Tailwind CDN,
+  // Same-origin only -- a cross-origin request (Supabase,
   // Google Fonts, jsPDF, ...) is never something this worker should try to
   // own; those fall straight through to the network-only branch below.
   if (url.origin !== self.location.origin) return false;
@@ -96,15 +133,15 @@ self.addEventListener('fetch', (event) => {
         cache.match(req).then((cached) => {
           if (cached) return cached;
           return fetch(req).then((res) => {
-            // A plain <img src> with no crossorigin attribute -- every
-            // logo/photo <img> in this app -- fetches as mode "no-cors",
-            // so a successful cross-origin response comes back opaque:
-            // status 0, ok always false, unreadable, but still perfectly
-            // real and still exactly what should get cached (that's the
-            // normal, intentional way to cache cross-origin <img> requests
-            // in a service worker). Checking res.ok here would silently
-            // skip caching every single one of these.
-            if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+            // Only real, successful responses. The <img> tags carry
+            // crossorigin="anonymous", so these arrive as normal CORS
+            // responses; an opaque one (some <img> missing the attribute)
+            // is deliberately NOT cached -- Chrome counts each opaque entry
+            // as several MB of quota, and we can't even tell if it's an error.
+            if (res && res.ok) {
+              const copy = res.clone();
+              event.waitUntil(cache.put(req, copy).then(() => pruneImageCache(cache, url)).catch(() => {}));
+            }
             return res;
           });
         })

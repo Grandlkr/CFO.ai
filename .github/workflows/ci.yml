@@ -76,3 +76,13 @@ jobs:
             echo "::error::static/owo-tailwind.css is out of date -- run 'npm run build:css' and commit the result."
             exit 1
           fi
+      # Same check for the landing pages' own compiled CSS (landing/
+      # tailwind.config.js -- separate palette, separate build).
+      - name: Build landing/landing.css
+        run: npm run build:landing-css
+      - name: Fail if the committed landing CSS is out of date
+        run: |
+          if ! git diff --exit-code -- landing/landing.css; then
+            echo "::error::landing/landing.css is out of date -- run 'npm run build:landing-css' and commit the result."
+            exit 1
+          fi

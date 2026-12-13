@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons } from './icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { useNavigation } from 'expo-router';
 import React from 'react';

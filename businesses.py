@@ -7,10 +7,11 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from supabase import create_client, Client
+from supabase import AsyncClient
 
 import cache
 import chatlogic
+from images import MAX_LOGO_BYTES, remove_replaced, too_large_message, upload_options
 from auth import get_current_user
 from push import send_push_to_user
 
@@ -18,13 +19,15 @@ load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 router = APIRouter()
 
 LOGO_BUCKET = "business-logos"
 ALLOWED_LOGO_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
-MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2MB, matches the bucket's own file_size_limit
 
 # Private (not public like LOGO_BUCKET) -- an export contains full financial
 # data, so it's only ever reachable via a time-limited signed URL, never a
@@ -62,14 +65,14 @@ async def create_business(business: BusinessCreate, user_id: str = Depends(get_c
     # under someone else's account by just changing the body.
     if business.user_id != user_id:
         raise HTTPException(status_code=403, detail="Cannot create a business for another user")
-    result = supabase.table("businesses").insert(business.model_dump(mode="json")).execute()
+    result = await supabase.table("businesses").insert(business.model_dump(mode="json")).execute()
     created = result.data[0] if result.data else None
     if created:
         # businesses.user_id (the creator) is no longer the source of truth
         # for access -- business_members is. Every business needs a row here
         # from the moment it's created, or its own creator would fail every
         # membership check that follows.
-        supabase.table("business_members").insert({
+        await supabase.table("business_members").insert({
             "business_id": created["id"],
             "user_id": user_id,
             "role": "owner",
@@ -82,11 +85,11 @@ async def _fetch_user_businesses_fresh(user_id: str) -> list[dict]:
     # "Businesses this user has access to" -- via membership, not just
     # businesses.user_id -- so a staff member sees a co-owned business on
     # their own list too, not only its original creator.
-    membership = supabase.table("business_members").select("business_id").eq("user_id", user_id).execute()
+    membership = await supabase.table("business_members").select("business_id").eq("user_id", user_id).execute()
     business_ids = [row["business_id"] for row in (membership.data or [])]
     if not business_ids:
         return []
-    result = supabase.table("businesses").select("*").in_("id", business_ids).order("created_at").execute()
+    result = await supabase.table("businesses").select("*").in_("id", business_ids).order("created_at").execute()
     return result.data or []
 
 
@@ -138,21 +141,23 @@ async def upload_business_logo(business_id: str, file: UploadFile = File(...), u
         raise HTTPException(status_code=400, detail="Logo must be a PNG, JPEG, or WebP image")
     contents = await file.read()
     if len(contents) > MAX_LOGO_BYTES:
-        raise HTTPException(status_code=400, detail="Logo must be 2MB or smaller")
+        raise HTTPException(status_code=400, detail=too_large_message("Logo", MAX_LOGO_BYTES))
 
     ext = ALLOWED_LOGO_TYPES[file.content_type]
     # A fresh filename per upload (not overwriting business_id.ext in place)
     # sidesteps CDN/browser caching serving a stale logo after a re-upload.
     path = f"{business_id}/{uuid.uuid4().hex}.{ext}"
-    supabase.storage.from_(LOGO_BUCKET).upload(path, contents, {"content-type": file.content_type})
-    public_url = supabase.storage.from_(LOGO_BUCKET).get_public_url(path)
+    await supabase.storage.from_(LOGO_BUCKET).upload(path, contents, upload_options(file.content_type))
+    public_url = await supabase.storage.from_(LOGO_BUCKET).get_public_url(path)
 
-    result = supabase.table("businesses").update({"logo_url": public_url}).eq("id", business_id).execute()
+    previous = await supabase.table("businesses").select("logo_url").eq("id", business_id).execute()
+    result = await supabase.table("businesses").update({"logo_url": public_url}).eq("id", business_id).execute()
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Business not found")
+    await remove_replaced(supabase, LOGO_BUCKET, (previous.data or [{}])[0].get("logo_url"), public_url)
     await cache.invalidate_business(business_id)
-    await cache.invalidate_user_businesses(rows[0]["user_id"])
+    await _invalidate_all_members_businesses(business_id)
     return rows[0]
 
 
@@ -167,36 +172,53 @@ async def update_business(business_id: str, body: BusinessUpdate, user_id: str =
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Business name cannot be empty")
-    result = supabase.table("businesses").update({"name": name}).eq("id", business_id).execute()
+    result = await supabase.table("businesses").update({"name": name}).eq("id", business_id).execute()
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Business not found")
     await cache.invalidate_business(business_id)
-    await cache.invalidate_user_businesses(user_id)
+    await _invalidate_all_members_businesses(business_id)
     return rows[0]
 
 
-def _purge_business_records(business_id: str) -> None:
+async def _invalidate_all_members_businesses(business_id: str) -> None:
+    """A rename or new logo shows up in EVERY member's businesses list, not
+    just the editor's -- clearing only one user's cached list left the other
+    members seeing the old name/logo for up to the cache TTL."""
+    for member in await chatlogic.fetch_business_members(business_id):
+        await cache.invalidate_user_businesses(member["user_id"])
+
+
+async def _purge_business_records(business_id: str) -> None:
     """Delete every row/file that hangs off a business, everywhere except the
     `businesses` row itself. Shared by delete_business (one business) and
     delete_account (every business the user owns) so both cascades stay in
     sync -- no ON DELETE CASCADE is configured on these FKs (confirmed by
     every manual test-data cleanup this session needing to delete children
     first), so deleting the business row alone would just fail with a
-    foreign-key violation. Order matters: children before the parent."""
-    supabase.table("transactions").delete().eq("business_id", business_id).execute()
-    supabase.table("inventory_items").delete().eq("business_id", business_id).execute()
-    supabase.table("chat_messages").delete().eq("business_id", business_id).execute()
-    supabase.table("report_history").delete().eq("business_id", business_id).execute()
+    foreign-key violation. Order matters: children before the parent.
+
+    The debt tables DO cascade from businesses, but debts.counterparty_id
+    is ON DELETE RESTRICT -- if Postgres happened to reach counterparties
+    before debts during the cascade, the whole delete would fail. Deleting
+    them explicitly here, schedules -> debts (payments cascade) ->
+    counterparties, removes that dependency on cascade order."""
+    await supabase.table("recurring_schedules").delete().eq("business_id", business_id).execute()
+    await supabase.table("debts").delete().eq("business_id", business_id).execute()
+    await supabase.table("counterparties").delete().eq("business_id", business_id).execute()
+    await supabase.table("transactions").delete().eq("business_id", business_id).execute()
+    await supabase.table("inventory_items").delete().eq("business_id", business_id).execute()
+    await supabase.table("chat_messages").delete().eq("business_id", business_id).execute()
+    await supabase.table("report_history").delete().eq("business_id", business_id).execute()
 
     # Best-effort -- an orphaned logo file left in storage isn't worth
     # failing the whole delete over. (inventory-images files sit one level
     # deeper, under {business_id}/{inventory_id}/..., so a flat .list() here
     # wouldn't reach them -- a pre-existing gap, not introduced by this.)
     try:
-        files = supabase.storage.from_(LOGO_BUCKET).list(business_id)
+        files = await supabase.storage.from_(LOGO_BUCKET).list(business_id)
         if files:
-            supabase.storage.from_(LOGO_BUCKET).remove([f"{business_id}/{f['name']}" for f in files])
+            await supabase.storage.from_(LOGO_BUCKET).remove([f"{business_id}/{f['name']}" for f in files])
     except Exception:
         pass
 
@@ -211,25 +233,25 @@ async def _build_business_export(business_id: str) -> str | None:
     never block the deletion proposal itself, the frontend just won't have
     a link to show."""
     try:
-        business = supabase.table("businesses").select("*").eq("id", business_id).execute().data
-        debts = supabase.table("debts").select("*").eq("business_id", business_id).execute().data or []
+        business = (await supabase.table("businesses").select("*").eq("id", business_id).execute()).data
+        debts = (await supabase.table("debts").select("*").eq("business_id", business_id).execute()).data or []
         debt_ids = [d["id"] for d in debts]
         export = {
             "exported_at": datetime.now(timezone.utc).isoformat(),
             "business": business[0] if business else None,
-            "transactions": supabase.table("transactions").select("*").eq("business_id", business_id).execute().data,
-            "inventory_items": supabase.table("inventory_items").select("*").eq("business_id", business_id).execute().data,
+            "transactions": (await supabase.table("transactions").select("*").eq("business_id", business_id).execute()).data,
+            "inventory_items": (await supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()).data,
             "debts": debts,
-            "debt_payments": supabase.table("debt_payments").select("*").in_("debt_id", debt_ids).execute().data if debt_ids else [],
-            "counterparties": supabase.table("counterparties").select("*").eq("business_id", business_id).execute().data,
-            "recurring_schedules": supabase.table("recurring_schedules").select("*").eq("business_id", business_id).execute().data,
-            "business_members": supabase.table("business_members").select("*").eq("business_id", business_id).execute().data,
+            "debt_payments": (await supabase.table("debt_payments").select("*").in_("debt_id", debt_ids).execute()).data if debt_ids else [],
+            "counterparties": (await supabase.table("counterparties").select("*").eq("business_id", business_id).execute()).data,
+            "recurring_schedules": (await supabase.table("recurring_schedules").select("*").eq("business_id", business_id).execute()).data,
+            "business_members": (await supabase.table("business_members").select("*").eq("business_id", business_id).execute()).data,
         }
         path = f"{business_id}/{uuid.uuid4().hex}.json"
-        supabase.storage.from_(EXPORT_BUCKET).upload(
+        await supabase.storage.from_(EXPORT_BUCKET).upload(
             path, json.dumps(export, default=str).encode("utf-8"), {"content-type": "application/json"}
         )
-        signed = supabase.storage.from_(EXPORT_BUCKET).create_signed_url(path, int(RETENTION_WINDOW.total_seconds()))
+        signed = await supabase.storage.from_(EXPORT_BUCKET).create_signed_url(path, int(RETENTION_WINDOW.total_seconds()))
         return signed.get("signedURL") or signed.get("signedUrl")
     except Exception:
         return None
@@ -251,10 +273,10 @@ async def _finalize_if_due(business: dict) -> bool:
         if not deadline or datetime.fromisoformat(deadline) > now:
             return False
         purge_at = now + RETENTION_WINDOW
-        supabase.table("businesses").update({
+        await supabase.table("businesses").update({
             "status": "archived", "deletion_veto_deadline": None, "deletion_purge_at": purge_at.isoformat(),
         }).eq("id", business["id"]).execute()
-        supabase.table("business_deletion_requests").update({
+        await supabase.table("business_deletion_requests").update({
             "status": "archived", "archived_at": now.isoformat(),
         }).eq("business_id", business["id"]).eq("status", "pending").execute()
         await cache.invalidate_business(business["id"])
@@ -286,8 +308,8 @@ async def _finalize_if_due(business: dict) -> bool:
         # in progress (pending/vetoed/archived/restored) while the business
         # still exists, not surviving its own subject's permanent removal.
         members = await chatlogic.fetch_business_members(business["id"])
-        _purge_business_records(business["id"])
-        supabase.table("businesses").delete().eq("id", business["id"]).execute()
+        await _purge_business_records(business["id"])
+        await supabase.table("businesses").delete().eq("id", business["id"]).execute()
         await cache.invalidate_business(business["id"])
         await cache.invalidate_business_members(business["id"])
         for member in members:
@@ -308,8 +330,8 @@ async def veto_business_deletion(business_id: str, user_id: str = Depends(get_cu
     if not business or business.get("status") != "pending_deletion":
         raise HTTPException(status_code=409, detail="No pending deletion to cancel")
 
-    supabase.table("businesses").update({"status": "active", "deletion_veto_deadline": None}).eq("id", business_id).execute()
-    supabase.table("business_deletion_requests").update({
+    await supabase.table("businesses").update({"status": "active", "deletion_veto_deadline": None}).eq("id", business_id).execute()
+    await supabase.table("business_deletion_requests").update({
         "status": "vetoed", "vetoed_by": user_id, "vetoed_at": datetime.now(timezone.utc).isoformat(),
     }).eq("business_id", business_id).eq("status", "pending").execute()
     await cache.invalidate_business(business_id)
@@ -338,10 +360,10 @@ async def restore_business(business_id: str, user_id: str = Depends(get_current_
     if not business or business.get("status") != "archived":
         raise HTTPException(status_code=409, detail="This business isn't archived")
 
-    supabase.table("businesses").update({
+    await supabase.table("businesses").update({
         "status": "active", "deletion_veto_deadline": None, "deletion_purge_at": None,
     }).eq("id", business_id).execute()
-    supabase.table("business_deletion_requests").update({"status": "restored"}).eq("business_id", business_id).eq("status", "archived").execute()
+    await supabase.table("business_deletion_requests").update({"status": "restored"}).eq("business_id", business_id).eq("status", "archived").execute()
     await cache.invalidate_business(business_id)
 
     members = await chatlogic.fetch_business_members(business_id)
@@ -373,7 +395,7 @@ async def delete_business(business_id: str, user_id: str = Depends(get_current_u
     veto_deadline = now + VETO_WINDOW
     export_url = await _build_business_export(business_id)
 
-    request_result = supabase.table("business_deletion_requests").insert({
+    request_result = await supabase.table("business_deletion_requests").insert({
         "business_id": business_id,
         "requested_by": user_id,
         "veto_deadline": veto_deadline.isoformat(),
@@ -381,7 +403,7 @@ async def delete_business(business_id: str, user_id: str = Depends(get_current_u
     }).execute()
     request_row = request_result.data[0] if request_result.data else None
 
-    supabase.table("businesses").update({
+    await supabase.table("businesses").update({
         "status": "pending_deletion", "deletion_veto_deadline": veto_deadline.isoformat(),
     }).eq("id", business_id).execute()
     await cache.invalidate_business(business_id)
@@ -460,14 +482,14 @@ async def list_business_members(business_id: str, user_id: str = Depends(get_cur
     return members
 
 
-def _find_user_by_email(email: str):
+async def _find_user_by_email(email: str):
     """No get-user-by-email in supabase-py's admin client -- this pages
     through every account and matches locally. Fine at this app's real
     scale (a handful of members per business); revisit if this endpoint
     ever gets hot."""
     page = 1
     while True:
-        response = supabase.auth.admin.list_users(page=page, per_page=200)
+        response = await supabase.auth.admin.list_users(page=page, per_page=200)
         users = response if isinstance(response, list) else list(getattr(response, "users", []) or [])
         if not users:
             return None
@@ -497,14 +519,14 @@ async def add_business_member(business_id: str, body: MemberInvite, user_id: str
     if not email:
         raise HTTPException(status_code=400, detail="email is required")
 
-    invited = _find_user_by_email(email)
+    invited = await _find_user_by_email(email)
     if not invited:
         raise HTTPException(status_code=404, detail="No Òwò account exists with that email yet")
 
     if await chatlogic.get_business_member(invited.id, business_id):
         raise HTTPException(status_code=400, detail="That person is already a member of this business")
 
-    result = supabase.table("business_members").insert({
+    result = await supabase.table("business_members").insert({
         "business_id": business_id,
         "user_id": invited.id,
         "role": body.role,
@@ -548,12 +570,25 @@ async def update_business_member(business_id: str, member_user_id: str, body: Me
             raise HTTPException(status_code=400, detail="Permissions don't apply to an owner -- an owner already has everything")
         if not await chatlogic.member_has_permission(user_id, business_id, "can_manage_members"):
             raise HTTPException(status_code=403, detail="You don't have permission to change members' permissions")
-        payload["permissions"] = {p: bool(body.permissions.get(p, False)) for p in chatlogic.MEMBER_PERMISSIONS}
+        new_permissions = {p: bool(body.permissions.get(p, False)) for p in chatlogic.MEMBER_PERMISSIONS}
+        # A delegated can_manage_members grant can't hand out more than its
+        # holder has: staff with only "manage members" must not be able to
+        # give someone (e.g. a friend, or a second account) edit-records or
+        # manage-business. Revoking stays allowed. Owners hold everything.
+        caller_permissions = chatlogic.effective_permissions(await chatlogic.get_business_member(user_id, business_id))
+        current_permissions = chatlogic.effective_permissions(target)
+        escalated = [
+            p for p, granted in new_permissions.items()
+            if granted and not current_permissions.get(p) and not caller_permissions.get(p)
+        ]
+        if escalated:
+            raise HTTPException(status_code=403, detail="You can't grant a permission you don't have yourself: " + ", ".join(escalated))
+        payload["permissions"] = new_permissions
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
 
     result = (
-        supabase.table("business_members")
+        await supabase.table("business_members")
         .update(payload)
         .eq("business_id", business_id)
         .eq("user_id", member_user_id)
@@ -568,23 +603,27 @@ async def update_business_member(business_id: str, member_user_id: str, body: Me
 
 @router.delete("/businesses/{business_id}/members/{member_user_id}")
 async def remove_business_member(business_id: str, member_user_id: str, user_id: str = Depends(get_current_user)):
-    if member_user_id == user_id:
-        raise HTTPException(status_code=400, detail="Owners can't remove themselves -- delete the business instead")
-
     target = await chatlogic.get_business_member(member_user_id, business_id)
     if not target:
         raise HTTPException(status_code=404, detail="Member not found")
 
+    if member_user_id == user_id:
+        # Staff can always leave a business on their own. An owner can't
+        # just walk away from it -- the business would be left ownerless
+        # (or cascade-deleted with businesses.user_id) -- so they delete it,
+        # or have another owner remove them.
+        if target.get("role") == "owner":
+            raise HTTPException(status_code=400, detail="Owners can't remove themselves -- delete the business instead")
     # Removing an OWNER is always strictly owner-only -- can_manage_members
     # only ever covers removing a STAFF member.
     if target.get("role") == "owner":
         if not await chatlogic.user_is_business_owner(user_id, business_id):
             raise HTTPException(status_code=403, detail="Only the business owner can remove another owner")
-    elif not await chatlogic.member_has_permission(user_id, business_id, "can_manage_members"):
+    elif member_user_id != user_id and not await chatlogic.member_has_permission(user_id, business_id, "can_manage_members"):
         raise HTTPException(status_code=403, detail="You don't have permission to remove members")
 
     result = (
-        supabase.table("business_members")
+        await supabase.table("business_members")
         .delete()
         .eq("business_id", business_id)
         .eq("user_id", member_user_id)
@@ -620,7 +659,7 @@ async def delete_account(user_id: str = Depends(get_current_user)):
     own business_members row(s) -- on every business, owned or not --
     cascade-delete automatically once their auth user is gone (that FK does
     have on delete cascade), so no explicit removal is needed for those."""
-    result = supabase.table("businesses").select("id").eq("user_id", user_id).execute()
+    result = await supabase.table("businesses").select("id").eq("user_id", user_id).execute()
     owned_business_ids = [row["id"] for row in (result.data or [])]
 
     # Every business this user is a member of at all (owner or staff, and
@@ -629,7 +668,7 @@ async def delete_account(user_id: str = Depends(get_current_user)):
     # this account deletion via the cascade above, so a remaining co-owner/
     # staff member's UI doesn't keep showing the departed user for up to
     # CACHE_TTL_SECONDS.
-    own_memberships = supabase.table("business_members").select("business_id").eq("user_id", user_id).execute()
+    own_memberships = await supabase.table("business_members").select("business_id").eq("user_id", user_id).execute()
     member_business_ids = {row["business_id"] for row in (own_memberships.data or [])}
 
     sole_owned_ids: list[str] = []
@@ -645,7 +684,7 @@ async def delete_account(user_id: str = Depends(get_current_user)):
             sole_owned_ids.append(business_id)
 
     for business_id, new_owner_id in transferred.items():
-        supabase.table("businesses").update({"user_id": new_owner_id}).eq("id", business_id).execute()
+        await supabase.table("businesses").update({"user_id": new_owner_id}).eq("id", business_id).execute()
         await cache.invalidate_business(business_id)
         business = await chatlogic.fetch_business(business_id)
         await send_push_to_user(
@@ -663,9 +702,9 @@ async def delete_account(user_id: str = Depends(get_current_user)):
     }
 
     for business_id in sole_owned_ids:
-        _purge_business_records(business_id)
+        await _purge_business_records(business_id)
     if sole_owned_ids:
-        supabase.table("businesses").delete().in_("id", sole_owned_ids).execute()
+        await supabase.table("businesses").delete().in_("id", sole_owned_ids).execute()
         for business_id in sole_owned_ids:
             await cache.invalidate_business(business_id)
             await cache.invalidate_business_members(business_id)
@@ -680,7 +719,7 @@ async def delete_account(user_id: str = Depends(get_current_user)):
     # business_members rows (including on transferred businesses),
     # push_subscriptions, and profile.
     try:
-        supabase.auth.admin.delete_user(user_id)
+        await supabase.auth.admin.delete_user(user_id)
     except Exception as e:
         raise HTTPException(
             status_code=500,

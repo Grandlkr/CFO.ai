@@ -31,7 +31,7 @@ import random
 import re
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import cast
 
 from dotenv import load_dotenv
@@ -40,7 +40,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.prebuilt import create_react_agent
-from supabase import Client, create_client
+from supabase import AsyncClient
 
 import cache
 
@@ -48,7 +48,38 @@ load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
+
+# ---------------------------------------------------------------------------
+# "Today" in the businesses' own timezone, not the server's. Render runs in
+# UTC, so a bare date.today() between 00:00 and 01:00 Lagos time stamped
+# entries with the PREVIOUS day. Lagos is a fixed UTC+1 (no DST), so a
+# plain offset is exact and needs no tzdata package (absent on Windows).
+# BUSINESS_UTC_OFFSET_HOURS overrides it for a deployment elsewhere.
+# ---------------------------------------------------------------------------
+BUSINESS_TZ = timezone(timedelta(hours=float(os.getenv("BUSINESS_UTC_OFFSET_HOURS", "1"))))
+
+
+def today_local() -> date:
+    return datetime.now(BUSINESS_TZ).date()
+
+
+def parse_tool_date(value: str | None, field: str = "date", allow_future: bool = False) -> tuple[str | None, str | None]:
+    """(iso_date, error_message) for a model-supplied 'YYYY-MM-DD' string.
+    Empty means "not given" -> (None, None); callers default to today."""
+    value = (value or "").strip()
+    if not value:
+        return None, None
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return None, f"{field} must be a 'YYYY-MM-DD' date, got '{value}'."
+    if not allow_future and parsed > today_local():
+        return None, f"{field} {value} is in the future -- ask the user to confirm the date."
+    return parsed.isoformat(), None
 
 # GEMINI_API_KEY in .env can hold multiple keys, comma-separated -- spreading
 # traffic across each key's own free-tier daily quota instead of one key
@@ -173,7 +204,11 @@ def encode_note(quantity, unit_price, user_note: str | None = None) -> str:
     return f"{prefix} {user_note}" if user_note else prefix
 
 
-_NOTE_PREFIX_RE = re.compile(r"^\[qty:([\d.]+);unit:([\d.]+)\]\s*(.*)$", re.DOTALL)
+# Must match NOTE_PREFIX_RE in static/owo-app.js and PREFIX_RE in
+# mobile/src/lib/txNote.ts exactly (signed numbers, ONE optional space) --
+# this used to reject a negative number and strip all leading whitespace,
+# so the backend and the apps decoded the same note differently.
+_NOTE_PREFIX_RE = re.compile(r"^\[qty:(-?[\d.]+);unit:(-?[\d.]+)\]\s?(.*)$", re.DOTALL)
 
 
 def decode_note(note: str | None) -> dict:
@@ -190,7 +225,10 @@ def decode_note(note: str | None) -> dict:
     m = _NOTE_PREFIX_RE.match(note)
     if not m:
         return {"quantity": None, "unit_price": None, "user_note": note}
-    return {"quantity": float(m.group(1)), "unit_price": float(m.group(2)), "user_note": m.group(3) or None}
+    try:
+        return {"quantity": float(m.group(1)), "unit_price": float(m.group(2)), "user_note": m.group(3) or None}
+    except ValueError:  # e.g. "[qty:.;unit:1]" -- the JS side yields NaN; treat as no prefix
+        return {"quantity": None, "unit_price": None, "user_note": note}
 
 
 # ---------------------------------------------------------------------------
@@ -312,7 +350,7 @@ async def fetch_business(business_id: str) -> dict | None:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("businesses").select("*").eq("id", business_id).execute()
+    result = await supabase.table("businesses").select("*").eq("id", business_id).execute()
     # postgrest-py types .data as the recursive JSON union, not list[dict] --
     # a select() response is always a list of row-dicts in practice, so this
     # cast reflects real runtime behavior rather than working around it.
@@ -332,7 +370,7 @@ async def fetch_transactions(business_id: str) -> list[dict]:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("transactions").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("transactions").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     for r in rows:
         r["type"] = from_api_type(r["type"])
@@ -348,7 +386,7 @@ async def fetch_inventory(business_id: str) -> list[dict]:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     await cache.set_json(key, rows)
     return rows
@@ -362,7 +400,7 @@ async def fetch_services(business_id: str) -> list[dict]:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("services").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("services").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     await cache.set_json(key, rows)
     return rows
@@ -384,7 +422,7 @@ async def fetch_business_members(business_id: str) -> list[dict]:
     # next request self-heal once real data exists.
     if cached:
         return cached
-    result = supabase.table("business_members").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("business_members").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     if not rows:
         # Defensive fallback, not just a migration-not-run guard: this
@@ -519,7 +557,7 @@ async def fetch_profiles(user_ids: list[str | None]) -> dict[str, str]:
         else:
             uncached_ids.append(uid)
     if uncached_ids:
-        result = supabase.table("profiles").select("id, full_name").in_("id", uncached_ids).execute()
+        result = await supabase.table("profiles").select("id, full_name").in_("id", uncached_ids).execute()
         rows = cast(list[dict], result.data or [])
         for r in rows:
             name = r.get("full_name") or "A team member"
@@ -585,7 +623,7 @@ async def fetch_counterparties(business_id: str) -> list[dict]:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("counterparties").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("counterparties").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     await cache.set_json(key, rows)
     return rows
@@ -601,7 +639,7 @@ async def fetch_debts(business_id: str) -> list[dict]:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("debts").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("debts").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     await cache.set_json(key, rows)
     return rows
@@ -617,7 +655,7 @@ async def fetch_recurring_schedules(business_id: str) -> list[dict]:
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    result = supabase.table("recurring_schedules").select("*").eq("business_id", business_id).execute()
+    result = await supabase.table("recurring_schedules").select("*").eq("business_id", business_id).execute()
     rows = cast(list[dict], result.data or [])
     await cache.set_json(key, rows)
     return rows
@@ -651,7 +689,7 @@ async def get_debts_summarized(business_id: str) -> list[dict]:
     if not debts:
         return []
     debt_ids = [d["id"] for d in debts]
-    result = supabase.table("debt_payments").select("*").in_("debt_id", debt_ids).execute()
+    result = await supabase.table("debt_payments").select("*").in_("debt_id", debt_ids).execute()
     payments_by_debt: dict[str, list[dict]] = {}
     for p in cast(list[dict], result.data or []):
         payments_by_debt.setdefault(p["debt_id"], []).append(p)
@@ -660,37 +698,75 @@ async def get_debts_summarized(business_id: str) -> list[dict]:
     return [summarize_debt(d, payments_by_debt, counterparty_names) for d in debts]
 
 
+async def debt_outstanding(debt_row: dict) -> float:
+    """What's still owed on a debt, read fresh from debt_payments (never the
+    cached debts list, which doesn't carry payments) so two payments
+    confirmed back to back can't both pass a stale check."""
+    result = await supabase.table("debt_payments").select("amount").eq("debt_id", debt_row["id"]).execute()
+    paid = sum(float(p["amount"]) for p in cast(list[dict], result.data or []))
+    return round(float(debt_row["total_repayable_amount"]) - paid, 2)
+
+
+def loan_interest_share(debt_row: dict, amount: float) -> float:
+    """The part of one loan payment that is interest, spread evenly over
+    the whole repayable amount (no amortization schedule exists -- see
+    debts.py's docstring). Principal coming back or going out is a balance
+    sheet movement, never income or expense; only this share hits P&L."""
+    total = float(debt_row["total_repayable_amount"])
+    interest_total = max(total - float(debt_row["principal_amount"]), 0.0)
+    if total <= 0 or interest_total <= 0:
+        return 0.0
+    return round(amount * interest_total / total, 2)
+
+
 async def record_debt_payment(business_id: str, debt_id: str, amount: float, payment_date: date, note: str | None, user_id: str) -> dict:
     """Shared by debts.py's POST /debts/.../payments AND fulfill_recurring_
     schedule below (a loan-linked schedule's "mark as paid" IS a debt
-    payment) -- the one place origin actually changes behavior. A loan
-    repayment IS the cash event, so it also creates a real expense
-    transaction, recorded as a plain expense so it flows through Reports/
-    dashboard like any other cost; a trade debt's payment doesn't, since the
-    original sale/purchase transaction already covers the P&L side."""
+    payment). A trade debt's payment never creates a transaction (the
+    original sale/purchase already covered P&L). A loan payment creates one
+    ONLY for its interest share (see loan_interest_share): an expense when
+    the business is repaying a loan it took (payable), income when it's
+    collecting on a loan it gave (receivable). Logging the full repayment as
+    an expense, as this used to, understated profit by the principal.
+
+    Payments are capped at what's still outstanding, and once a debt is
+    fully paid any schedule still attached to it is switched off so it
+    stops prompting for payments that no longer exist."""
     debt_row = await get_debt(business_id, debt_id)
     if not debt_row:
         raise LookupError("Debt not found")
     if amount <= 0:
         raise ValueError("amount must be positive")
+    outstanding = await debt_outstanding(debt_row)
+    if outstanding <= 0:
+        raise ValueError("This debt is already fully paid")
+    if amount > outstanding + 0.005:
+        raise ValueError(f"That's more than the {outstanding:g} still outstanding on this debt")
 
     created_transaction = None
     if debt_row["origin"] == "loan":
-        counterparty = await get_counterparty(business_id, debt_row["counterparty_id"])
-        category = f"Loan Repayment - {counterparty['name']}" if counterparty else "Loan Repayment"
-        tx_result = supabase.table("transactions").insert({
-            "business_id": business_id,
-            "type": "expense",
-            "amount": amount,
-            "category": category,
-            "date": payment_date.isoformat(),
-            "note": note,
-            "created_by": user_id,
-        }).execute()
-        created_transaction = tx_result.data[0] if tx_result.data else None
-        await cache.invalidate_business(business_id)
+        interest = loan_interest_share(debt_row, amount)
+        if interest > 0:
+            counterparty = await get_counterparty(business_id, debt_row["counterparty_id"])
+            name = counterparty["name"] if counterparty else None
+            if debt_row["direction"] == "receivable":
+                tx_type, label = "income", "Loan Interest Received"
+            else:
+                tx_type, label = "expense", "Loan Interest"
+            tx_note = f"Interest share of a {amount:g} loan payment" + (f" -- {note}" if note else "")
+            tx_result = await supabase.table("transactions").insert({
+                "business_id": business_id,
+                "type": tx_type,
+                "amount": interest,
+                "category": f"{label} - {name}" if name else label,
+                "date": payment_date.isoformat(),
+                "note": tx_note,
+                "created_by": user_id,
+            }).execute()
+            created_transaction = tx_result.data[0] if tx_result.data else None
+            await cache.invalidate_business(business_id)
 
-    payment_result = supabase.table("debt_payments").insert({
+    payment_result = await supabase.table("debt_payments").insert({
         "debt_id": debt_id,
         "amount": amount,
         "date": payment_date.isoformat(),
@@ -700,8 +776,42 @@ async def record_debt_payment(business_id: str, debt_id: str, amount: float, pay
     }).execute()
     created_payment = payment_result.data[0] if payment_result.data else None
 
+    if amount >= outstanding - 0.005:
+        await supabase.table("recurring_schedules").update({"active": False}).eq("business_id", business_id).eq("debt_id", debt_id).eq("active", True).execute()
+        await cache.invalidate_recurring_schedules(business_id)
+
     await cache.invalidate_debts(business_id)
     return {"payment": created_payment, "transaction": created_transaction}
+
+
+SCHEDULE_FREQUENCIES = ("weekly", "monthly", "quarterly", "yearly", "custom_days")
+
+
+def validate_schedule_fields(
+    frequency: str, custom_interval_days: int | None, amount_per_period: float | None,
+    next_due_date: str | date | None, end_date: str | date | None,
+) -> str | None:
+    """Error message for an invalid recurring schedule, or None. Shared by
+    the REST routes (create AND update, on the merged row) and the chat
+    tool. Closes gaps where custom_days with no interval silently became
+    30 days, an end_date before the first due date was accepted, and a
+    non-positive amount on update slipped through to a database 500."""
+    if frequency not in SCHEDULE_FREQUENCIES:
+        return f"frequency must be one of {', '.join(SCHEDULE_FREQUENCIES)}"
+    if frequency == "custom_days" and not (custom_interval_days and custom_interval_days >= 1):
+        return "A custom_days schedule needs custom_interval_days of at least 1"
+    if amount_per_period is None or amount_per_period <= 0:
+        return "amount_per_period must be positive"
+    try:
+        start = date.fromisoformat(str(next_due_date)) if next_due_date else None
+        end = date.fromisoformat(str(end_date)) if end_date else None
+    except ValueError:
+        return "next_due_date and end_date must be 'YYYY-MM-DD' dates"
+    if start is None:
+        return "next_due_date is required"
+    if end and end < start:
+        return "end_date can't be before next_due_date"
+    return None
 
 
 def advance_due_date(current: date, frequency: str, custom_interval_days: int | None) -> date:
@@ -738,9 +848,20 @@ async def fulfill_recurring_schedule(
     resolved_amount = amount if amount is not None else schedule["amount_per_period"]
 
     if schedule["debt_id"]:
+        # A loan's schedule must stop once the loan is repaid -- it used to
+        # keep "charging" installments against a settled (or deleted) debt.
+        debt_row = await get_debt(business_id, schedule["debt_id"])
+        outstanding = await debt_outstanding(debt_row) if debt_row else 0
+        if outstanding <= 0:
+            await supabase.table("recurring_schedules").update({"active": False}).eq("business_id", business_id).eq("id", schedule_id).execute()
+            await cache.invalidate_recurring_schedules(business_id)
+            raise ValueError("This loan is already fully repaid -- its schedule has been turned off")
+        if amount is None:
+            # The final installment is usually smaller than the usual one.
+            resolved_amount = min(resolved_amount, outstanding)
         result_payload = await record_debt_payment(business_id, schedule["debt_id"], resolved_amount, occurrence_date, note, user_id)
     else:
-        tx_result = supabase.table("transactions").insert({
+        tx_result = await supabase.table("transactions").insert({
             "business_id": business_id,
             "type": "income" if schedule["kind"] == "income" else "expense",
             "amount": resolved_amount,
@@ -758,7 +879,7 @@ async def fulfill_recurring_schedule(
     end_date = schedule.get("end_date")
     if end_date and next_due > date.fromisoformat(end_date):
         update_payload["active"] = False
-    supabase.table("recurring_schedules").update(update_payload).eq("id", schedule_id).execute()
+    await supabase.table("recurring_schedules").update(update_payload).eq("business_id", business_id).eq("id", schedule_id).execute()
     await cache.invalidate_recurring_schedules(business_id)
 
     result_payload["next_due_date"] = next_due.isoformat()
@@ -780,9 +901,9 @@ async def fulfill_recurring_schedule(
 # assistant rows' user_id NULL -- see
 # migrations/supabase_chat_privacy_backfill.sql for the one-time fix.)
 # ---------------------------------------------------------------------------
-def fetch_chat_history(business_id: str, user_id: str, limit: int = 40) -> list[dict]:
+async def fetch_chat_history(business_id: str, user_id: str, limit: int = 40) -> list[dict]:
     result = (
-        supabase.table("chat_messages")
+        await supabase.table("chat_messages")
         .select("*")
         .eq("business_id", business_id)
         .eq("user_id", user_id)
@@ -796,7 +917,7 @@ def fetch_chat_history(business_id: str, user_id: str, limit: int = 40) -> list[
 
 
 async def append_chat_message(business_id: str, user_id: str, role: str, content: str) -> None:
-    supabase.table("chat_messages").insert({
+    await supabase.table("chat_messages").insert({
         "business_id": business_id,
         "user_id": user_id,
         "role": role,
@@ -821,7 +942,7 @@ async def fetch_chat_history_cached(business_id: str, user_id: str) -> list[dict
     cached = await cache.get_json(key)
     if cached is not None:
         return cached
-    rows = fetch_chat_history(business_id, user_id, limit=CHAT_HISTORY_PAGE_LIMIT)
+    rows = await fetch_chat_history(business_id, user_id, limit=CHAT_HISTORY_PAGE_LIMIT)
     await cache.set_json(key, rows)
     return rows
 
@@ -850,7 +971,11 @@ def _is_in_period(date_str: str, period: str, period_start: str | None = None, p
     # _period_bounds(period).
     if period_start and period_end:
         return date.fromisoformat(period_start) <= d <= date.fromisoformat(period_end)
-    today = date.today()
+    if period == "custom":
+        # Used to fall through to the quarterly branch below and silently
+        # report the current quarter under a "custom" label.
+        raise ValueError("A custom period needs both period_start and period_end ('YYYY-MM-DD').")
+    today = today_local()
     if period == "weekly":
         start = today - timedelta(days=today.weekday())  # Monday
         end = start + timedelta(days=6)  # Sunday
@@ -940,14 +1065,107 @@ def compute_top_items(
 
 
 # ---------------------------------------------------------------------------
-# Pending proposals -- in-memory, not a new Supabase table. A proposal only
-# needs to live between "the model prepared it" and "the user tapped confirm
-# in the same chat session", so process-lifetime storage is enough; losing
-# them on a server restart just means the user re-asks, which is fine given
-# a full write-up of what was proposed is still visible in the chat history.
+# Pending proposals -- kept in Redis (TTL'd), not a new Supabase table. A
+# proposal only needs to live between "the model prepared it" and "the user
+# tapped confirm". Redis rather than process memory so it survives a
+# restart and works with more than one worker (the confirm request can land
+# on a different process than the chat one); confirm takes it with an
+# atomic GETDEL, so the same proposal can never execute twice even if two
+# confirms race. _PENDING_PROPOSALS is only a fallback for when Redis is
+# unreachable (local dev without Redis) -- single-process semantics then.
 # ---------------------------------------------------------------------------
 _PENDING_PROPOSALS: dict[str, dict] = {}
 _PROPOSAL_TTL_SECONDS = 30 * 60
+
+
+def _proposal_key(proposal_id: str) -> str:
+    return f"proposal:{proposal_id}"
+
+
+def _latest_proposal_key(business_id: str, user_id: str) -> str:
+    return f"proposal_latest:{business_id}:{user_id}"
+
+
+def _local_proposal(proposal_id: str, pop: bool = False) -> dict | None:
+    entry = _PENDING_PROPOSALS.get(proposal_id)
+    if not entry or time.time() - entry["created_at"] > _PROPOSAL_TTL_SECONDS:
+        _PENDING_PROPOSALS.pop(proposal_id, None)
+        return None
+    return _PENDING_PROPOSALS.pop(proposal_id) if pop else entry
+
+
+async def _take_proposal(proposal_id: str) -> dict | None:
+    """Atomically remove and return a proposal -- whoever gets it is the
+    only one who will act on it."""
+    try:
+        raw = await cache.client.getdel(_proposal_key(proposal_id))
+        if raw:
+            _PENDING_PROPOSALS.pop(proposal_id, None)
+            return json.loads(raw)
+    except cache.redis.RedisError:
+        pass
+    return _local_proposal(proposal_id, pop=True)
+
+# Proposal kinds that EDIT an existing record rather than create one --
+# the chat-side mirror of the REST PATCH routes that call
+# _require_can_edit_records (inventory.py, services.py). Creating records
+# (sales, expenses, new items, debts...) stays open to every member, same
+# as the REST POST routes.
+EDIT_RECORD_KINDS = ("inventory_adjustment", "service_adjustment")
+
+
+async def _check_stock_for_effect(business_id: str, payload: dict) -> None:
+    """Re-checks stock at CONFIRM time, against the live row: a proposal can
+    sit for a while, and adjust_inventory_quantity floors at 0 without
+    complaint, so an oversell would otherwise go through silently. Raises
+    ValueError, which execute_proposal reports as that item failing."""
+    effect = payload.get("inventory_effect")
+    if not effect or effect.get("action") != "decrement":
+        return
+    result = await supabase.table("inventory_items").select("name, quantity").eq("business_id", business_id).eq("id", effect["item_id"]).execute()
+    rows = cast(list[dict], result.data or [])
+    if not rows:
+        raise ValueError("that stock item no longer exists")
+    available = rows[0].get("quantity") or 0
+    if payload["quantity"] > available:
+        raise ValueError(f"only {available} of '{rows[0]['name']}' left in stock")
+
+
+async def _apply_inventory_effect(business_id: str, user_id: str, payload: dict) -> None:
+    """The stock side of a sale/restock -- shared by plain transactions and
+    credit sales/purchases so both move stock the same way.
+
+    inventory_items.quantity is an integer column -- a quantity can be a
+    decimal (2.5kg) like the manual forms allow, but the stock count lands
+    as a clean int. Goes through the atomic adjust_inventory_quantity RPC
+    (same as inventory.py's /adjust) rather than writing back a value
+    computed from the proposal-time snapshot, which can be stale."""
+    effect = payload.get("inventory_effect")
+    if not effect:
+        return
+    if effect["action"] in ("decrement", "increment"):
+        delta = round(payload["quantity"]) * (-1 if effect["action"] == "decrement" else 1)
+        await supabase.rpc(
+            "adjust_inventory_quantity",
+            {"p_business_id": business_id, "p_item_id": effect["item_id"], "p_delta": delta},
+        ).execute()
+    elif effect["action"] == "create":
+        is_expense = payload["type"] == "expense"
+        await supabase.table("inventory_items").insert({
+            "business_id": business_id,
+            "created_by": user_id,
+            "name": payload["item_name"],
+            "quantity": round(payload["quantity"]) if is_expense else 0,
+            "cost_price": payload["unit_price"] if is_expense else 0,
+            "sell_price": payload["unit_price"] if not is_expense else 0,
+        }).execute()
+
+
+def _payload_date(payload: dict) -> date:
+    """The date the user said it happened (captured at propose time), not
+    the date they happened to tap confirm."""
+    value = payload.get("date")
+    return date.fromisoformat(value) if value else today_local()
 
 
 async def _execute_action(business_id: str, user_id: str, kind: str, payload: dict) -> dict:
@@ -957,59 +1175,24 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
     (captured at proposal-creation time, see store_proposal) -- it's who
     the resulting row's created_by is attributed to."""
     if kind == "transaction":
+        await _check_stock_for_effect(business_id, payload)
         tx_row = {
             "business_id": business_id,
             "created_by": user_id,
             "type": to_api_type(payload["type"]),
             "amount": payload["amount"],
             "category": payload["item_name"],
-            "date": payload["date"],
+            "date": payload.get("date") or today_local().isoformat(),
             "note": payload["encoded_note"],
         }
-        result = supabase.table("transactions").insert(tx_row).execute()
+        result = await supabase.table("transactions").insert(tx_row).execute()
         created = result.data[0] if result.data else None
-
-        effect = payload.get("inventory_effect")
-        if effect:
-            # inventory_items.quantity is a Postgres integer column -- a
-            # Sale/Expense quantity can legitimately be entered as a decimal
-            # (e.g. 2.5kg) same as the manual forms allow, but the stock
-            # count itself has to land as a clean int or Postgres rejects it
-            # ("invalid input syntax for type integer") rather than coercing.
-            #
-            # Goes through the same atomic adjust_inventory_quantity RPC the
-            # manual entry forms use (inventory.py's /adjust endpoint) rather
-            # than reading effect["current_qty"] (captured when the proposal
-            # was first built) and writing a computed value back -- a
-            # proposal can sit unconfirmed for a while, so that snapshot can
-            # be well stale by confirm time; the delta is still correct
-            # relative to whatever the quantity actually is *now*.
-            if effect["action"] == "decrement":
-                delta = -round(payload["quantity"])
-                supabase.rpc(
-                    "adjust_inventory_quantity",
-                    {"p_business_id": business_id, "p_item_id": effect["item_id"], "p_delta": delta},
-                ).execute()
-            elif effect["action"] == "increment":
-                delta = round(payload["quantity"])
-                supabase.rpc(
-                    "adjust_inventory_quantity",
-                    {"p_business_id": business_id, "p_item_id": effect["item_id"], "p_delta": delta},
-                ).execute()
-            elif effect["action"] == "create":
-                supabase.table("inventory_items").insert({
-                    "business_id": business_id,
-                    "created_by": user_id,
-                    "name": payload["item_name"],
-                    "quantity": round(payload["quantity"]) if payload["type"] == "expense" else 0,
-                    "cost_price": payload["unit_price"] if payload["type"] == "expense" else 0,
-                    "sell_price": payload["unit_price"] if payload["type"] == "sale" else 0,
-                }).execute()
+        await _apply_inventory_effect(business_id, user_id, payload)
         await cache.invalidate_business(business_id)
         return {"kind": "transaction", "record": created}
 
     if kind == "inventory_item":
-        result = supabase.table("inventory_items").insert({
+        result = await supabase.table("inventory_items").insert({
             "business_id": business_id,
             "created_by": user_id,
             "name": payload["name"],
@@ -1024,14 +1207,14 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
 
     if kind == "inventory_adjustment":
         changes = dict(payload["changes"], edited_by=user_id)
-        result = supabase.table("inventory_items").update(changes).eq("id", payload["item_id"]).execute()
+        result = await supabase.table("inventory_items").update(changes).eq("business_id", business_id).eq("id", payload["item_id"]).execute()
         updated = result.data[0] if result.data else None
         await cache.invalidate_business(business_id)
         return {"kind": "inventory_adjustment", "record": updated}
 
     if kind == "service_adjustment":
         changes = dict(payload["changes"], edited_by=user_id)
-        result = supabase.table("services").update(changes).eq("id", payload["service_id"]).execute()
+        result = await supabase.table("services").update(changes).eq("business_id", business_id).eq("id", payload["service_id"]).execute()
         updated = result.data[0] if result.data else None
         await cache.invalidate_business(business_id)
         return {"kind": "service_adjustment", "record": updated}
@@ -1045,7 +1228,7 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
         # is created now, from the name/kind the tool captured.
         counterparty_id = payload.get("counterparty_id")
         if not counterparty_id:
-            cp_result = supabase.table("counterparties").insert({
+            cp_result = await supabase.table("counterparties").insert({
                 "business_id": business_id,
                 "name": payload["counterparty_name"],
                 "kind": payload["counterparty_kind"],
@@ -1058,19 +1241,35 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
         if payload["origin"] == "trade":
             # Same P&L-at-the-moment-of-sale/purchase reasoning as debts.py's
             # own header comment -- cash is deferred, the transaction isn't.
-            tx_result = supabase.table("transactions").insert({
+            # Categorised by WHAT was sold/bought (never the customer's
+            # name, which used to land customers in "Top items"), with the
+            # same [qty;unit] note as a cash sale so cost/margin work, and
+            # the same stock effect.
+            tx_type = payload["tx_type"]
+            tx_payload = {
+                "type": tx_type,
+                "quantity": payload.get("quantity") or 1,
+                "unit_price": payload.get("unit_price") or payload["principal_amount"],
+                "item_name": payload.get("item_name"),
+                "inventory_effect": payload.get("inventory_effect"),
+            }
+            await _check_stock_for_effect(business_id, tx_payload)
+            category = payload.get("item_name") or ("Credit sale" if tx_type == "sale" else "Credit purchase")
+            tx_result = await supabase.table("transactions").insert({
                 "business_id": business_id,
                 "created_by": user_id,
-                "type": to_api_type(payload["tx_type"]),
+                "type": to_api_type(tx_type),
                 "amount": payload["principal_amount"],
-                "category": payload.get("description") or payload["counterparty_name"],
-                "date": date.today().isoformat(),
+                "category": category,
+                "date": payload.get("date") or today_local().isoformat(),
+                "note": payload.get("encoded_note") or encode_note(tx_payload["quantity"], tx_payload["unit_price"], f"On credit -- {payload['counterparty_name']}"),
             }).execute()
             created_tx = tx_result.data[0] if tx_result.data else None
             linked_transaction_id = created_tx["id"] if created_tx else None
+            await _apply_inventory_effect(business_id, user_id, tx_payload)
             await cache.invalidate_business(business_id)
 
-        debt_result = supabase.table("debts").insert({
+        debt_result = await supabase.table("debts").insert({
             "business_id": business_id,
             "counterparty_id": counterparty_id,
             "direction": payload["direction"],
@@ -1084,21 +1283,32 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
         }).execute()
         created_debt = debt_result.data[0] if debt_result.data else None
         await cache.invalidate_debts(business_id)
+        # "Partly paid" at the time of the sale/purchase: the debt is for the
+        # full value, and the part already paid is recorded against it now,
+        # so what's outstanding is right from the start.
+        paid_now = payload.get("amount_paid_now") or 0
+        if created_debt and paid_now > 0:
+            await record_debt_payment(
+                business_id, created_debt["id"], paid_now,
+                date.fromisoformat(payload.get("date") or today_local().isoformat()), "Paid at the time of sale", user_id,
+            )
         return {"kind": "debt", "record": created_debt}
 
     if kind == "debt_payment":
-        result = await record_debt_payment(business_id, payload["debt_id"], payload["amount"], date.today(), payload.get("note"), user_id)
+        result = await record_debt_payment(business_id, payload["debt_id"], payload["amount"], _payload_date(payload), payload.get("note"), user_id)
         return {"kind": "debt_payment", "record": result}
 
     if kind == "recurring_schedule":
-        result = supabase.table("recurring_schedules").insert({
+        result = await supabase.table("recurring_schedules").insert({
             "business_id": business_id,
             "debt_id": payload.get("debt_id"),
-            "kind": "expense",
+            "kind": payload.get("kind") or "expense",
             "category": payload["category"],
             "amount_per_period": payload["amount_per_period"],
             "frequency": payload["frequency"],
+            "custom_interval_days": payload.get("custom_interval_days"),
             "next_due_date": payload["next_due_date"],
+            "end_date": payload.get("end_date"),
             "created_by": user_id,
         }).execute()
         created = result.data[0] if result.data else None
@@ -1106,7 +1316,7 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
         return {"kind": "recurring_schedule", "record": created}
 
     if kind == "schedule_fulfill":
-        result = await fulfill_recurring_schedule(business_id, payload["schedule_id"], payload.get("amount"), date.today(), payload.get("note"), user_id)
+        result = await fulfill_recurring_schedule(business_id, payload["schedule_id"], payload.get("amount"), _payload_date(payload), payload.get("note"), user_id)
         return {"kind": "schedule_fulfill", "record": result}
 
     raise ValueError(f"Unknown action kind: {kind}")
@@ -1121,26 +1331,26 @@ async def _execute_action(business_id: str, user_id: str, kind: str, payload: di
 # build_tools) instead of creating its own proposal immediately: ai.py only
 # turns that list into a single stored proposal once the whole agent turn
 # for that message is done.
-def store_proposal(business_id: str, user_id: str, items: list[dict]) -> str:
+async def store_proposal(business_id: str, user_id: str, items: list[dict]) -> str:
     proposal_id = str(uuid.uuid4())
-    _PENDING_PROPOSALS[proposal_id] = {
+    entry = {
         "id": proposal_id,
         "business_id": business_id,
         "user_id": user_id,  # who chatted this into existence -- see _execute_action
         "items": items,  # [{action, kind, payload, summary, warnings}, ...]
         "created_at": time.time(),
     }
+    try:
+        await cache.client.set(_proposal_key(proposal_id), json.dumps(entry, default=str), ex=_PROPOSAL_TTL_SECONDS)
+        await cache.client.set(_latest_proposal_key(business_id, user_id), json.dumps(proposal_id), ex=_PROPOSAL_TTL_SECONDS)
+    except cache.redis.RedisError:
+        _PENDING_PROPOSALS[proposal_id] = entry
     return proposal_id
 
 
-def get_pending_proposal(proposal_id: str) -> dict | None:
-    entry = _PENDING_PROPOSALS.get(proposal_id)
-    if not entry:
-        return None
-    if time.time() - entry["created_at"] > _PROPOSAL_TTL_SECONDS:
-        _PENDING_PROPOSALS.pop(proposal_id, None)
-        return None
-    return entry
+async def get_pending_proposal(proposal_id: str) -> dict | None:
+    entry = await cache.get_json(_proposal_key(proposal_id))
+    return entry or _local_proposal(proposal_id)
 
 
 def _format_proposal_outcome(confirmed: bool, results: list[dict]) -> str:
@@ -1163,28 +1373,27 @@ def _format_proposal_outcome(confirmed: bool, results: list[dict]) -> str:
 
 
 async def discard_proposal(proposal_id: str) -> None:
-    entry = _PENDING_PROPOSALS.pop(proposal_id, None)
+    entry = await _take_proposal(proposal_id)
     if not entry:
         return
     outcome = _format_proposal_outcome(False, [{"summary": item["summary"]} for item in entry["items"]])
     await append_chat_message(entry["business_id"], entry["user_id"], "assistant", outcome)
 
 
-def get_pending_proposal_for_user(business_id: str, user_id: str) -> dict | None:
+async def get_pending_proposal_for_user(business_id: str, user_id: str) -> dict | None:
     """The caller's own still-live proposal for this business, if any --
     lets a page reload (leaving /chat and coming back) restore the
     confirm/cancel card instead of it only ever showing up once, right when
-    the model first proposes it. Still process-lifetime only (see
-    _PENDING_PROPOSALS' own header comment) -- a restart or the TTL elapsing
-    still loses it, same as before, just no longer lost by a mere
-    navigation within that window. Scoped to user_id, not just business_id:
-    chat (and therefore its proposals) is private per member, same as
-    everything else here. The input stays enabled while a proposal is
-    unresolved, so more than one can genuinely be live for the same
-    business+user at once -- this returns only the most recently created
-    one; an older unresolved proposal still exists and is still
-    confirmable/discardable by its own id, it just won't be the one a fresh
-    page load restores a card for."""
+    the model first proposes it. Scoped to user_id, not just business_id:
+    chat (and therefore its proposals) is private per member. More than one
+    can be live for the same business+user at once (the input stays enabled
+    while one is unresolved) -- this returns only the most recently created
+    one; an older one is still confirmable/discardable by its own id."""
+    latest_id = await cache.get_json(_latest_proposal_key(business_id, user_id))
+    if latest_id:
+        entry = await get_pending_proposal(str(latest_id))
+        if entry:
+            return entry
     candidates = [
         entry for entry in _PENDING_PROPOSALS.values()
         if entry["business_id"] == business_id and entry["user_id"] == user_id
@@ -1202,14 +1411,25 @@ async def execute_proposal(proposal_id: str) -> dict:
     between proposing and confirming) doesn't block the rest; the per-item
     "ok" flags tell the caller exactly what did and didn't land, rather than
     an all-or-nothing rollback this data layer can't actually offer."""
-    entry = _PENDING_PROPOSALS.pop(proposal_id, None)
+    entry = await _take_proposal(proposal_id)
     if not entry:
         raise KeyError("Proposal not found or expired")
 
     business_id = entry["business_id"]
     user_id = entry["user_id"]
+    # Re-derived at confirm time, not trusted from propose time: the REST
+    # PATCH routes for inventory/services require can_edit_records, and
+    # chat must not be a way around that (nor keep working after an owner
+    # revokes the grant while a proposal sits unconfirmed).
+    can_edit = None
     results = []
     for item in entry["items"]:
+        if item["kind"] in EDIT_RECORD_KINDS:
+            if can_edit is None:
+                can_edit = await member_has_permission(user_id, business_id, "can_edit_records")
+            if not can_edit:
+                results.append({"summary": item["summary"], "ok": False, "error": "you don't have permission to edit records for this business"})
+                continue
         try:
             record = await _execute_action(business_id, user_id, item["kind"], item["payload"])
             results.append({"summary": item["summary"], "ok": True, "record": record})
@@ -1230,7 +1450,9 @@ def _period_bounds(period: str) -> tuple[str, str]:
     weekly, monthly, or quarterly period, inclusive on both ends. 'custom'
     has no fixed bounds -- callers pass period_start/period_end explicitly
     for that case instead of calling this."""
-    today = date.today()
+    if period == "custom":
+        raise ValueError("A custom period needs both period_start and period_end ('YYYY-MM-DD').")
+    today = today_local()
     if period == "weekly":
         start = today - timedelta(days=today.weekday())  # Monday
         end = start + timedelta(days=6)  # Sunday
@@ -1243,6 +1465,27 @@ def _period_bounds(period: str) -> tuple[str, str]:
         end_month = start_month + 3
         end = (date(today.year + 1, 1, 1) if end_month > 12 else date(today.year, end_month, 1)) - timedelta(days=1)
     return start.isoformat(), end.isoformat()
+
+
+REPORT_PERIODS = ("weekly", "monthly", "quarterly", "custom")
+
+
+def _validate_report_period(period: str, period_start: str | None, period_end: str | None) -> str | None:
+    """Error message for a bad period/range, or None if it's usable. A
+    "custom" period with a missing bound used to become the current
+    quarter (via _is_in_period) or "monthly" (in labels) without a word."""
+    if period not in REPORT_PERIODS:
+        return f"period must be one of {', '.join(REPORT_PERIODS)}."
+    if period_start or period_end or period == "custom":
+        if not (period_start and period_end):
+            return "A custom range needs both period_start and period_end as 'YYYY-MM-DD' -- ask the user for the missing date."
+        try:
+            start, end = date.fromisoformat(period_start), date.fromisoformat(period_end)
+        except ValueError:
+            return "period_start and period_end must be 'YYYY-MM-DD' dates."
+        if end < start:
+            return "period_end is before period_start -- ask the user to check the range."
+    return None
 
 
 def _format_period_label(period_start: str, period_end: str) -> str:
@@ -1277,9 +1520,9 @@ def _format_period_label(period_start: str, period_end: str) -> str:
 # /reports/log endpoint the manual "Export PDF" button calls, so history
 # reflects both surfaces.
 # ---------------------------------------------------------------------------
-def fetch_report_history(business_id: str, limit: int = 50) -> list[dict]:
+async def fetch_report_history(business_id: str, limit: int = 50) -> list[dict]:
     result = (
-        supabase.table("report_history")
+        await supabase.table("report_history")
         .select("*")
         .eq("business_id", business_id)
         .order("generated_at", desc=True)
@@ -1292,7 +1535,7 @@ def fetch_report_history(business_id: str, limit: int = 50) -> list[dict]:
     return rows
 
 
-def log_generated_report(
+async def log_generated_report(
     business_id: str,
     period: str,
     report: dict,
@@ -1319,7 +1562,7 @@ def log_generated_report(
         "top_items_breakdown": top_items or [],
         "generated_by": generated_by,
     }
-    result = supabase.table("report_history").insert(row).execute()
+    result = await supabase.table("report_history").insert(row).execute()
     rows = cast(list[dict], result.data or [])
     created = rows[0] if rows else None
     if created:
@@ -1334,7 +1577,7 @@ def log_generated_report(
 # (b) what ai.py's streaming loop inspects to emit a dedicated SSE
 # "proposal" event, detected directly off the ToolMessage.
 # ---------------------------------------------------------------------------
-async def build_tools(business_id: str) -> tuple[list, list[dict]]:
+async def build_tools(business_id: str, user_id: str) -> tuple[list, list[dict]]:
     # Shared by every write tool below -- each one APPENDS its prepared
     # action here instead of creating its own proposal immediately. This is
     # what makes "log 3 things in one message" collapse into one
@@ -1352,6 +1595,115 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
     # real reduction in misuse surface, not just a formality.
     business = await fetch_business(business_id)
     business_type = (business or {}).get("business_type", "item")
+
+    # Checked once per turn so the edit tools can refuse up front with a
+    # message the model can relay, instead of queuing a card that then
+    # fails on confirm. execute_proposal re-checks at confirm time anyway --
+    # this is only the friendly half; that one is the enforcing half.
+    can_edit_records = await member_has_permission(user_id, business_id, "can_edit_records")
+    no_edit_permission = json.dumps({
+        "type": "error",
+        "message": "This user doesn't have permission to edit existing records for this business -- tell them plainly that an owner needs to grant them edit access (or make the change themselves). Don't retry.",
+    })
+
+    # Running totals across everything already queued THIS turn. Each tool
+    # call otherwise checks the same snapshot, so "sell 6 rice" + "sell 6
+    # rice" against 10 in stock both passed, two sales of a brand-new item
+    # created it twice, and two payments could together overpay a debt.
+    queued_stock_delta: dict[str, float] = {}   # item_id -> net qty already queued
+    queued_new_items: set[str] = set()          # normalize_name of items a queued action creates
+    queued_payments: dict[str, float] = {}      # debt_id -> amount already queued
+
+    async def _resolve_line(type_: str, item_name: str, quantity: float, unit_price: float | None, restock: bool) -> dict:
+        """The item/price/stock resolution behind every sale or expense --
+        propose_transaction and the credit sale/purchase tools all use it.
+        Returns {"error": <json str>} or {"name", "unit_price",
+        "price_source", "inventory_effect"}. Records what it queues in the
+        running totals above, so call it only when the action WILL be
+        queued (all other validation done first)."""
+        if quantity is None or quantity <= 0:
+            return {"error": json.dumps({"type": "error", "message": "quantity must be more than 0."})}
+        if unit_price is not None and unit_price < 0:
+            return {"error": json.dumps({"type": "error", "message": "unit_price can't be negative."})}
+
+        # A non-restock expense (rent, fuel, wages...) is never matched
+        # against inventory or the services catalog: the matcher's
+        # contains-check would happily turn "rent" into "Current meter" or
+        # "braids attachments" into the "Braids" service, renaming the
+        # expense AND (for stock) bumping that item's quantity. Only an
+        # expense flagged as a restock goes near inventory; a services
+        # business's expenses never match its services at all, since
+        # services are what it sells, not what it buys.
+        if type_ == "expense" and (business_type == "service" or not restock):
+            if unit_price is None:
+                return {"error": json.dumps({
+                    "type": "error",
+                    "message": f"No amount was given for the '{item_name}' expense -- ask the user how much it cost before calling this again.",
+                })}
+            return {"name": item_name, "unit_price": unit_price, "price_source": "given", "inventory_effect": None}
+
+        # A service business has no stock -- no oversell check, nothing to
+        # decrement. Its services catalog still supplies a default price.
+        if business_type == "service":
+            match, ambiguous = find_item_match(await fetch_services(business_id), item_name)
+            if ambiguous:
+                return {"error": json.dumps({
+                    "type": "error",
+                    "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
+                    "ambiguous": [{"name": i["name"], "price": i["price"]} for i in ambiguous],
+                })}
+            price_source = "given"
+            if unit_price is None:
+                if not match:
+                    return {"error": json.dumps({"type": "error", "message": f"No price was given for '{item_name}' -- ask the user for a price before calling this again."})}
+                unit_price = match.get("price") or 0
+                price_source = "service_default"
+                if not unit_price:
+                    return {"error": json.dumps({"type": "error", "message": f"No price was given and '{match['name']}' has no price on file -- ask the user what price to use."})}
+            return {"name": match["name"] if match else item_name, "unit_price": unit_price, "price_source": price_source, "inventory_effect": None}
+
+        match, ambiguous = find_item_match(await fetch_inventory(business_id), item_name)
+        if ambiguous:
+            return {"error": json.dumps({
+                "type": "error",
+                "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
+                "ambiguous": [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous],
+            })}
+
+        # Overselling is a data-integrity error, not a judgment call --
+        # blocked outright, counting what this turn has already queued.
+        if type_ == "sale" and match:
+            already = queued_stock_delta.get(match["id"], 0)
+            available = (match.get("quantity") or 0) + already
+            if quantity > available:
+                extra = f" (after the {-already:g} already prepared in this message)" if already < 0 else ""
+                return {"error": json.dumps({
+                    "type": "error",
+                    "message": f"Only {available:g} of '{match['name']}' is available{extra}, but this would sell {quantity:g} -- ask the user to adjust the quantity or cancel.",
+                    "available_quantity": available,
+                })}
+
+        price_source = "given"
+        if unit_price is None:
+            field = "sell price" if type_ == "sale" else "cost price"
+            if not match:
+                return {"error": json.dumps({"type": "error", "message": f"No price was given for new item '{item_name}' -- ask the user for a {field} per unit before calling this again."})}
+            unit_price = (match.get("sell_price") if type_ == "sale" else match.get("cost_price")) or 0
+            price_source = "inventory_default"
+            if not unit_price:
+                return {"error": json.dumps({"type": "error", "message": f"No price was given and '{match['name']}' has no {field} on file -- ask the user what price to use."})}
+
+        if match:
+            sign = -1 if type_ == "sale" else 1
+            queued_stock_delta[match["id"]] = queued_stock_delta.get(match["id"], 0) + sign * quantity
+            effect = {"action": "decrement" if type_ == "sale" else "increment", "item_id": match["id"], "current_qty": match["quantity"]}
+        else:
+            # A new item is created once, by the first action that names it;
+            # later ones in the same message just log against the name.
+            key = normalize_name(item_name)
+            effect = None if key in queued_new_items else {"action": "create"}
+            queued_new_items.add(key)
+        return {"name": match["name"] if match else item_name, "unit_price": unit_price, "price_source": price_source, "inventory_effect": effect}
 
     @tool
     async def get_transactions() -> str:
@@ -1423,6 +1775,8 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         name) and retry with the exact stored name, or call
         ask_to_clarify_item with that full list if you genuinely can't
         tell."""
+        if not can_edit_records:
+            return no_edit_permission
         services_catalog = await fetch_services(business_id)
         service, ambiguous = find_item_match(services_catalog, service_name)
         if not service:
@@ -1476,8 +1830,9 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         transaction behind a number this returns (e.g. explaining what made
         up an unusually large expense category), call get_transactions too
         and cite the short_id(s) it gives you."""
-        if period not in ("weekly", "monthly", "quarterly", "custom"):
-            period = "monthly"
+        period_error = _validate_report_period(period, period_start, period_end)
+        if period_error:
+            return json.dumps({"type": "error", "message": period_error})
         transactions = await fetch_transactions(business_id)
         report = compute_report(transactions, period, period_start or None, period_end or None)
         inventory_items = await fetch_inventory(business_id) if business_type == "item" else []
@@ -1487,7 +1842,7 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         return json.dumps(report, default=str)
 
     @tool
-    async def propose_transaction(type: str, item_name: str, quantity: float, unit_price: float | None = None, note: str = "") -> str:
+    async def propose_transaction(type: str, item_name: str, quantity: float, unit_price: float | None = None, note: str = "", restock: bool = False, date: str = "") -> str:
         """Prepare a Sale or Expense for the user to review and confirm in
         the app -- this does NOT save anything. type must be exactly 'sale'
         or 'expense'. unit_price is the price for ONE unit, not the total --
@@ -1509,93 +1864,34 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         guessing or calling this again blindly. If it returns a
         "type": "error" for insufficient stock, that sale is BLOCKED, not
         just a warning -- tell the user plainly and ask them to adjust the
-        quantity or cancel, don't retry with the same numbers."""
+        quantity or cancel, don't retry with the same numbers.
+
+        restock: only for type='expense'. Set it to true ONLY when the
+        expense is buying more of an item this business holds as stock
+        (e.g. "bought 10 more bags of rice") -- that links the expense to
+        the inventory item and raises its quantity. Leave it false for
+        every other expense (rent, fuel, gas, transport, salaries, NEPA
+        bill, supplies, repairs...): those are logged as a plain expense
+        under item_name as the category and never touch inventory, even if
+        the name looks like an inventory item's. Ignored for a services
+        business, which has no stock.
+
+        date: 'YYYY-MM-DD' when the user said it happened on another day
+        ("yesterday I sold..."); leave it empty for today."""
         type = (type or "").strip().lower()
         if type not in ("sale", "expense"):
             return json.dumps({"type": "error", "message": "type must be 'sale' or 'expense'"})
+        tx_date, date_error = parse_tool_date(date)
+        if date_error:
+            return json.dumps({"type": "error", "message": date_error})
 
-        # A service business has no inventory concept at all -- no oversell
-        # check, no stock to decrement/increment. It does still have a
-        # services catalog (name + price) to match against for a default
-        # price, mirroring exactly how the item branch below defaults from
-        # inventory's sell_price/cost_price.
-        if business_type == "service":
-            services_catalog = await fetch_services(business_id)
-            match, ambiguous = find_item_match(services_catalog, item_name)
-            if ambiguous:
-                return json.dumps({
-                    "type": "error",
-                    "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
-                    "ambiguous": [{"name": i["name"], "price": i["price"]} for i in ambiguous],
-                })
-
-            price_source = "given"
-            if unit_price is None:
-                if match:
-                    unit_price = match.get("price") or 0
-                    price_source = "service_default"
-                    if not unit_price:
-                        return json.dumps({
-                            "type": "error",
-                            "message": f"No price was given and '{match['name']}' has no price on file -- ask the user what price to use.",
-                        })
-                else:
-                    return json.dumps({
-                        "type": "error",
-                        "message": f"No price was given for '{item_name}' -- ask the user for a price before calling this again.",
-                    })
-            inventory_effect = None
-        else:
-            inventory = await fetch_inventory(business_id)
-            match, ambiguous = find_item_match(inventory, item_name)
-            if ambiguous:
-                return json.dumps({
-                    "type": "error",
-                    "message": f"'{item_name}' matches more than one possibility -- ask the user which they meant.",
-                    "ambiguous": [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous],
-                })
-
-            # Overselling beyond what's actually on the shelf is a data-integrity
-            # error, not a judgment call (unlike selling below cost, which stays
-            # a soft warning in propose_transaction's manual-entry mirrors on wa/
-            # wp) -- block it outright rather than queuing an impossible sale.
-            if type == "sale" and match and quantity > (match.get("quantity") or 0):
-                return json.dumps({
-                    "type": "error",
-                    "message": f"Only {match['quantity']} of '{match['name']}' is in stock, but this would sell {quantity} -- ask the user to adjust the quantity or cancel.",
-                    "available_quantity": match["quantity"],
-                })
-
-            price_source = "given"
-            if unit_price is None:
-                if match:
-                    unit_price = (match.get("sell_price") if type == "sale" else match.get("cost_price")) or 0
-                    price_source = "inventory_default"
-                    if not unit_price:
-                        field = "sell price" if type == "sale" else "cost price"
-                        return json.dumps({
-                            "type": "error",
-                            "message": f"No price was given and '{match['name']}' has no {field} on file -- ask the user what price to use.",
-                        })
-                else:
-                    field = "sell price" if type == "sale" else "cost price"
-                    return json.dumps({
-                        "type": "error",
-                        "message": f"No price was given for new item '{item_name}' -- ask the user for a {field} per unit before calling this again.",
-                    })
-
-            inventory_effect = None
-            if type == "sale":
-                if match:
-                    inventory_effect = {"action": "decrement", "item_id": match["id"], "current_qty": match["quantity"]}
-                else:
-                    inventory_effect = {"action": "create"}
-            else:  # expense
-                if match:
-                    inventory_effect = {"action": "increment", "item_id": match["id"], "current_qty": match["quantity"]}
+        line = await _resolve_line(type, item_name, quantity, unit_price, restock)
+        if "error" in line:
+            return line["error"]
+        resolved_name, unit_price = line["name"], line["unit_price"]
 
         amount = round(quantity * unit_price, 2)
-        resolved_name = match["name"] if match else item_name
+        tx_date = tx_date or today_local().isoformat()
         payload = {
             "type": type,
             "item_name": resolved_name,
@@ -1603,19 +1899,21 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
             "unit_price": unit_price,
             "amount": amount,
             "encoded_note": encode_note(quantity, unit_price, note or None),
-            "date": date.today().isoformat(),
-            "inventory_effect": inventory_effect,
+            "date": tx_date,
+            "inventory_effect": line["inventory_effect"],
         }
         summary = f"{'Sale' if type == 'sale' else 'Expense'}: {resolved_name} × {quantity} @ {unit_price}/unit = {amount}"
+        if tx_date != today_local().isoformat():
+            summary += f" (dated {tx_date})"
         pending_actions.append({
             "action": "create_transaction",
             "kind": "transaction",
             "payload": payload,
             "summary": summary,
-            "details": {"type": type, "item_name": resolved_name, "quantity": quantity, "unit_price": unit_price, "amount": amount},
+            "details": {"type": type, "item_name": resolved_name, "quantity": quantity, "unit_price": unit_price, "amount": amount, "date": tx_date},
             "warnings": [],
         })
-        return json.dumps({"type": "queued", "summary": summary, "warnings": [], "unit_price": unit_price, "price_source": price_source})
+        return json.dumps({"type": "queued", "summary": summary, "warnings": [], "unit_price": unit_price, "price_source": line["price_source"]})
 
     @tool
     async def propose_inventory_item(name: str, quantity: int, cost_price: float, sell_price: float, note: str = "") -> str:
@@ -1629,6 +1927,10 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         named item already exists), ask the user whether they meant to
         adjust that one instead of creating a duplicate -- don't call this
         again until they clarify."""
+        if normalize_name(name) in queued_new_items:
+            return json.dumps({"type": "error", "message": f"'{name}' is already being created by another change in this message -- don't add it twice."})
+        if quantity < 0 or cost_price < 0 or sell_price < 0:
+            return json.dumps({"type": "error", "message": "quantity and prices can't be negative."})
         inventory = await fetch_inventory(business_id)
         match, ambiguous = find_item_match(inventory, name)
         if match:
@@ -1643,6 +1945,7 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
                 "ambiguous": [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous],
             })
 
+        queued_new_items.add(normalize_name(name))
         payload = {"name": name, "quantity": quantity, "cost_price": cost_price, "sell_price": sell_price, "note": note or None}
         summary = f"New item: {name}, qty {quantity}, cost {cost_price}/unit, sell {sell_price}/unit"
         pending_actions.append({
@@ -1677,6 +1980,8 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         includes available_items (the full current inventory) -- match
         the user's wording against that list yourself first, and only
         call ask_to_clarify_item if you genuinely can't tell."""
+        if not can_edit_records:
+            return no_edit_permission
         inventory = await fetch_inventory(business_id)
         item, ambiguous = find_item_match(inventory, item_name)
         if not item:
@@ -1736,22 +2041,25 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         anything. After calling this, tell the user the report is ready in
         the Reports tab -- the app shows a link there, you don't need to
         describe how to navigate."""
-        if period not in ("weekly", "monthly", "quarterly", "custom"):
-            period = "monthly"
+        period_error = _validate_report_period(period, period_start, period_end)
+        if period_error:
+            return json.dumps({"type": "error", "message": period_error})
         resolved_start = period_start or None
         resolved_end = period_end or None
         transactions = await fetch_transactions(business_id)
         report = compute_report(transactions, period, resolved_start, resolved_end)
         inventory_items = await fetch_inventory(business_id) if business_type == "item" else []
         top_items = compute_top_items(transactions, inventory_items, business_type, period, resolved_start, resolved_end)
-        created = log_generated_report(
+        created = await log_generated_report(
             business_id, period, report, generated_by="chat",
             period_start=resolved_start, period_end=resolved_end, top_items=top_items,
         )
+        # Label the unsaved case with the SAME bounds the report was
+        # computed over -- this used to fall back to "monthly" for custom.
         if resolved_start and resolved_end:
             fallback_start, fallback_end = resolved_start, resolved_end
         else:
-            fallback_start, fallback_end = _period_bounds(period if period != "custom" else "monthly")
+            fallback_start, fallback_end = _period_bounds(period)
         return json.dumps({
             "type": "report_ready",
             "report_id": created["id"] if created else None,
@@ -1771,10 +2079,11 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         line_items is a list of objects like
         {"item_name": "rice", "quantity": 3, "unit_price": 2500} --
         unit_price is optional per line; omit it to use that item's own
-        sell_price on file. item_name must match something in this
-        business's inventory (short/partial names are fuzzy-matched, same
-        as propose_transaction) -- an invoice can only bill for stock this
-        business actually has. due_date is an optional 'YYYY-MM-DD' string.
+        price on file. item_name must match something in this business's
+        inventory, or its services catalog for a services business
+        (short/partial names are fuzzy-matched, same as
+        propose_transaction) -- an invoice can only bill for what this
+        business actually offers. due_date is an optional 'YYYY-MM-DD' string.
         If any item_name doesn't match anything in inventory, or matches
         more than one item, STOP and ask the user to clarify instead of
         guessing. After calling this, tell the user the invoice is ready to
@@ -1785,24 +2094,34 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         if not recipient or not recipient.strip():
             return json.dumps({"type": "error", "message": "An invoice needs a recipient -- ask the user who it's for."})
 
-        inventory = await fetch_inventory(business_id)
+        # A services business bills from its services catalog (price), an
+        # item business from inventory (sell_price) -- same split as
+        # propose_transaction's sale path.
+        is_service = business_type == "service"
+        catalog = await fetch_services(business_id) if is_service else await fetch_inventory(business_id)
+        catalog_label = "the services catalog" if is_service else "inventory"
         resolved_lines = []
         for raw in line_items:
             name = str(raw.get("item_name") or "").strip()
             quantity = raw.get("quantity")
             if not name or quantity is None:
                 return json.dumps({"type": "error", "message": "Each line item needs an item_name and quantity."})
-            match, ambiguous = find_item_match(inventory, name)
+            match, ambiguous = find_item_match(catalog, name)
             if not match:
-                message = f"'{name}' doesn't match anything in inventory -- an invoice can only bill for stock this business has."
+                message = f"'{name}' doesn't match anything in {catalog_label} -- an invoice can only bill for what this business offers."
                 error_payload: dict = {"type": "error", "message": message}
                 if ambiguous:
-                    error_payload["ambiguous"] = [{"name": i["name"], "quantity": i["quantity"]} for i in ambiguous]
+                    error_payload["ambiguous"] = [
+                        {"name": i["name"], "price": i.get("price")} if is_service else {"name": i["name"], "quantity": i["quantity"]}
+                        for i in ambiguous
+                    ]
                     error_payload["message"] += " Did the user mean one of these? Ask before proceeding."
+                else:
+                    error_payload["available"] = [i["name"] for i in catalog]
                 return json.dumps(error_payload)
             unit_price = raw.get("unit_price")
             if unit_price is None:
-                unit_price = match.get("sell_price") or 0
+                unit_price = (match.get("price") if is_service else match.get("sell_price")) or 0
             line_amount = round(float(quantity) * float(unit_price), 2)
             resolved_lines.append({
                 "description": match["name"],
@@ -1853,78 +2172,103 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         schedules = await fetch_recurring_schedules(business_id)
         return json.dumps(schedules, default=str)
 
-    @tool
-    async def propose_credit_sale(customer_name: str, amount: float, due_date: str = "", description: str = "") -> str:
-        """Prepare a SALE MADE ON CREDIT for the user to review and confirm
-        -- this does NOT save anything yet. Use this instead of
-        propose_transaction when the customer hasn't paid (or has only
-        partly paid) at the time of the sale -- e.g. "sold 5 bags of rice to
-        Musa, he'll pay next week". amount is the total sale value.
-        due_date is optional, 'YYYY-MM-DD'. Confirming this logs the sale
-        immediately (so it shows in Reports right away, same as a cash
-        sale) AND tracks it as money owed to the business until collected.
-        This does NOT touch inventory -- call propose_inventory_adjustment
-        separately if stock should also decrease."""
+    async def _propose_trade_credit(
+        tx_type: str, counterparty_name: str, item_name: str, amount: float, quantity: float,
+        amount_paid_now: float, due_date: str, date: str, description: str, restock: bool,
+    ) -> str:
+        """Shared body of propose_credit_sale / propose_credit_purchase. The
+        transaction is categorised by WHAT was sold/bought, carries the
+        usual [qty;unit] note (so cost/margin work) and moves stock exactly
+        like a cash sale/restock -- it used to be filed under the customer's
+        name with no note and no stock effect."""
+        is_sale = tx_type == "sale"
+        party = "customer" if is_sale else "supplier"
+        if not item_name or not item_name.strip():
+            return json.dumps({"type": "error", "message": f"Ask the user what was {'sold' if is_sale else 'bought'} -- item_name is required."})
+        if amount is None or amount <= 0:
+            return json.dumps({"type": "error", "message": "amount (the total value) must be more than 0."})
+        if amount_paid_now < 0 or amount_paid_now >= amount:
+            return json.dumps({"type": "error", "message": "amount_paid_now must be at least 0 and less than the total -- if it was paid in full, use propose_transaction instead."})
+        tx_date, date_error = parse_tool_date(date)
+        due_iso, due_error = parse_tool_date(due_date, "due_date", allow_future=True)
+        if date_error or due_error:
+            return json.dumps({"type": "error", "message": date_error or due_error})
+
         counterparties = await fetch_counterparties(business_id)
-        match, ambiguous = find_item_match(counterparties, customer_name)
+        match, ambiguous = find_item_match(counterparties, counterparty_name)
         if ambiguous:
             return json.dumps({
                 "type": "error",
-                "message": f"'{customer_name}' is close to more than one existing customer -- ask the user which one they meant.",
+                "message": f"'{counterparty_name}' is close to more than one existing {party} -- ask the user which one they meant.",
                 "ambiguous": [{"name": c["name"]} for c in ambiguous],
             })
-        resolved_name = match["name"] if match else customer_name
-        summary = f"Credit Sale: {resolved_name} owes {amount} for {description or resolved_name}"
+
+        quantity = quantity or 1
+        line = await _resolve_line(tx_type, item_name, quantity, round(amount / quantity, 2), restock)
+        if "error" in line:
+            return line["error"]
+
+        resolved_name = match["name"] if match else counterparty_name
+        tx_date = tx_date or today_local().isoformat()
+        if is_sale:
+            summary = f"Credit Sale: {line['name']} × {quantity:g} to {resolved_name} = {amount}"
+        else:
+            summary = f"Credit Purchase: {line['name']} × {quantity:g} from {resolved_name} = {amount}"
+        if amount_paid_now:
+            summary += f" ({amount_paid_now} paid now, {round(amount - amount_paid_now, 2)} owed)"
         pending_actions.append({
-            "action": "create_credit_sale",
+            "action": "create_credit_sale" if is_sale else "create_credit_purchase",
             "kind": "debt",
             "payload": {
-                "direction": "receivable", "origin": "trade", "tx_type": "sale",
+                "direction": "receivable" if is_sale else "payable", "origin": "trade", "tx_type": tx_type,
                 "counterparty_id": match["id"] if match else None,
-                "counterparty_name": resolved_name, "counterparty_kind": "customer",
+                "counterparty_name": resolved_name, "counterparty_kind": party,
                 "principal_amount": amount, "total_repayable_amount": amount,
-                "due_date": due_date or None, "description": description or None,
+                "amount_paid_now": amount_paid_now,
+                "item_name": line["name"], "quantity": quantity, "unit_price": line["unit_price"],
+                "encoded_note": encode_note(quantity, line["unit_price"], f"On credit -- {resolved_name}"),
+                "inventory_effect": line["inventory_effect"],
+                "date": tx_date, "due_date": due_iso, "description": description or None,
             },
             "summary": summary,
-            "details": {"customer": resolved_name, "amount": amount, "due_date": due_date or None},
+            "details": {party: resolved_name, "item_name": line["name"], "quantity": quantity, "amount": amount, "amount_paid_now": amount_paid_now, "due_date": due_iso},
             "warnings": [],
         })
         return json.dumps({"type": "queued", "summary": summary, "warnings": []})
 
     @tool
-    async def propose_credit_purchase(supplier_name: str, amount: float, due_date: str = "", description: str = "") -> str:
+    async def propose_credit_sale(
+        customer_name: str, item_name: str, amount: float, quantity: float = 1,
+        amount_paid_now: float = 0, due_date: str = "", date: str = "", description: str = "",
+    ) -> str:
+        """Prepare a SALE MADE ON CREDIT for the user to review and confirm
+        -- this does NOT save anything yet. Use this instead of
+        propose_transaction when the customer hasn't paid in full at the
+        time of the sale -- e.g. "sold 5 bags of rice to Musa, he'll pay
+        next week". item_name is WHAT was sold (an inventory item or
+        service, fuzzy-matched like propose_transaction -- handle an
+        "ambiguous" result the same way). amount is the TOTAL sale value
+        and quantity how many were sold. If the customer paid part of it
+        now, pass that as amount_paid_now -- only the rest is tracked as
+        owed. Stock goes down exactly like a cash sale, and the same
+        oversell block applies. due_date (when the rest is due) and date
+        (when the sale happened, if not today) are 'YYYY-MM-DD'."""
+        return await _propose_trade_credit("sale", customer_name, item_name, amount, quantity, amount_paid_now, due_date, date, description, False)
+
+    @tool
+    async def propose_credit_purchase(
+        supplier_name: str, item_name: str, amount: float, quantity: float = 1, restock: bool = False,
+        amount_paid_now: float = 0, due_date: str = "", date: str = "", description: str = "",
+    ) -> str:
         """Prepare a PURCHASE MADE ON CREDIT (bought now, pay the supplier
         later) for the user to review and confirm -- this does NOT save
-        anything yet. amount is the total purchase value. due_date is
-        optional, 'YYYY-MM-DD'. Confirming this logs the expense
-        immediately AND tracks it as money the business owes until paid.
-        This does NOT touch inventory -- call propose_inventory_adjustment
-        separately if stock should also increase."""
-        counterparties = await fetch_counterparties(business_id)
-        match, ambiguous = find_item_match(counterparties, supplier_name)
-        if ambiguous:
-            return json.dumps({
-                "type": "error",
-                "message": f"'{supplier_name}' is close to more than one existing supplier -- ask the user which one they meant.",
-                "ambiguous": [{"name": c["name"]} for c in ambiguous],
-            })
-        resolved_name = match["name"] if match else supplier_name
-        summary = f"Credit Purchase: owe {resolved_name} {amount} for {description or resolved_name}"
-        pending_actions.append({
-            "action": "create_credit_purchase",
-            "kind": "debt",
-            "payload": {
-                "direction": "payable", "origin": "trade", "tx_type": "expense",
-                "counterparty_id": match["id"] if match else None,
-                "counterparty_name": resolved_name, "counterparty_kind": "supplier",
-                "principal_amount": amount, "total_repayable_amount": amount,
-                "due_date": due_date or None, "description": description or None,
-            },
-            "summary": summary,
-            "details": {"supplier": resolved_name, "amount": amount, "due_date": due_date or None},
-            "warnings": [],
-        })
-        return json.dumps({"type": "queued", "summary": summary, "warnings": []})
+        anything yet. item_name is WHAT was bought; amount is the TOTAL
+        purchase value and quantity how many. restock works exactly as in
+        propose_transaction: true only when this is buying more of an item
+        held as stock (raises its quantity), false for anything else. If
+        part was paid now, pass it as amount_paid_now. due_date and date
+        are 'YYYY-MM-DD'."""
+        return await _propose_trade_credit("expense", supplier_name, item_name, amount, quantity, amount_paid_now, due_date, date, description, restock)
 
     @tool
     async def propose_loan(lender_name: str, amount_received: float, total_to_repay: float, due_date: str = "", description: str = "") -> str:
@@ -1936,14 +2280,21 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         calculates interest itself, so always use exactly the figure the
         user gives you and never invent or estimate one; if they haven't
         told you a total, ask them for it before calling this. Confirming
-        this records the cash received (it does NOT show up as income --
-        borrowed money isn't a sale) and tracks the loan as money owed
-        until repaid. due_date is optional, 'YYYY-MM-DD'."""
+        this records the loan (it does NOT show up as income -- borrowed
+        money isn't a sale). Later repayments only show in Reports for
+        their interest share (total_to_repay minus amount_received, spread
+        across payments) -- the principal isn't an expense. due_date is
+        optional, 'YYYY-MM-DD'."""
+        if amount_received <= 0:
+            return json.dumps({"type": "error", "message": "amount_received must be more than 0."})
         if total_to_repay < amount_received:
             return json.dumps({
                 "type": "error",
                 "message": "total_to_repay is less than amount_received -- ask the user to confirm the real total they agreed to pay back.",
             })
+        due_iso, due_error = parse_tool_date(due_date, "due_date", allow_future=True)
+        if due_error:
+            return json.dumps({"type": "error", "message": due_error})
         counterparties = await fetch_counterparties(business_id)
         match, ambiguous = find_item_match(counterparties, lender_name)
         if ambiguous:
@@ -1962,16 +2313,16 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
                 "counterparty_id": match["id"] if match else None,
                 "counterparty_name": resolved_name, "counterparty_kind": "lender",
                 "principal_amount": amount_received, "total_repayable_amount": total_to_repay,
-                "due_date": due_date or None, "description": description or None,
+                "due_date": due_iso, "description": description or None,
             },
             "summary": summary,
-            "details": {"lender": resolved_name, "amount_received": amount_received, "total_to_repay": total_to_repay, "due_date": due_date or None},
+            "details": {"lender": resolved_name, "amount_received": amount_received, "total_to_repay": total_to_repay, "due_date": due_iso},
             "warnings": [],
         })
         return json.dumps({"type": "queued", "summary": summary, "warnings": []})
 
     @tool
-    async def propose_debt_payment(counterparty_name: str, direction: str, amount: float, note: str = "") -> str:
+    async def propose_debt_payment(counterparty_name: str, direction: str, amount: float, note: str = "", date: str = "") -> str:
         """Prepare a payment/collection against an EXISTING credit sale,
         credit purchase, or loan -- this does NOT save anything yet.
         direction must be 'receivable' (the user is COLLECTING money
@@ -1980,15 +2331,22 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         "paid the supplier 20000"). This finds the matching OPEN debt by
         counterparty name in that direction -- if more than one open debt
         matches, or none does, STOP and ask the user to clarify instead of
-        guessing."""
+        guessing. date is 'YYYY-MM-DD' if the payment wasn't made today."""
         direction = (direction or "").strip().lower()
         if direction not in ("receivable", "payable"):
             return json.dumps({"type": "error", "message": "direction must be 'receivable' or 'payable'"})
+        if amount is None or amount <= 0:
+            return json.dumps({"type": "error", "message": "amount must be more than 0."})
+        pay_date, date_error = parse_tool_date(date)
+        if date_error:
+            return json.dumps({"type": "error", "message": date_error})
         debts = await get_debts_summarized(business_id)
-        open_debts = [d for d in debts if d["direction"] == direction and d["status"] != "settled"]
-        match, ambiguous = find_item_match(
-            [dict(d, name=d["counterparty_name"] or "") for d in open_debts], counterparty_name
-        )
+        open_debts = [
+            dict(d, name=d["counterparty_name"] or "", outstanding=round(d["outstanding"] - queued_payments.get(d["id"], 0), 2))
+            for d in debts if d["direction"] == direction and d["status"] != "settled"
+        ]
+        open_debts = [d for d in open_debts if d["outstanding"] > 0]
+        match, ambiguous = find_item_match(open_debts, counterparty_name)
         if ambiguous:
             return json.dumps({
                 "type": "error",
@@ -1998,19 +2356,20 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         if not match:
             return json.dumps({
                 "type": "error",
-                "message": f"No open {direction} debt found for '{counterparty_name}' -- ask the user for the name, or confirm it isn't already settled.",
+                "message": f"No open {direction} debt found for '{counterparty_name}' -- ask the user for the name, or confirm it isn't already settled (or fully covered by payments already prepared in this message).",
             })
-        if amount > match["outstanding"]:
+        if amount > match["outstanding"] + 0.005:
             return json.dumps({
                 "type": "error",
-                "message": f"That's more than the {match['outstanding']} still outstanding for {match['counterparty_name']} -- ask the user to confirm the amount.",
+                "message": f"That's more than the {match['outstanding']} still outstanding for {match['counterparty_name']} (counting payments already prepared in this message) -- ask the user to confirm the amount.",
                 "outstanding": match["outstanding"],
             })
+        queued_payments[match["id"]] = queued_payments.get(match["id"], 0) + amount
         summary = f"Payment: {match['counterparty_name']} -- {amount}"
         pending_actions.append({
             "action": "record_debt_payment",
             "kind": "debt_payment",
-            "payload": {"debt_id": match["id"], "amount": amount, "note": note or None},
+            "payload": {"debt_id": match["id"], "amount": amount, "note": note or None, "date": pay_date or today_local().isoformat()},
             "summary": summary,
             "details": {"counterparty": match["counterparty_name"], "amount": amount, "outstanding_before": match["outstanding"]},
             "warnings": [],
@@ -2019,27 +2378,37 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
 
     @tool
     async def propose_recurring_schedule(
-        category: str, amount_per_period: float, frequency: str, next_due_date: str, linked_loan_counterparty_name: str = ""
+        category: str, amount_per_period: float, frequency: str, next_due_date: str,
+        linked_loan_counterparty_name: str = "", kind: str = "expense",
+        custom_interval_days: int = 0, end_date: str = "",
     ) -> str:
-        """Prepare a recurring expense schedule (rent, subscriptions, a
-        loan's repayment plan) for the user to review and confirm -- this
-        does NOT save anything yet, and confirming it does NOT log any
-        payment either -- it just sets up a reminder for later. frequency
-        must be 'weekly', 'monthly', 'quarterly', or 'yearly' -- ask the user
-        rather than guessing, since e.g. rent is commonly paid yearly, not
-        monthly. next_due_date is 'YYYY-MM-DD', the first time this is due.
-        If this is repaying an existing loan, pass linked_loan_counterparty_name
-        (the lender's name) so each future payment routes through the
-        loan-repayment logic (a real expense transaction each time it's
-        marked paid) instead of being tracked as a separate, unrelated
-        expense."""
+        """Prepare a recurring schedule (rent, subscriptions, a loan's
+        repayment plan, or regular income like a monthly retainer) for the
+        user to review and confirm -- this does NOT save anything yet, and
+        confirming it does NOT log any payment either -- it just sets up a
+        reminder for later. kind is 'expense' (default) or 'income'.
+        frequency must be 'weekly', 'monthly', 'quarterly', 'yearly', or
+        'custom_days' -- ask the user rather than guessing, since e.g. rent
+        is commonly paid yearly, not monthly. For 'custom_days' also pass
+        custom_interval_days (e.g. 14 for every two weeks). next_due_date is
+        'YYYY-MM-DD', the first time this is due; end_date (optional,
+        'YYYY-MM-DD') is when it stops. If this is repaying an existing
+        loan, pass linked_loan_counterparty_name (the lender's name) so each
+        future payment is recorded against the loan (and stops once it's
+        repaid) instead of as a separate, unrelated expense."""
         frequency = (frequency or "").strip().lower()
-        if frequency not in ("weekly", "monthly", "quarterly", "yearly"):
-            return json.dumps({"type": "error", "message": "frequency must be 'weekly', 'monthly', 'quarterly', or 'yearly'"})
+        kind = (kind or "expense").strip().lower()
+        error = validate_schedule_fields(frequency, custom_interval_days or None, amount_per_period, next_due_date, end_date or None)
+        if kind not in ("expense", "income"):
+            error = "kind must be 'expense' or 'income'"
+        if error:
+            return json.dumps({"type": "error", "message": error})
         debt_id = None
         if linked_loan_counterparty_name:
+            if kind != "expense":
+                return json.dumps({"type": "error", "message": "A loan repayment schedule is always an expense."})
             debts = await get_debts_summarized(business_id)
-            open_loans = [d for d in debts if d["origin"] == "loan" and d["status"] != "settled"]
+            open_loans = [d for d in debts if d["origin"] == "loan" and d["direction"] == "payable" and d["status"] != "settled"]
             match, ambiguous = find_item_match(
                 [dict(d, name=d["counterparty_name"] or "") for d in open_loans], linked_loan_counterparty_name
             )
@@ -2055,22 +2424,26 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
                     "message": f"No open loan found for '{linked_loan_counterparty_name}' -- ask the user to confirm the lender's name, or leave this unlinked.",
                 })
             debt_id = match["id"]
-        summary = f"Recurring: {category} -- {amount_per_period}/{frequency}, first due {next_due_date}"
+        every = f"every {custom_interval_days} days" if frequency == "custom_days" else frequency
+        summary = f"Recurring {kind}: {category} -- {amount_per_period} {every}, first due {next_due_date}"
+        if end_date:
+            summary += f", until {end_date}"
         pending_actions.append({
             "action": "create_recurring_schedule",
             "kind": "recurring_schedule",
             "payload": {
-                "debt_id": debt_id, "category": category, "amount_per_period": amount_per_period,
-                "frequency": frequency, "next_due_date": next_due_date,
+                "debt_id": debt_id, "kind": kind, "category": category, "amount_per_period": amount_per_period,
+                "frequency": frequency, "custom_interval_days": custom_interval_days if frequency == "custom_days" else None,
+                "next_due_date": next_due_date, "end_date": end_date or None,
             },
             "summary": summary,
-            "details": {"category": category, "amount_per_period": amount_per_period, "frequency": frequency, "next_due_date": next_due_date},
+            "details": {"category": category, "kind": kind, "amount_per_period": amount_per_period, "frequency": frequency, "next_due_date": next_due_date, "end_date": end_date or None},
             "warnings": [],
         })
         return json.dumps({"type": "queued", "summary": summary, "warnings": []})
 
     @tool
-    async def propose_schedule_fulfillment(category: str, amount: float = 0, note: str = "") -> str:
+    async def propose_schedule_fulfillment(category: str, amount: float = 0, note: str = "", date: str = "") -> str:
         """Prepare marking a recurring schedule as paid for this occurrence
         -- this does NOT save anything yet. Use this when the user says
         something like "I just paid rent" or "paid this month's loan
@@ -2078,7 +2451,13 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
         schedules -- if more than one matches, or none does, STOP and ask
         the user to clarify. amount is optional -- omit it (or pass 0) to
         use that schedule's own usual amount_per_period; only pass it if
-        the user said this occurrence was a different amount."""
+        the user said this occurrence was a different amount. date is
+        'YYYY-MM-DD' if it wasn't paid today."""
+        if amount < 0:
+            return json.dumps({"type": "error", "message": "amount can't be negative."})
+        paid_date, date_error = parse_tool_date(date)
+        if date_error:
+            return json.dumps({"type": "error", "message": date_error})
         schedules = await fetch_recurring_schedules(business_id)
         active_schedules = [s for s in schedules if s["active"]]
         match, ambiguous = find_item_match(
@@ -2096,11 +2475,23 @@ async def build_tools(business_id: str) -> tuple[list, list[dict]]:
                 "message": f"No active recurring schedule found matching '{category}' -- ask the user to confirm the name, or use propose_recurring_schedule to set one up first.",
             })
         resolved_amount = amount if amount else match["amount_per_period"]
+        if match.get("debt_id"):
+            # A loan installment is a debt payment: same running total and
+            # cap as propose_debt_payment, so it can't overpay the loan.
+            debt = next((d for d in await get_debts_summarized(business_id) if d["id"] == match["debt_id"]), None)
+            remaining = round((debt["outstanding"] if debt else 0) - queued_payments.get(match["debt_id"], 0), 2)
+            if remaining <= 0:
+                return json.dumps({"type": "error", "message": f"The loan behind '{match['category']}' is already fully repaid (or covered by payments prepared in this message) -- tell the user; nothing more is due."})
+            if not amount:
+                resolved_amount = min(resolved_amount, remaining)
+            elif amount > remaining + 0.005:
+                return json.dumps({"type": "error", "message": f"Only {remaining} is still owed on that loan -- ask the user to confirm the amount.", "outstanding": remaining})
+            queued_payments[match["debt_id"]] = queued_payments.get(match["debt_id"], 0) + resolved_amount
         summary = f"Mark Paid: {match['category']} -- {resolved_amount}"
         pending_actions.append({
             "action": "fulfill_recurring_schedule",
             "kind": "schedule_fulfill",
-            "payload": {"schedule_id": match["id"], "amount": resolved_amount, "note": note or None},
+            "payload": {"schedule_id": match["id"], "amount": resolved_amount, "note": note or None, "date": paid_date or today_local().isoformat()},
             "summary": summary,
             "details": {"category": match["category"], "amount": resolved_amount},
             "warnings": [],
@@ -2259,6 +2650,14 @@ close-but-not-certain match) -- call ask_to_clarify_item with those \
 candidates instead of guessing or calling the tool again with the same \
 name.
 
+For an expense, pass restock=true ONLY when the user is buying more of an \
+item they hold as stock ("bought 10 more bags of rice"). Every other \
+expense -- rent, fuel, gas, transport, wages, electricity, repairs, \
+supplies -- is a plain expense: leave restock unset so it's logged under \
+its own name and never touches inventory, even if an inventory item's \
+name looks similar. A plain expense has no price on file, so you need the \
+amount from the user.
+
 ## Matching what the user means
 The matching every tool above does for you (propose_transaction, \
 propose_inventory_adjustment, propose_service_adjustment) is a literal, \
@@ -2352,7 +2751,11 @@ for in full at the time -- "on credit", "he'll pay later", "haven't paid \
 the supplier yet". These still log the sale/expense immediately (it shows \
 in Reports right away, same as a cash transaction) but also track it as \
 money owed until it's collected/paid -- don't use propose_transaction for \
-these, it has no concept of "not yet paid".
+these, it has no concept of "not yet paid". Always pass item_name (WHAT \
+was sold/bought -- never the customer's name) and quantity, since a credit \
+sale moves stock exactly like a cash sale. If the customer paid part of it \
+on the spot ("he paid 5000 and will bring the rest"), pass that as \
+amount_paid_now in the same call -- don't try to log a separate payment.
 
 Use propose_loan when the business borrows cash from a bank or other \
 lender. This tool -- and this app -- NEVER calculates interest. If the \
@@ -2360,7 +2763,10 @@ user tells you a loan amount but not the total they agreed to repay, ASK \
 for that total before calling propose_loan; never estimate, round, or \
 assume an interest rate yourself. Always state amount-received and \
 total-to-repay as two separate, clearly labeled numbers in your reply, \
-never implying either was calculated by you.
+never implying either was calculated by you. When a loan is repaid, only \
+the interest share of each payment shows in Reports as an expense -- the \
+principal isn't a cost, so never describe a repayment as reducing profit \
+by its full amount.
 
 Use propose_debt_payment when the user reports collecting money someone \
 owes them, or paying off something the business owes -- "Musa paid me \
@@ -2376,6 +2782,15 @@ propose_schedule_fulfillment separately when the user reports actually \
 paying one of those ("just paid rent") -- call get_recurring_schedules \
 first if you're not sure of the exact category name they mean.
 
+## Dates
+Every write tool that records something that happened (propose_transaction, \
+propose_credit_sale/purchase, propose_debt_payment, \
+propose_schedule_fulfillment) takes an optional date. If the user says it \
+happened on another day ("yesterday", "last Friday", "on the 3rd"), work \
+out the 'YYYY-MM-DD' from today's date (given at the end of these \
+instructions) and pass it; otherwise leave it empty for today. Never pass \
+a future date for something that already happened.
+
 ## Proactive restock prompts
 Only relevant if get_inventory is available to you -- see "Managing a \
 services catalog" above for why a services business has no restock concept \
@@ -2388,7 +2803,7 @@ they want to buy or at what cost per unit, and inventing either would \
 violate "never fabricate numbers". Name the item and how many are left, \
 then ask whether they'd like to restock it and at what quantity/cost per \
 unit. Once they answer, treat it as a normal restock: call \
-propose_transaction with type='expense' for that item (the same tool a \
+propose_transaction with type='expense' and restock=true for that item (the same tool a \
 manually-logged restock expense uses), not propose_inventory_adjustment -- \
 restocking is a real purchase that costs money, not a correction to a \
 count that was already wrong."""
@@ -2414,7 +2829,7 @@ INSIGHT_PROMPT = (
 )
 
 
-async def build_agent(business_id: str, exclude_keys: set[str] | None = None):
+async def build_agent(business_id: str, user_id: str, exclude_keys: set[str] | None = None):
     """Returns (agent, pending_actions, key) -- pending_actions is the SAME
     list object the write tools append to, so the caller can inspect it once
     the agent's astream() for this turn finishes and turn everything queued
@@ -2423,7 +2838,11 @@ async def build_agent(business_id: str, exclude_keys: set[str] | None = None):
     mark_key_exhausted() if the call fails with a rate-limit error, and
     `exclude_keys` lets a same-turn retry avoid whichever key(s) already
     just failed (see ai.py's retry loop)."""
-    tools, pending_actions = await build_tools(business_id)
+    tools, pending_actions = await build_tools(business_id, user_id)
     model, key = await build_model(exclude_keys)
-    agent = create_react_agent(model, tools, prompt=_PERSONA_PROMPT + _TOOL_PROTOCOL_PROMPT)
+    # The model has no clock of its own -- without this it can't turn
+    # "yesterday" or "since the 1st" into real dates.
+    today = today_local()
+    date_line = f"\n\nToday's date is {today.isoformat()} ({today.strftime('%A')})."
+    agent = create_react_agent(model, tools, prompt=_PERSONA_PROMPT + _TOOL_PROTOCOL_PROMPT + date_line)
     return agent, pending_actions, key

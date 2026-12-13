@@ -11,11 +11,12 @@ designed against. The short version:
   original one already covers the P&L side. Cash timing is reconciled by
   whatever reads the debts list (outstanding = total_repayable_amount minus
   payments so far), not by anything in here.
-- A loan: disbursement creates NO transaction (borrowed cash isn't revenue)
-  -- the debts row itself is the record of "principal_amount landed in the
-  business's cash right now." Each repayment installment, in contrast, DOES
-  create a real expense transaction at the moment it's paid, since that
-  payment IS the cash event -- there's nothing left to defer.
+- A loan: disbursement creates NO transaction (borrowed cash isn't revenue,
+  lent cash isn't an expense) -- the debts row itself is the record. Each
+  repayment creates a transaction ONLY for its interest share (see
+  chatlogic.loan_interest_share): an expense on a loan the business took,
+  income on a loan it gave. The principal part is a balance-sheet movement,
+  never P&L -- logging the whole repayment as an expense understated profit.
 
 No interest amortization: a loan's total_repayable_amount is one number the
 caller provides (what was agreed to be paid back), never computed from a
@@ -33,7 +34,7 @@ from typing import Literal, cast
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from supabase import Client, create_client
+from supabase import AsyncClient
 
 import cache
 import chatlogic
@@ -43,7 +44,10 @@ load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 router = APIRouter()
 
@@ -88,7 +92,7 @@ async def create_counterparty(body: CounterpartyCreate, user_id: str = Depends(g
     if not name:
         raise HTTPException(status_code=400, detail="Name is required")
     payload = {"business_id": body.business_id, "name": name, "kind": body.kind, "created_by": user_id}
-    result = supabase.table("counterparties").insert(payload).execute()
+    result = await supabase.table("counterparties").insert(payload).execute()
     await cache.invalidate_counterparties(body.business_id)
     return result.data
 
@@ -154,7 +158,7 @@ async def create_debt(body: DebtCreate, user_id: str = Depends(get_current_user)
         "description": body.description,
         "created_by": user_id,
     }
-    result = supabase.table("debts").insert(payload).execute()
+    result = await supabase.table("debts").insert(payload).execute()
     await cache.invalidate_debts(body.business_id)
     return result.data
 
@@ -173,7 +177,7 @@ async def update_debt(business_id: str, debt_id: str, body: DebtUpdate, user_id:
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
     payload["edited_by"] = user_id
-    result = supabase.table("debts").update(payload).eq("business_id", business_id).eq("id", debt_id).execute()
+    result = await supabase.table("debts").update(payload).eq("business_id", business_id).eq("id", debt_id).execute()
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Debt not found")
@@ -188,7 +192,7 @@ async def delete_debt(business_id: str, debt_id: str, user_id: str = Depends(get
     # Any transactions those payments created (loan repayments) are left in
     # place deliberately -- deleting the DEBT record shouldn't silently
     # erase real cash-movement history from Reports.
-    result = supabase.table("debts").delete().eq("business_id", business_id).eq("id", debt_id).execute()
+    result = await supabase.table("debts").delete().eq("business_id", business_id).eq("id", debt_id).execute()
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Debt not found")
@@ -217,7 +221,7 @@ class DebtPaymentCreate(BaseModel):
 async def add_debt_payment(business_id: str, debt_id: str, body: DebtPaymentCreate, user_id: str = Depends(get_current_user)):
     await _require_member(user_id, business_id)
     try:
-        return await chatlogic.record_debt_payment(business_id, debt_id, body.amount, body.payment_date or date.today(), body.note, user_id)
+        return await chatlogic.record_debt_payment(business_id, debt_id, body.amount, body.payment_date or chatlogic.today_local(), body.note, user_id)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
@@ -230,7 +234,7 @@ async def list_debt_payments(business_id: str, debt_id: str, user_id: str = Depe
     debt_row = await chatlogic.get_debt(business_id, debt_id)
     if not debt_row:
         raise HTTPException(status_code=404, detail="Debt not found")
-    result = supabase.table("debt_payments").select("*").eq("debt_id", debt_id).order("date").execute()
+    result = await supabase.table("debt_payments").select("*").eq("debt_id", debt_id).order("date").execute()
     rows = cast(list[dict], result.data or [])
     return await chatlogic.attach_logged_by(business_id, rows)
 
@@ -238,18 +242,22 @@ async def list_debt_payments(business_id: str, debt_id: str, user_id: str = Depe
 @router.delete("/debts/{business_id}/{debt_id}/payments/{payment_id}")
 async def delete_debt_payment(business_id: str, debt_id: str, payment_id: str, user_id: str = Depends(get_current_user)):
     await _require_can_edit_records(user_id, business_id)
-    result = supabase.table("debt_payments").select("*").eq("id", payment_id).eq("debt_id", debt_id).execute()
+    # The debt must belong to the business in the URL -- the permission
+    # check above is for THAT business, and this deletes a transaction too.
+    if not await chatlogic.get_debt(business_id, debt_id):
+        raise HTTPException(status_code=404, detail="Debt not found")
+    result = await supabase.table("debt_payments").select("*").eq("id", payment_id).eq("debt_id", debt_id).execute()
     rows = cast(list[dict], result.data or [])
     if not rows:
         raise HTTPException(status_code=404, detail="Payment not found")
     payment = rows[0]
 
-    supabase.table("debt_payments").delete().eq("id", payment_id).execute()
+    await supabase.table("debt_payments").delete().eq("id", payment_id).execute()
     # Cleans up the expense transaction a loan-repayment payment created --
     # otherwise deleting a mistaken payment leaves a phantom expense sitting
     # in Reports with nothing behind it anymore.
     if payment.get("linked_transaction_id"):
-        supabase.table("transactions").delete().eq("id", payment["linked_transaction_id"]).execute()
+        await supabase.table("transactions").delete().eq("business_id", business_id).eq("id", payment["linked_transaction_id"]).execute()
         await cache.invalidate_business(business_id)
 
     await cache.invalidate_debts(business_id)
@@ -294,8 +302,11 @@ async def create_recurring_schedule(body: RecurringScheduleCreate, user_id: str 
     await _require_member(user_id, body.business_id)
     if body.debt_id and not await chatlogic.get_debt(body.business_id, body.debt_id):
         raise HTTPException(status_code=404, detail="Debt not found for this business")
-    if body.amount_per_period <= 0:
-        raise HTTPException(status_code=400, detail="amount_per_period must be positive")
+    error = chatlogic.validate_schedule_fields(
+        body.frequency, body.custom_interval_days, body.amount_per_period, body.next_due_date, body.end_date
+    )
+    if error:
+        raise HTTPException(status_code=400, detail=error)
 
     payload = {
         "business_id": body.business_id,
@@ -304,12 +315,12 @@ async def create_recurring_schedule(body: RecurringScheduleCreate, user_id: str 
         "category": body.category,
         "amount_per_period": body.amount_per_period,
         "frequency": body.frequency,
-        "custom_interval_days": body.custom_interval_days,
+        "custom_interval_days": body.custom_interval_days if body.frequency == "custom_days" else None,
         "next_due_date": body.next_due_date.isoformat(),
         "end_date": body.end_date.isoformat() if body.end_date else None,
         "created_by": user_id,
     }
-    result = supabase.table("recurring_schedules").insert(payload).execute()
+    result = await supabase.table("recurring_schedules").insert(payload).execute()
     await cache.invalidate_recurring_schedules(body.business_id)
     return result.data
 
@@ -327,8 +338,21 @@ async def update_recurring_schedule(business_id: str, schedule_id: str, body: Re
     payload = body.model_dump(mode="json", exclude_unset=True)
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
+    existing = await chatlogic.get_recurring_schedule(business_id, schedule_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    # Validate the row as it will be AFTER the update, so e.g. switching to
+    # custom_days without an interval, or moving end_date before the next
+    # due date, is caught here rather than as a database 500 (or silently).
+    merged = {**existing, **payload}
+    error = chatlogic.validate_schedule_fields(
+        merged.get("frequency"), merged.get("custom_interval_days"), merged.get("amount_per_period"),
+        merged.get("next_due_date"), merged.get("end_date"),
+    )
+    if error:
+        raise HTTPException(status_code=400, detail=error)
     payload["edited_by"] = user_id
-    result = supabase.table("recurring_schedules").update(payload).eq("business_id", business_id).eq("id", schedule_id).execute()
+    result = await supabase.table("recurring_schedules").update(payload).eq("business_id", business_id).eq("id", schedule_id).execute()
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Schedule not found")
@@ -339,7 +363,7 @@ async def update_recurring_schedule(business_id: str, schedule_id: str, body: Re
 @router.delete("/recurring-schedules/{business_id}/{schedule_id}")
 async def delete_recurring_schedule(business_id: str, schedule_id: str, user_id: str = Depends(get_current_user)):
     await _require_can_edit_records(user_id, business_id)
-    result = supabase.table("recurring_schedules").delete().eq("business_id", business_id).eq("id", schedule_id).execute()
+    result = await supabase.table("recurring_schedules").delete().eq("business_id", business_id).eq("id", schedule_id).execute()
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Schedule not found")
@@ -363,7 +387,7 @@ async def fulfill_recurring_schedule(business_id: str, schedule_id: str, body: S
     await _require_member(user_id, business_id)
     try:
         return await chatlogic.fulfill_recurring_schedule(
-            business_id, schedule_id, body.amount, body.occurrence_date or date.today(), body.note, user_id
+            business_id, schedule_id, body.amount, body.occurrence_date or chatlogic.today_local(), body.note, user_id
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))

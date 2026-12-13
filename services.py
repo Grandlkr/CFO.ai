@@ -3,23 +3,26 @@ import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from supabase import create_client, Client
+from supabase import AsyncClient
 
 import cache
 import chatlogic
+from images import MAX_IMAGE_BYTES, remove_replaced, too_large_message, upload_options
 from auth import get_current_user
 
 load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 router = APIRouter()
 
 IMAGE_BUCKET = "service-images"
 ALLOWED_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
-MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2MB, matches the bucket's own file_size_limit
 
 
 class ServiceCreate(BaseModel):
@@ -65,7 +68,7 @@ async def create_service(service: ServiceCreate, user_id: str = Depends(get_curr
     await _require_service_business(service.business_id)
     payload = service.model_dump(mode="json")
     payload["created_by"] = user_id
-    result = supabase.table("services").insert(payload).execute()
+    result = await supabase.table("services").insert(payload).execute()
     await cache.invalidate_business(service.business_id)
     return result.data
 
@@ -76,7 +79,7 @@ async def get_services(business_id: str, user_id: str = Depends(get_current_user
     cached = await cache.get_json(key)
     items = cached
     if items is None:
-        result = supabase.table("services").select("*").eq("business_id", business_id).execute()
+        result = await supabase.table("services").select("*").eq("business_id", business_id).execute()
         items = result.data
         await cache.set_json(key, items)
     return await chatlogic.attach_logged_by(business_id, items or [])
@@ -90,14 +93,18 @@ async def update_service(business_id: str, service_id: str, service: ServiceUpda
     payload = service.model_dump(mode="json", exclude_unset=True)
     payload.pop("business_id", None)
     payload["edited_by"] = user_id
-    result = supabase.table("services").update(payload).eq("business_id", business_id).eq("id", service_id).execute()
+    result = await supabase.table("services").update(payload).eq("business_id", business_id).eq("id", service_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Service not found")
     await cache.invalidate_business(business_id)
     return result.data
 
 @router.delete("/services/{business_id}/{service_id}")
 async def delete_service(business_id: str, service_id: str, user_id: str = Depends(get_current_user)):
     await _require_can_edit_records(user_id, business_id)
-    result = supabase.table("services").delete().eq("business_id", business_id).eq("id", service_id).execute()
+    result = await supabase.table("services").delete().eq("business_id", business_id).eq("id", service_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Service not found")
     await cache.invalidate_business(business_id)
     return result.data
 
@@ -109,18 +116,20 @@ async def upload_service_image(business_id: str, service_id: str, file: UploadFi
         raise HTTPException(status_code=400, detail="Image must be a PNG, JPEG, or WebP image")
     contents = await file.read()
     if len(contents) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=400, detail="Image must be 2MB or smaller")
+        raise HTTPException(status_code=400, detail=too_large_message("Image", MAX_IMAGE_BYTES))
 
     ext = ALLOWED_IMAGE_TYPES[file.content_type]
     # A fresh filename per upload (not overwriting service_id.ext in place)
     # sidesteps CDN/browser caching serving a stale photo after a re-upload,
     # same reasoning as inventory.py's image upload.
     path = f"{business_id}/{service_id}/{uuid.uuid4().hex}.{ext}"
-    supabase.storage.from_(IMAGE_BUCKET).upload(path, contents, {"content-type": file.content_type})
-    public_url = supabase.storage.from_(IMAGE_BUCKET).get_public_url(path)
+    await supabase.storage.from_(IMAGE_BUCKET).upload(path, contents, upload_options(file.content_type))
+    public_url = await supabase.storage.from_(IMAGE_BUCKET).get_public_url(path)
+    previous = await supabase.table("services").select("image_url").eq("business_id", business_id).eq("id", service_id).execute()
+    previous_url = (previous.data or [{}])[0].get("image_url")
 
     result = (
-        supabase.table("services")
+        await supabase.table("services")
         .update({"image_url": public_url})
         .eq("business_id", business_id)
         .eq("id", service_id)
@@ -129,5 +138,6 @@ async def upload_service_image(business_id: str, service_id: str, file: UploadFi
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Service not found")
+    await remove_replaced(supabase, IMAGE_BUCKET, previous_url, public_url)
     await cache.invalidate_business(business_id)
     return rows[0]

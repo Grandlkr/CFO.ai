@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
+import { LOGO_MAX_PX, PHOTO_MAX_PX, resizeForUpload } from './imageResize';
 import type {
   Business,
   BusinessDeletionResult,
@@ -278,8 +279,9 @@ export const inventoryApi = {
   // See appendFilePart's note -- {uri,name,type} only uploads real bytes on
   // native; web needs the uri turned into an actual Blob first.
   uploadImage: async (businessId: string, itemId: string, uri: string, mimeType: string, fileName: string) => {
+    const img = await resizeForUpload(uri, mimeType, fileName, PHOTO_MAX_PX, false);
     const form = new FormData();
-    await appendFilePart(form, 'file', uri, mimeType, fileName);
+    await appendFilePart(form, 'file', img.uri, img.mimeType, img.fileName);
     return requestForm<InventoryItem>(`/inventory/${businessId}/${itemId}/image`, form);
   },
 };
@@ -298,8 +300,9 @@ export const servicesApi = {
   remove: (businessId: string, id: string) =>
     request<Service[]>(`/services/${businessId}/${id}`, { method: 'DELETE' }),
   uploadImage: async (businessId: string, serviceId: string, uri: string, mimeType: string, fileName: string) => {
+    const img = await resizeForUpload(uri, mimeType, fileName, PHOTO_MAX_PX, false);
     const form = new FormData();
-    await appendFilePart(form, 'file', uri, mimeType, fileName);
+    await appendFilePart(form, 'file', img.uri, img.mimeType, img.fileName);
     return requestForm<Service>(`/services/${businessId}/${serviceId}/image`, form);
   },
 };
@@ -328,8 +331,9 @@ export const businessApi = {
   // both need different handling (native's FormData takes {uri,name,type}
   // directly; web's real browser FormData needs an actual Blob).
   uploadLogo: async (businessId: string, uri: string, mimeType: string, fileName: string) => {
+    const img = await resizeForUpload(uri, mimeType, fileName, LOGO_MAX_PX, true);
     const form = new FormData();
-    await appendFilePart(form, 'file', uri, mimeType, fileName);
+    await appendFilePart(form, 'file', img.uri, img.mimeType, img.fileName);
     return requestForm<Business>(`/businesses/${businessId}/logo`, form);
   },
 };

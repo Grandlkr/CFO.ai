@@ -52,7 +52,7 @@
      business's logo if it has one, otherwise the app mark. Opens a small
      anchored popup (below) -- NOT the mobile drawer/sidebar. -->
 <button type="button" class="open-biz-popup hidden md:flex fixed top-4 right-6 z-50 w-10 h-10 rounded-full overflow-hidden border-2 border-outline-variant shadow-sm bg-primary items-center justify-center" id="topRightAvatarBtn" title="Switch business">
-  <img class="w-full h-full object-cover" id="topRightAvatarImg" src="/static/favicon.png" alt="Òwò"/>
+  <img class="w-full h-full object-cover" id="topRightAvatarImg" crossorigin="anonymous" src="/static/favicon.png" alt="Òwò"/>
 </button>
 
 <!-- Avatar popup: business switcher, condensed. Desktop-only companion to
@@ -72,8 +72,8 @@
      asked for. md:w-56 (224px) is the default/expanded width, inside the
      220-270px range asked for; collapsed width (72px) is applied as an
      inline style by the script below rather than a second Tailwind class,
-     since a class added by JS after the Tailwind CDN's initial page scan
-     wouldn't have any generated CSS behind it. -->
+     since a class built up at runtime by JS is never seen by the compiled CSS build
+     and would have no generated CSS behind it. -->
 <aside id="owoSidebar" data-collapsed="false" class="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-56 md:z-40">
   <!-- App logo / brand mark -->
   <div class="px-5 pt-6 pb-5 flex items-center gap-3 border-b border-white/10">

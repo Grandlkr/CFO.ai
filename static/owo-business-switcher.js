@@ -212,7 +212,7 @@
     switchBtn.type = 'button';
     switchBtn.className = 'flex-1 min-w-0 flex items-center gap-3 p-3 text-left';
     const avatar = b.logo_url
-      ? '<img src="' + Owo.escapeHtml(b.logo_url) + '" class="w-8 h-8 rounded-lg object-cover shrink-0"/>'
+      ? '<img crossorigin="anonymous" src="' + Owo.escapeHtml(b.logo_url) + '" class="w-8 h-8 rounded-lg object-cover shrink-0"/>'
       : '<div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ' + (isActive ? t.avatarActive : t.avatarInactive) + '">' +
         '<span class="material-symbols-outlined text-[18px] ' + (isActive ? t.iconActive : t.iconInactive) + '">store</span></div>';
     const rolePill = (isActive && activeRole)
@@ -481,7 +481,7 @@
           '<div class="flex flex-col items-center gap-2">' +
             '<button type="button" class="relative w-20 h-20 rounded-full bg-surface-container-low border-2 border-dashed border-outline-variant flex items-center justify-center overflow-hidden" id="addBizLogoPicker">' +
               '<span class="material-symbols-outlined text-on-surface-variant text-[28px]" id="addBizLogoIcon">add_a_photo</span>' +
-              '<img class="hidden absolute inset-0 w-full h-full object-cover" id="addBizLogoPreview"/>' +
+              '<img class="hidden absolute inset-0 w-full h-full object-cover" id="addBizLogoPreview" crossorigin="anonymous"/>' +
             '</button>' +
             '<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" id="addBizLogoInput"/>' +
             '<span class="font-label-md text-label-md text-on-surface-variant">Business logo (optional)</span>' +
@@ -914,7 +914,7 @@
           '<div class="flex flex-col items-center gap-2">' +
             '<button type="button" class="relative w-20 h-20 rounded-full bg-surface-container-low border-2 border-dashed border-outline-variant flex items-center justify-center overflow-hidden" id="manageBizLogoPicker">' +
               '<span class="material-symbols-outlined text-on-surface-variant text-[28px]" id="manageBizLogoIcon">add_a_photo</span>' +
-              '<img class="hidden absolute inset-0 w-full h-full object-cover" id="manageBizLogoPreview"/>' +
+              '<img class="hidden absolute inset-0 w-full h-full object-cover" id="manageBizLogoPreview" crossorigin="anonymous"/>' +
             '</button>' +
             '<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" id="manageBizLogoInput"/>' +
             '<span class="font-label-md text-label-md text-on-surface-variant" id="manageBizLogoHint">Tap to change logo</span>' +

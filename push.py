@@ -27,7 +27,7 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from pywebpush import WebPushException, webpush
-from supabase import Client, create_client
+from supabase import AsyncClient
 
 from auth import get_current_user
 
@@ -35,7 +35,10 @@ load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
@@ -68,7 +71,7 @@ class ExpoSubscribeBody(BaseModel):
 @router.post("/push/subscribe/web")
 async def subscribe_web(body: WebSubscribeBody, user_id: str = Depends(get_current_user)):
     existing = (
-        supabase.table("push_subscriptions").select("id")
+        await supabase.table("push_subscriptions").select("id")
         .eq("user_id", user_id).eq("platform", "web").eq("web_endpoint", body.endpoint).execute()
     )
     payload = {
@@ -79,15 +82,15 @@ async def subscribe_web(body: WebSubscribeBody, user_id: str = Depends(get_curre
         "web_auth": body.keys.get("auth"),
     }
     if existing.data:
-        supabase.table("push_subscriptions").update(payload).eq("id", existing.data[0]["id"]).execute()
+        await supabase.table("push_subscriptions").update(payload).eq("id", existing.data[0]["id"]).execute()
     else:
-        supabase.table("push_subscriptions").insert(payload).execute()
+        await supabase.table("push_subscriptions").insert(payload).execute()
     return {"ok": True}
 
 
 @router.post("/push/unsubscribe/web")
 async def unsubscribe_web(body: WebUnsubscribeBody, user_id: str = Depends(get_current_user)):
-    supabase.table("push_subscriptions").delete() \
+    await supabase.table("push_subscriptions").delete() \
         .eq("user_id", user_id).eq("platform", "web").eq("web_endpoint", body.endpoint).execute()
     return {"ok": True}
 
@@ -95,14 +98,14 @@ async def unsubscribe_web(body: WebUnsubscribeBody, user_id: str = Depends(get_c
 @router.post("/push/subscribe/expo")
 async def subscribe_expo(body: ExpoSubscribeBody, user_id: str = Depends(get_current_user)):
     existing = (
-        supabase.table("push_subscriptions").select("id")
+        await supabase.table("push_subscriptions").select("id")
         .eq("user_id", user_id).eq("platform", "expo").eq("expo_token", body.token).execute()
     )
     payload = {"user_id": user_id, "platform": "expo", "expo_token": body.token}
     if existing.data:
-        supabase.table("push_subscriptions").update(payload).eq("id", existing.data[0]["id"]).execute()
+        await supabase.table("push_subscriptions").update(payload).eq("id", existing.data[0]["id"]).execute()
     else:
-        supabase.table("push_subscriptions").insert(payload).execute()
+        await supabase.table("push_subscriptions").insert(payload).execute()
     return {"ok": True}
 
 
@@ -128,7 +131,7 @@ async def send_push_to_user(user_id: str, title: str, body: str, data: dict | No
     it, and can safely ignore the return value."""
     data = data or {}
     try:
-        rows = supabase.table("push_subscriptions").select("*").eq("user_id", user_id).execute().data or []
+        rows = (await supabase.table("push_subscriptions").select("*").eq("user_id", user_id).execute()).data or []
     except Exception:
         return
     stale_ids = []
@@ -152,6 +155,6 @@ async def send_push_to_user(user_id: str, title: str, body: str, data: dict | No
                 continue
     for row_id in stale_ids:
         try:
-            supabase.table("push_subscriptions").delete().eq("id", row_id).execute()
+            await supabase.table("push_subscriptions").delete().eq("id", row_id).execute()
         except Exception:
             pass

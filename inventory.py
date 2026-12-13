@@ -4,23 +4,26 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from datetime import date
 from dotenv import load_dotenv
-from supabase import create_client, Client
+from supabase import AsyncClient
 
 import cache
 import chatlogic
+from images import MAX_IMAGE_BYTES, remove_replaced, too_large_message, upload_options
 from auth import get_current_user
 
 load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 router = APIRouter()
 
 IMAGE_BUCKET = "inventory-images"
 ALLOWED_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
-MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2MB, matches the bucket's own file_size_limit
 
 
 class InventoryCreate(BaseModel):
@@ -73,7 +76,7 @@ async def create_inventory(inventory: InventoryCreate, user_id: str = Depends(ge
         raise HTTPException(status_code=400, detail="This business doesn't track inventory")
     payload = inventory.model_dump(mode="json")
     payload["created_by"] = user_id
-    result = supabase.table("inventory_items").insert(payload).execute()
+    result = await supabase.table("inventory_items").insert(payload).execute()
     await cache.invalidate_business(inventory.business_id)
     return result.data
 
@@ -84,7 +87,7 @@ async def get_inventory(business_id: str, user_id: str = Depends(get_current_use
     cached = await cache.get_json(key)
     items = cached
     if items is None:
-        result = supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()
+        result = await supabase.table("inventory_items").select("*").eq("business_id", business_id).execute()
         items = result.data
         await cache.set_json(key, items)
     # Applied AFTER the cache read/write, on this request's own fresh copy --
@@ -102,14 +105,18 @@ async def update_inventory(business_id: str, inventory_id: str, inventory: Inven
     payload = inventory.model_dump(mode="json", exclude_unset=True)
     payload.pop("business_id", None)
     payload["edited_by"] = user_id
-    result = supabase.table("inventory_items").update(payload).eq("business_id", business_id).eq("id", inventory_id).execute()
+    result = await supabase.table("inventory_items").update(payload).eq("business_id", business_id).eq("id", inventory_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Stock item not found")
     await cache.invalidate_business(business_id)
     return result.data
 
 @router.delete("/inventory/{business_id}/{inventory_id}")
 async def delete_inventory(business_id: str, inventory_id: str, user_id: str = Depends(get_current_user)):
     await _require_can_edit_records(user_id, business_id)
-    result = supabase.table("inventory_items").delete().eq("business_id", business_id).eq("id", inventory_id).execute()
+    result = await supabase.table("inventory_items").delete().eq("business_id", business_id).eq("id", inventory_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Stock item not found")
     await cache.invalidate_business(business_id)
     return result.data
 
@@ -129,7 +136,7 @@ async def adjust_inventory(business_id: str, inventory_id: str, body: InventoryA
     business = await chatlogic.fetch_business(business_id)
     if (business or {}).get("business_type") == "service":
         raise HTTPException(status_code=400, detail="This business doesn't track inventory")
-    result = supabase.rpc(
+    result = await supabase.rpc(
         "adjust_inventory_quantity",
         {"p_business_id": business_id, "p_item_id": inventory_id, "p_delta": body.delta},
     ).execute()
@@ -147,18 +154,20 @@ async def upload_inventory_image(business_id: str, inventory_id: str, file: Uplo
         raise HTTPException(status_code=400, detail="Image must be a PNG, JPEG, or WebP image")
     contents = await file.read()
     if len(contents) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=400, detail="Image must be 2MB or smaller")
+        raise HTTPException(status_code=400, detail=too_large_message("Image", MAX_IMAGE_BYTES))
 
     ext = ALLOWED_IMAGE_TYPES[file.content_type]
     # A fresh filename per upload (not overwriting inventory_id.ext in place)
     # sidesteps CDN/browser caching serving a stale photo after a re-upload,
     # same reasoning as businesses.py's logo upload.
     path = f"{business_id}/{inventory_id}/{uuid.uuid4().hex}.{ext}"
-    supabase.storage.from_(IMAGE_BUCKET).upload(path, contents, {"content-type": file.content_type})
-    public_url = supabase.storage.from_(IMAGE_BUCKET).get_public_url(path)
+    await supabase.storage.from_(IMAGE_BUCKET).upload(path, contents, upload_options(file.content_type))
+    public_url = await supabase.storage.from_(IMAGE_BUCKET).get_public_url(path)
+    previous = await supabase.table("inventory_items").select("image_url").eq("business_id", business_id).eq("id", inventory_id).execute()
+    previous_url = (previous.data or [{}])[0].get("image_url")
 
     result = (
-        supabase.table("inventory_items")
+        await supabase.table("inventory_items")
         .update({"image_url": public_url})
         .eq("business_id", business_id)
         .eq("id", inventory_id)
@@ -167,5 +176,6 @@ async def upload_inventory_image(business_id: str, inventory_id: str, file: Uplo
     rows = result.data or []
     if not rows:
         raise HTTPException(status_code=404, detail="Stock item not found")
+    await remove_replaced(supabase, IMAGE_BUCKET, previous_url, public_url)
     await cache.invalidate_business(business_id)
     return rows[0]

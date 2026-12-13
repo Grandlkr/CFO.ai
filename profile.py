@@ -4,7 +4,7 @@ from typing import cast
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from supabase import Client, create_client
+from supabase import AsyncClient
 
 import cache
 from auth import get_current_user
@@ -13,7 +13,10 @@ load_dotenv()
 
 url: str = os.environ["SUPABASE_URL"]
 key: str = os.environ["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
+# Async client: every query is awaited, so a database round trip no longer
+# blocks the event loop (and every other request on this worker) the way
+# the synchronous client did inside these async routes.
+supabase: AsyncClient = AsyncClient(url, key)
 
 router = APIRouter()
 
@@ -25,7 +28,7 @@ async def get_own_profile(user_id: str = Depends(get_current_user)):
     migrations/supabase_user_profiles.sql). Powers "Welcome back, {name}" on
     the dashboard. No business_id involved -- a profile belongs to the
     account, not any one business."""
-    result = supabase.table("profiles").select("*").eq("id", user_id).execute()
+    result = await supabase.table("profiles").select("*").eq("id", user_id).execute()
     rows = cast(list[dict], result.data or [])
     return rows[0] if rows else {"id": user_id, "full_name": None}
 
@@ -47,7 +50,7 @@ async def update_own_profile(body: ProfileUpdate, user_id: str = Depends(get_cur
     full_name = body.full_name.strip()
     if not full_name:
         raise HTTPException(status_code=400, detail="Name cannot be empty")
-    result = supabase.table("profiles").upsert({"id": user_id, "full_name": full_name}).execute()
+    result = await supabase.table("profiles").upsert({"id": user_id, "full_name": full_name}).execute()
     rows = cast(list[dict], result.data or [])
     # Otherwise every business this user is a member of keeps attributing
     # their rows to the old name (see cache.profile_name_key) until the TTL

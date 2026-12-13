@@ -9,6 +9,65 @@
   const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR3eW1yZHlrbmhyaWpsendwdnB0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMzNDAwODEsImV4cCI6MjA5ODkxNjA4MX0.VSbpFdtxVzZ5skJ3E5cs1TdHo1FtLVhULddlxiEXhP4';
   const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
 
+  // -- Image downscaling before upload ---------------------------------------
+  // A raw camera photo is often 3-8MB / 4000px+: decoding one can crash a
+  // low-RAM tablet, and it costs Storage egress on every view. Everything is
+  // scaled down here first (logos to 256px, photos to 800px on the longest
+  // side, ~0.75 quality WebP), which lands far under the backend's caps
+  // (images.py: 300KB logos, 500KB photos). If anything goes wrong decoding,
+  // the original file is sent and the backend cap is the backstop.
+  const LOGO_MAX_PX = 256;
+  const PHOTO_MAX_PX = 800;
+  const UPLOAD_QUALITY = 0.75;
+
+  function loadImageForResize(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () {
+        return createImageBitmap(file);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+      img.src = url;
+    });
+  }
+
+  function canvasToBlob(canvas, type, quality) {
+    return new Promise(function (resolve) { canvas.toBlob(resolve, type, quality); });
+  }
+
+  function resizeImageFile(file, maxPx, keepTransparency) {
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return Promise.resolve(file);
+    return loadImageForResize(file).then(function (img) {
+      const w = img.width, h = img.height;
+      const scale = Math.min(1, maxPx / Math.max(w, h));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      if (img.close) img.close();
+      return canvasToBlob(canvas, 'image/webp', UPLOAD_QUALITY).then(function (blob) {
+        // Older Safari can't encode WebP and silently hands back a PNG --
+        // fall back to JPEG for photos (much smaller), PNG for logos (which
+        // may need transparency, and are only 256px anyway).
+        if (blob && blob.type === 'image/webp') return blob;
+        return canvasToBlob(canvas, keepTransparency ? 'image/png' : 'image/jpeg', UPLOAD_QUALITY);
+      }).then(function (blob) {
+        if (!blob) return file;
+        // Already small and not scaled: keep whichever is lighter.
+        if (scale === 1 && blob.size >= file.size) return file;
+        const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/png' ? 'png' : 'jpg';
+        const base = (file.name || 'image').replace(/\.[^.]+$/, '');
+        return new File([blob], base + '.' + ext, { type: blob.type });
+      });
+    }).catch(function () {
+      return file;
+    });
+  }
+
   // -- Session guard ---------------------------------------------------------
   // Every wa data page needs a logged-in user (data is scoped per-business,
   // which is scoped per-user). Redirects to /login if there's no session.
@@ -97,9 +156,12 @@
     // Content-Type: application/json, but a multipart upload needs the
     // browser to set Content-Type itself (with the correct boundary).
     uploadLogo: function (businessId, file) {
-      const formData = new FormData();
-      formData.append('file', file);
-      return authHeaders().then(function (headers) {
+      let formData;
+      return resizeImageFile(file, LOGO_MAX_PX, true).then(function (resized) {
+        formData = new FormData();
+        formData.append('file', resized);
+        return authHeaders();
+      }).then(function (headers) {
         return fetch('/businesses/' + businessId + '/logo', { method: 'POST', headers: headers, body: formData }).then(function (res) {
           if (!res.ok) {
             return res.text().then(function (t) {
@@ -428,9 +490,12 @@
     },
     // Not routed through request() -- see businessApi.uploadLogo's note on why.
     uploadImage: function (businessId, itemId, file) {
-      const formData = new FormData();
-      formData.append('file', file);
-      return authHeaders().then(function (headers) {
+      let formData;
+      return resizeImageFile(file, PHOTO_MAX_PX, false).then(function (resized) {
+        formData = new FormData();
+        formData.append('file', resized);
+        return authHeaders();
+      }).then(function (headers) {
         return fetch('/inventory/' + businessId + '/' + itemId + '/image', { method: 'POST', headers: headers, body: formData }).then(function (res) {
           if (!res.ok) {
             return res.text().then(function (t) {
@@ -458,9 +523,12 @@
     },
     // Not routed through request() -- see businessApi.uploadLogo's note on why.
     uploadImage: function (businessId, serviceId, file) {
-      const formData = new FormData();
-      formData.append('file', file);
-      return authHeaders().then(function (headers) {
+      let formData;
+      return resizeImageFile(file, PHOTO_MAX_PX, false).then(function (resized) {
+        formData = new FormData();
+        formData.append('file', resized);
+        return authHeaders();
+      }).then(function (headers) {
         return fetch('/services/' + businessId + '/' + serviceId + '/image', { method: 'POST', headers: headers, body: formData }).then(function (res) {
           if (!res.ok) {
             return res.text().then(function (t) {

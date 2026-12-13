@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons } from './icons/MaterialIcons';
 import { Image } from 'expo-image';
 import type { DrawerContentComponentProps } from 'expo-router/drawer';
 import React, { useRef, useState } from 'react';

@@ -1,4 +1,4 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons } from '../../../src/components/icons/MaterialIcons';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BusinessSwitcherButton } from '../../../src/components/BusinessSwitcherButton';
